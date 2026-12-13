@@ -45,6 +45,8 @@ import { Medicos } from '@/modules/clinica/Medicos';
 import { NuevaAtencion } from '@/modules/atencion/NuevaAtencion';
 import { RecetasMedicas } from '@/modules/atencion/RecetasMedicas';
 import { Transferencias } from '@/modules/almacen/Transferencias';
+import { Formulas } from '@/modules/produccion/Formulas';
+import { Preparaciones } from '@/modules/produccion/Preparaciones';
 
 export function App() {
   return (
@@ -98,6 +100,8 @@ export function App() {
         <Route path="/sistema/auditoria" element={<Gate permiso="auditoria.ver" siNo={<SinAcceso />}><Auditoria /></Gate>} />
         <Route path="/perfil" element={<Perfil />} />
         <Route path="/sistema/roles" element={<Gate permiso="roles.gestionar" siNo={<SinAcceso />}><Roles /></Gate>} />
+        <Route path="/produccion/formulas" element={<Gate permiso="recetas.ver" siNo={<SinAcceso />}><Formulas /></Gate>} />
+        <Route path="/produccion/preparaciones" element={<Gate permiso="produccion.ver" siNo={<SinAcceso />}><Preparaciones /></Gate>} />
         <Route path="/atencion" element={<Gate permiso="recetas_medicas.registrar" siNo={<SinAcceso />}><NuevaAtencion /></Gate>} />
         <Route path="/atencion/recetas" element={<Gate permiso="recetas_medicas.ver" siNo={<SinAcceso />}><RecetasMedicas /></Gate>} />
         <Route path="/almacen/transferencias" element={<Gate permiso="transferencias.ver" siNo={<SinAcceso />}><Transferencias /></Gate>} />

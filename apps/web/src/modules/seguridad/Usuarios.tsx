@@ -21,9 +21,9 @@ export function Usuarios() {
   // Roles y clientes vienen de la base: un rol creado en «Roles y permisos» aparece aquí al instante.
   const [roles, setRoles] = useState<Array<{ id: string; nombre: string }>>([]);
   const [clientes, setClientes] = useState<Array<{ id: string; nombre: string }>>([]);
-  type Edicion = { u: Usuario; nombre: string; usuario: string; rol: string; clienteId: string; clave: string };
+  type Edicion = { u: Usuario; nombre: string; usuario: string; rol: string; clienteId: string; clave: string; cqfp: string };
   const [edicion, setEdicion] = useState<Edicion | null>(null);
-  const editar = (u: Usuario) => { setError(null); setEdicion({ u, nombre: u.nombre, usuario: u.usuario, rol: u.rolId ?? 'VENDEDOR', clienteId: u.clienteId ?? '', clave: '' }); };
+  const editar = (u: Usuario) => { setError(null); setEdicion({ u, nombre: u.nombre, usuario: u.usuario, rol: u.rolId ?? 'VENDEDOR', clienteId: u.clienteId ?? '', clave: '', cqfp: (u as Usuario & { cqfp?: string }).cqfp ?? '' }); };
   const [opcionesError, setOpcionesError] = useState<string | null>(null);
   const cargarOpciones = () => {
     if (!gestiona) return;
@@ -36,11 +36,11 @@ export function Usuarios() {
   // Guarda solo lo que cambió: datos, rol (no el propio) y clave (si se escribió una nueva).
   const guardarEdicion = async () => {
     if (!edicion) return;
-    const { u, nombre, usuario, rol, clienteId, clave } = edicion;
+    const { u, nombre, usuario, rol, clienteId, clave, cqfp } = edicion;
     setGuardando(true);
     setError(null);
     try {
-      if (nombre !== u.nombre || usuario !== u.usuario) await api(`/usuarios/${u.id}`, { method: 'PATCH', body: { nombre, usuario } });
+      if (nombre !== u.nombre || usuario !== u.usuario || cqfp !== ((u as Usuario & { cqfp?: string }).cqfp ?? '')) await api(`/usuarios/${u.id}`, { method: 'PATCH', body: { nombre, usuario, cqfp } });
       if (u.id !== sesion.usuario.id && (rol !== u.rolId || (rol === 'CLIENTE' && clienteId !== (u.clienteId ?? '')))) {
         await api(`/usuarios/${u.id}/rol`, { method: 'PATCH', body: { rol, ...(rol === 'CLIENTE' ? { clienteId } : {}) } });
       }
@@ -231,6 +231,8 @@ export function Usuarios() {
               <label className="field"><span className="field__label">Ficha de cliente</span>
                 <select className="field__input" value={edicion.clienteId} onChange={(e) => setEdicion({ ...edicion, clienteId: e.target.value })}><option value="">Elegir…</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
             )}
+            <label className="field"><span className="field__label">CQFP (solo Químico Farmacéutico)</span>
+              <input className="field__input" inputMode="numeric" maxLength={8} value={edicion.cqfp} onChange={(e) => setEdicion({ ...edicion, cqfp: e.target.value.replace(/\D/g, '') })} placeholder="Sale en la etiqueta que firma" /></label>
             <label className="field"><span className="field__label">Nueva contraseña</span>
               <input className="field__input" type="text" autoComplete="new-password" value={edicion.clave} onChange={(e) => setEdicion({ ...edicion, clave: e.target.value })} placeholder={`déjala vacía para no cambiarla · mínimo ${claveMin}`} /></label>
           </div>

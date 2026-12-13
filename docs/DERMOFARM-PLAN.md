@@ -79,7 +79,30 @@ retira del menú y se reemplaza módulo por módulo.
 - Pendiente para la fase 4: que la venta en una agencia descuente del almacén de esa agencia (hoy las
   ventas y compras siguen en el almacén principal).
 
-## 7. Plan por fases
+## 7. Fase 3 · Producción magistral y etiqueta (hecho)
+
+- **Fórmulas maestras versionadas** (RF-16): componentes por % del total, cantidad por base, fijo por
+  preparación (envases) o c.s.p. El cálculo se prueba al guardar: rechaza porcentajes sin espacio para el
+  c.s.p., componentes que exceden el total y peso ↔ volumen sin densidad. Editar crea una versión nueva;
+  cada preparación conserva la suya. Caso del informe verificado: 30 g con azufre 2 % = 0.6 g.
+- **Preparaciones** (RF-17/18): a demanda desde el ítem de la receta (una por ítem; receta vigente) o
+  anticipadas por lote. El consumo teórico se congela al crear la orden.
+- **Consumo y costo** (RF-19): descuenta insumos y envases del almacén de la agencia, por lotes FEFO sin
+  vencidos, con trazabilidad de los lotes usados. Diferencias mayores a la tolerancia (Parámetros, 10 %)
+  exigen justificación. Costo = insumos + mano de obra (parámetro).
+- **Vencimiento (FV)** = la fecha más temprana entre FF + vigencia de la fórmula y el vencimiento de los
+  lotes de insumo usados (corrección al informe).
+- **Verificación del Q.F.** (RF-22): checklist de calidad y firma con **su propia contraseña**; sin
+  verificación no hay etiqueta ni entrega. Aprobar una anticipada ingresa el lote al stock vendible.
+- **Etiqueta 80 × 45 mm** (RF-20/21): RP, siglas del preparador, QR de WhatsApp de la agencia, forma y
+  c.s.p., composición de activos en mayúsculas, vía, paciente, indicaciones (letra que se ajusta y trunca
+  con «…»), FF/FV, PAO, conservación y advertencias en franja azul, Q.F. con CQFP y sello Fórmula Magistral.
+  Tamaño configurable en Parámetros (80 u 81 mm). Impresión por navegador (PDF / impresora); cada
+  impresión queda registrada y la reimpresión exige permiso y motivo.
+- Pendiente de confirmar con el cliente: significado de «RP» y «ABJ» (hoy RP = número de preparación,
+  siglas = iniciales del preparador) y la impresora real (ZPL/TSPL si fuera necesario).
+
+## 8. Plan por fases
 
 | Fase | Contenido (RF del informe) | Base que se adapta |
 |---|---|---|
@@ -90,7 +113,7 @@ retira del menú y se reemplaza módulo por módulo.
 | F5 Integraciones y gestión | WhatsApp (wa.me en v1, Cloud API después) (RF-32), conciliación bancaria (RF-29), incentivos a médicos (RF-33), dashboards y 24 reportes (RF-34) | Reportes, caja grande (cuentas) |
 | F6 Salida | Migración de datos, UAT, capacitación, despliegue (RF-35) | Despliegue con Caddy y respaldos |
 
-## 8. Decisiones pendientes del cliente (informe §16)
+## 9. Decisiones pendientes del cliente (informe §16)
 
 Medida real de la etiqueta (80 mm u 8.1 cm) · significado de "RP" y "ABJ" · tratamiento tributario
 de la cortesía · proveedor OSE/PSE · proveedor de API RENIEC/SUNAT · bancos y pasarelas · sustancias

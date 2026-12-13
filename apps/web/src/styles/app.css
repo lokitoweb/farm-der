@@ -2302,3 +2302,18 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .historial li.is-ultima .historial__punto { background: var(--dm-primario); }
 .historial__txt { flex: 1; display: grid; gap: 2px; font-size: .8rem; }
 .historial__txt small { color: var(--dm-text-muted); font-size: .72rem; }
+
+/* ---------------- Fórmulas, verificación y etiqueta ---------------- */
+.componentes { display: grid; gap: 8px; }
+.componente { display: grid; grid-template-columns: minmax(0, 2fr) minmax(130px, 1fr) minmax(150px, 1fr) auto auto; gap: 8px; align-items: center; }
+.componente__valor { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.componente__valor .field__input { min-width: 0; flex: 1; }
+.componente__valor b { flex: none; color: var(--dm-text-secondary); }
+.componente__valor .field__input:first-child { text-align: right; }
+.componente__csp { font-size: .78rem; color: var(--dm-text-muted); font-style: italic; }
+@media (max-width: 720px) { .componente { grid-template-columns: 1fr 1fr; } }
+.verificacion { border-color: color-mix(in srgb, var(--dm-state-ok) 40%, transparent); }
+.verificacion__check { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.etiqueta-previa { display: flex; justify-content: center; padding: 14px; border-radius: 10px; background: repeating-linear-gradient(45deg, var(--dm-neutral-50) 0 10px, var(--dm-neutral-100) 10px 20px); }
+.etiqueta-previa .et { box-shadow: 0 6px 18px rgba(15, 58, 99, .18); border-radius: 2mm; transform: scale(1.6); transform-origin: top center; margin-bottom: 33mm; }
+.aviso--warn { background: var(--dm-state-warn-bg); border-color: color-mix(in srgb, var(--dm-state-warn) 30%, transparent); }

@@ -68,7 +68,9 @@ async function leerReceta(id: string) {
   if (!r) return null;
   const items = await q(
     `SELECT i.id, i.tipo, i.producto_id AS "productoId", coalesce(pr.nombre, '') AS producto, pr.codigo AS "productoCodigo",
-            i.descripcion, i.cantidad, i.unidad, i.indicaciones, i.requiere_preparacion AS "requierePreparacion"
+            i.descripcion, i.cantidad, i.unidad, i.indicaciones, i.requiere_preparacion AS "requierePreparacion",
+            (SELECT json_build_object('id', o.id, 'codigo', o.codigo, 'estado', o.estado) FROM core.orden_preparacion o
+              WHERE o.receta_item_id = i.id AND o.estado NOT IN ('ANULADA','RECHAZADA') LIMIT 1) AS preparacion
        FROM core.receta_medica_item i LEFT JOIN core.producto pr ON pr.id = i.producto_id
       WHERE i.receta_id = $1 ORDER BY i.orden, i.id`, [id]);
   const archivos = await q(
@@ -212,8 +214,11 @@ export async function rutasRecetas(app: FastifyInstance) {
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Motivo inválido.'));
     const r = await uno<{ codigo: string }>(
       `UPDATE core.receta_medica SET estado = 'ANULADA', motivo_anulacion = $2, anulado_por = $3, anulado_en = now()
-        WHERE id = $1 AND estado = 'REGISTRADA' RETURNING codigo`, [id, p.data.motivo, req.usuario!.id]);
-    if (!r) return reply.code(409).send(error(409, 'NO_ANULABLE', 'Solo se anula una receta registrada y aún no atendida.'));
+        WHERE id = $1 AND estado = 'REGISTRADA'
+          AND NOT EXISTS (SELECT 1 FROM core.orden_preparacion o JOIN core.receta_medica_item i ON i.id = o.receta_item_id
+                           WHERE i.receta_id = $1 AND o.estado NOT IN ('ANULADA','RECHAZADA'))
+        RETURNING codigo`, [id, p.data.motivo, req.usuario!.id]);
+    if (!r) return reply.code(409).send(error(409, 'NO_ANULABLE', 'Solo se anula una receta registrada, sin atender y sin preparaciones activas (anula primero sus preparaciones).'));
     await auditar({ ...actor(req), accion: 'RECETA_ANULADA', entidad: 'receta_medica', entidadId: id, detalle: { codigo: r.codigo, motivo: p.data.motivo }, ip: req.ip });
     return { id, estado: 'ANULADA' };
   });

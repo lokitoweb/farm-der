@@ -642,6 +642,13 @@ async function main() {
       ('ADMINISTRADOR','transferencias.ver'), ('ADMINISTRADOR','transferencias.enviar'), ('ADMINISTRADOR','transferencias.recibir'),
       ('ALMACEN','transferencias.ver'), ('ALMACEN','transferencias.enviar'), ('ALMACEN','transferencias.recibir'), ('GERENTE','transferencias.ver')
       ) AS x(r, p) ON CONFLICT DO NOTHING`);
+    // Preparaciones (migración 094): firma del Q.F. y reimpresión de etiquetas.
+    await c.query(`INSERT INTO core.permiso (id, grupo, descripcion) VALUES
+      ('produccion.verificar', 'Producción', 'Firmar preparaciones'), ('etiquetas.reimprimir', 'Producción', 'Reimprimir etiquetas')
+      ON CONFLICT (id) DO NOTHING`);
+    await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id) VALUES
+      ('SUPERADMIN','produccion.verificar'), ('SUPERADMIN','etiquetas.reimprimir'), ('ADMINISTRADOR','etiquetas.reimprimir')
+      ON CONFLICT DO NOTHING`);
     await c.query('COMMIT');
 
     const resumen = await c.query(`

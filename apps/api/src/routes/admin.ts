@@ -189,6 +189,8 @@ export async function rutasAdmin(app: FastifyInstance) {
   const EdicionUsuario = z.object({
     nombre: NuevoUsuario.shape.nombre,
     usuario: NuevoUsuario.shape.usuario,
+    // Colegiatura del Químico Farmacéutico: sale en la etiqueta de las preparaciones que firma.
+    cqfp: z.string().trim().regex(/^([0-9]{3,8})?$/, 'CQFP: 3 a 8 dígitos').optional(),
   });
   app.patch('/usuarios/:id', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'usuarios.gestionar')) return;
@@ -203,12 +205,12 @@ export async function rutasAdmin(app: FastifyInstance) {
     if (await uno('SELECT 1 FROM core.usuario WHERE lower(usuario) = $1 AND id::text <> $2', [usuario, id])) {
       return reply.code(409).send(error(409, 'USUARIO_DUPLICADO', 'Ese nombre de usuario ya está en uso.'));
     }
-    await q('UPDATE core.usuario SET nombre = $2, usuario = $3 WHERE id::text = $1', [id, p.data.nombre, usuario]);
+    await q('UPDATE core.usuario SET nombre = $2, usuario = $3, cqfp = coalesce($4, cqfp) WHERE id::text = $1', [id, p.data.nombre, usuario, p.data.cqfp ?? null]);
     invalidar(`sesion:${id}`);
     await auditar({
       actorId: req.usuario!.id, actor: req.usuario!.nombre, rol: req.usuario!.rol,
       accion: 'USUARIO_EDITADO', entidad: 'usuario', entidadId: id,
-      detalle: { antes, despues: { nombre: p.data.nombre, usuario } }, ip: req.ip,
+      detalle: { antes, despues: { nombre: p.data.nombre, usuario, cqfp: p.data.cqfp } }, ip: req.ip,
     });
     return { id, nombre: p.data.nombre, usuario };
   });

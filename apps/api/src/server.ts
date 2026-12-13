@@ -11,6 +11,7 @@ import { rutasClinica } from './routes/clinica.js';
 import { rutasFarmacia } from './routes/farmacia.js';
 import { rutasRecetas } from './routes/recetas.js';
 import { rutasTransferencias } from './routes/transferencias.js';
+import { rutasPreparaciones } from './routes/preparaciones.js';
 import { invalidar } from './cache.js';
 import { rutasAuth } from './routes/auth.js';
 import { rutasDatos } from './routes/datos.js';
@@ -197,6 +198,7 @@ export async function construir() {
     await api.register(rutasFarmacia);
     await api.register(rutasRecetas);
     await api.register(rutasTransferencias);
+    await api.register(rutasPreparaciones);
   }, { prefix: '/api/v1' });
 
   return app;

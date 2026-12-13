@@ -13,7 +13,8 @@ interface Detalle {
   id: string; codigo: string; estado: string; fechaReceta: string; vigenteHasta: string; vencida: boolean; diagnostico: string; observaciones: string;
   motivoAnulacion: string; repiteDe: string | null; paciente: string; pacienteCodigo: string; pacienteTipoDoc: string; pacienteDoc: string;
   medico: string | null; cmp: string | null; especialidad: string | null; agencia: string; registradoPor: string; creadoEn: string;
-  items: Array<{ id: number; tipo: string; producto: string; descripcion: string; cantidad: number; unidad: string; indicaciones: string; requierePreparacion: boolean }>;
+  items: Array<{ id: number; tipo: string; productoId?: string | null; producto: string; descripcion: string; cantidad: number; unidad: string; indicaciones: string; requierePreparacion: boolean;
+    preparacion: { id: string; codigo: string; estado: string } | null }>;
   archivos: Array<{ id: string; nombre: string; mime: string; bytes: number }>;
 }
 type Estado = '' | 'REGISTRADA' | 'ATENDIDA' | 'ANULADA';
@@ -30,6 +31,7 @@ export function RecetasMedicas() {
   const [anular, setAnular] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [trabajando, setTrabajando] = useState(false);
+  const [preparar, setPreparar] = useState<Detalle['items'][number] | null>(null);
 
   const cargar = () => api<Fila[]>(`/recetas-medicas?q=${encodeURIComponent(q.trim())}&estado=${estado}`).then(setFilas).catch((e: Error) => setError(e.message));
   useEffect(() => { const t = setTimeout(() => void cargar(), 250); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [q, estado]);
@@ -107,7 +109,11 @@ export function RecetasMedicas() {
                 {det.items.map((i) => (
                   <li key={i.id}>
                     <div><b>{i.tipo === 'PRODUCTO' ? i.producto : i.descripcion}</b><small>{i.cantidad} {i.unidad.toLowerCase()}{i.indicaciones ? ` · ${i.indicaciones}` : ''}</small></div>
-                    {i.requierePreparacion ? <Insignia tono="info" punto>Preparación</Insignia> : <Insignia tono="ok" punto>Directo</Insignia>}
+                    {!i.requierePreparacion ? <Insignia tono="ok" punto>Directo</Insignia>
+                      : i.preparacion ? <Boton size="sm" variant="ghost" icono="flask" onClick={() => navegar(`/produccion/preparaciones?id=${i.preparacion!.id}`)}>{i.preparacion.codigo}</Boton>
+                        : det.estado === 'REGISTRADA' && !det.vencida && puede('produccion.planificar')
+                          ? <Boton size="sm" variant="primary" icono="flask" onClick={() => { setError(null); setPreparar(i); }}>Preparar</Boton>
+                          : <Insignia tono="info" punto>Preparación</Insignia>}
                   </li>
                 ))}
               </ul>
@@ -134,6 +140,44 @@ export function RecetasMedicas() {
           </div>
         )}
       </Dialogo>
+      {preparar && det && <CrearPreparacion item={preparar} onCerrar={(id) => { setPreparar(null); if (id) navegar(`/produccion/preparaciones?id=${id}`); }} />}
     </>
+  );
+}
+
+/** Orden a demanda para un ítem de la receta: la fórmula vigente del producto elaborado o la que elija el Q.F. */
+function CrearPreparacion({ item, onCerrar }: { item: Detalle['items'][number]; onCerrar: (id?: string) => void }) {
+  const [formulas, setFormulas] = useState<Array<{ id: string; codigo: string; nombre: string; unidadTotal: string; productoId: string | null; activos: string | null }>>([]);
+  const [formulaId, setFormulaId] = useState('');
+  const [cantidad, setCantidad] = useState(String(item.tipo === 'FORMULA' ? item.cantidad : ''));
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => {
+    api<typeof formulas>('/formulas').then((l) => {
+      setFormulas(l);
+      const delProducto = l.find((f) => item.productoId && f.productoId === item.productoId);
+      if (delProducto) setFormulaId(delProducto.id);
+    }).catch(() => {});
+  }, [item.productoId]);
+  const f = formulas.find((x) => x.id === formulaId);
+  const crear = async () => {
+    setGuardando(true); setError(null);
+    try { const r = await api<{ id: string }>('/preparaciones', { method: 'POST', body: { tipo: 'DEMANDA', recetaItemId: item.id, formulaId, cantidadTotal: Number(cantidad) } }); onCerrar(r.id); }
+    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo crear la preparación.'); } finally { setGuardando(false); }
+  };
+  return (
+    <Dialogo abierto titulo="Preparar ítem de la receta" descripcion={item.tipo === 'PRODUCTO' ? item.producto : item.descripcion}
+      onCerrar={() => onCerrar()} acciones={<><Boton onClick={() => onCerrar()}>Cancelar</Boton>
+        <Boton variant="primary" icono="flask" disabled={guardando || !formulaId || !(Number(cantidad) > 0)} onClick={() => void crear()}>{guardando ? 'Creando…' : 'Crear orden de preparación'}</Boton></>}>
+      <div className="form form--compacto">
+        {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
+        <label className="field"><span className="field__label">Fórmula maestra</span>
+          <select className="field__input" value={formulaId} onChange={(e) => setFormulaId(e.target.value)}><option value="">Elige la fórmula…</option>
+            {formulas.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.nombre}{x.activos ? ` (${x.activos})` : ''}</option>)}</select>
+          <span className="field__ayuda">Si la que indica el médico no existe, créala en Producción → Fórmulas maestras.</span></label>
+        <label className="field"><span className="field__label">Cantidad a preparar ({f?.unidadTotal.toLowerCase() ?? '—'})</span>
+          <input className="field__input" type="number" min="0" step="any" value={cantidad} onChange={(e) => setCantidad(e.target.value)} /></label>
+      </div>
+    </Dialogo>
   );
 }
