@@ -1,13 +1,19 @@
 #!/bin/sh
 # Restauración de un respaldo y verificación de integridad.
 #
-#   ./restore.sh /backups/dermofarm-20261101-030000.sql.gz
+#   ./restore.sh /backups/dermofarm-dermofarm-20261101-030000.sql.gz [base]
+#
+# Cada empresa tiene su propia base y su propio archivo (dermofarm-<base>-<fecha>.sql.gz). Sin [base] se
+# restaura en la base que indica el nombre del archivo.
 #
 # Se ejecuta en el contenedor backup (tiene /scripts y /backups):
 #   docker compose -f infra/compose/docker-compose.prod.yml exec -T backup sh /scripts/restore.sh <archivo>
 set -eu
 
-ARCHIVO="${1:?Uso: restore.sh <archivo.sql.gz>}"
+ARCHIVO="${1:?Uso: restore.sh <archivo.sql.gz> [base]}"
+BASE="${2:-$(basename "$ARCHIVO" | sed -E 's/^dermofarm-(.+)-[0-9]{8}-[0-9]{6}\.sql\.gz$/\1/')}"
+case "$BASE" in *.sql.gz|"") BASE="$PGDATABASE" ;; esac
+export PGDATABASE="$BASE"
 SUFIJO="${ARCHIVO}.sha256"
 
 echo "[restore] verificando checksum"

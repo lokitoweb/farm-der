@@ -145,8 +145,8 @@ export async function rutasGestion(app: FastifyInstance) {
     const p = Regla.safeParse(req.body);
     if (!uuidOk(id) || !p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.success ? 'Regla inválida.' : p.error.issues[0]?.message ?? 'Datos inválidos.'));
     const d = p.data;
-    const r = await uno<{ id: string }>(`UPDATE core.incentivo_regla SET nombre=$1, tipo=$2, valor=$3, meta_tipo=$4, meta_minima=$5, tope=$6, activo=$7 WHERE id=$8 RETURNING id`,
-      [d.nombre, d.tipo, d.valor, d.metaTipo, d.metaMinima, d.tope, d.activo, id]);
+    const r = await uno<{ id: string }>(`UPDATE core.incentivo_regla SET nombre=$1, tipo=$2, valor=$3, meta_tipo=$4, meta_minima=$5, tope=$6, activo=$7, actualizado_por=$9 WHERE id=$8 RETURNING id`,
+      [d.nombre, d.tipo, d.valor, d.metaTipo, d.metaMinima, d.tope, d.activo, id, req.usuario!.id]);
     if (!r) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La regla no existe.'));
     await auditar({ ...actor(req), accion: 'INCENTIVO_REGLA_EDITADA', entidad: 'incentivo_regla', entidadId: id, detalle: d, ip: req.ip });
     return { ok: true };
@@ -193,23 +193,26 @@ export async function rutasGestion(app: FastifyInstance) {
     if (!['aprobar', 'entregar', 'anular'].includes(accion) || !uuidOk(id)) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'Acción inexistente.'));
     if (!exigir(req, reply, 'incentivos.aprobar')) return;
     const { entrega = '' } = (req.body ?? {}) as { entrega?: string };
-    const i = await uno<{ estado: string; calculado_por: string | null }>('SELECT estado, calculado_por FROM core.incentivo WHERE id = $1', [id]);
+    const i = await uno<{ estado: string; calculado_por: string | null; regla_creada: string | null; regla_editada: string | null }>(
+      'SELECT i.estado, i.calculado_por, r.creado_por regla_creada, r.actualizado_por regla_editada FROM core.incentivo i JOIN core.incentivo_regla r ON r.id = i.regla_id WHERE i.id = $1', [id]);
     if (!i) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El incentivo no existe.'));
     const u = req.usuario!;
     let sql = '', params: unknown[] = [];
     if (accion === 'aprobar') {
       if (i.estado !== 'PROPUESTO') return reply.code(409).send(error(409, 'ESTADO_INVALIDO', 'Solo se aprueba un incentivo propuesto.'));
-      if (i.calculado_por === u.id && u.rol !== 'SUPERADMIN') return reply.code(403).send(error(403, 'DOBLE_CONTROL', 'Otra persona debe aprobar el incentivo que calculaste.'));
-      sql = "UPDATE core.incentivo SET estado = 'APROBADO', aprobado_por = $1, aprobado_en = now() WHERE id = $2"; params = [u.id, id];
+      // Doble control sin excepciones: ni quien calcula ni quien escribió o editó la regla aprueban.
+      if ([i.calculado_por, i.regla_creada, i.regla_editada].includes(u.id)) return reply.code(403).send(error(403, 'DOBLE_CONTROL', 'Otra persona debe aprobar: calculaste este incentivo o escribiste su regla.'));
+      sql = "UPDATE core.incentivo SET estado = 'APROBADO', aprobado_por = $1, aprobado_en = now() WHERE id = $2 AND estado = 'PROPUESTO'"; params = [u.id, id];
     } else if (accion === 'entregar') {
       if (i.estado !== 'APROBADO') return reply.code(409).send(error(409, 'ESTADO_INVALIDO', 'Solo se entrega un incentivo aprobado.'));
       if (String(entrega).trim().length < 3) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Indica qué se entregó (premio, transferencia, vale…).'));
-      sql = "UPDATE core.incentivo SET estado = 'ENTREGADO', entregado_en = now(), entrega = $1 WHERE id = $2"; params = [String(entrega).trim().slice(0, 300), id];
+      sql = "UPDATE core.incentivo SET estado = 'ENTREGADO', entregado_en = now(), entrega = $1 WHERE id = $2 AND estado = 'APROBADO'"; params = [String(entrega).trim().slice(0, 300), id];
     } else {
       if (i.estado === 'ENTREGADO' || i.estado === 'ANULADO') return reply.code(409).send(error(409, 'ESTADO_INVALIDO', 'Un incentivo entregado o anulado ya no se anula.'));
-      sql = "UPDATE core.incentivo SET estado = 'ANULADO' WHERE id = $1"; params = [id];
+      sql = "UPDATE core.incentivo SET estado = 'ANULADO' WHERE id = $1 AND estado IN ('PROPUESTO','APROBADO')"; params = [id];
     }
-    await q(sql, params);
+    // Guardia de estado en el UPDATE: dos clics a la vez no aprueban ni entregan dos veces.
+    if (!(await q(sql + ' RETURNING id', params)).length) return reply.code(409).send(error(409, 'ESTADO_INVALIDO', 'El incentivo cambió de estado mientras tanto.'));
     await auditar({ ...actor(req), accion: `INCENTIVO_${accion.toUpperCase()}`, entidad: 'incentivo', entidadId: id, detalle: { entrega }, ip: req.ip });
     return { ok: true };
   });
@@ -357,7 +360,8 @@ export async function rutasGestion(app: FastifyInstance) {
       const pa = await uno<{ nombres: string; apellidos: string; whatsapp: string; consentimiento_whatsapp: boolean }>(
         'SELECT nombres, apellidos, whatsapp, consentimiento_whatsapp FROM core.paciente WHERE id = $1', [d.pacienteId]);
       if (!pa) return reply.code(422).send(error(422, 'PACIENTE_INEXISTENTE', 'El paciente no existe.'));
-      if (!pa.consentimiento_whatsapp && ['PREPARACION_LISTA', 'RECORDATORIO'].includes(d.tipo)) {
+      // Cualquier mensaje a un paciente identificado exige su consentimiento (Ley 29733), no solo los avisos.
+      if (!pa.consentimiento_whatsapp) {
         return reply.code(409).send(error(409, 'SIN_CONSENTIMIENTO', 'El paciente no autorizó mensajes de WhatsApp (ficha del paciente → consentimiento).'));
       }
       telefono ||= pa.whatsapp;

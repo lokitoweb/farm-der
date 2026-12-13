@@ -440,8 +440,9 @@ export async function rutasSistema(app: FastifyInstance) {
     if (seccion === 'movil' && typeof entrada.urlApi === 'string') entrada.urlApi = entrada.urlApi.trim().replace(/\/+$/, '').replace(/\/api\/v1$/, '');
     const p = ESQUEMAS[seccion].safeParse(entrada);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(' · ')));
-    if (seccion === 'webhook' && p.data.url && !(await destinoPublico(p.data.url))) {
-      return reply.code(422).send(error(422, 'DESTINO_NO_PERMITIDO', 'El webhook debe apuntar a un servidor público por https (no a direcciones internas).'));
+    // Las URL configurables (webhook, OSE, consulta DNI/RUC) no pueden apuntar a la red interna del servidor.
+    if ((seccion === 'webhook' || seccion === 'facturacion' || seccion === 'consultas') && p.data.url && !(await destinoPublico(p.data.url))) {
+      return reply.code(422).send(error(422, 'DESTINO_NO_PERMITIDO', 'La URL debe apuntar a un servidor público por https (no a direcciones internas).'));
     }
     if (seccion === 'movil' && versionMenor(p.data.versionActual, p.data.versionMinima)) {
       return reply.code(422).send(error(422, 'VERSION_INVALIDA', 'La versión mínima no puede ser mayor que la actual.'));

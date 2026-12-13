@@ -1,0 +1,47 @@
+# Dermofarm · Manual por rol
+
+Guía corta para la capacitación. Lo que cada persona ve en el menú depende de los permisos de su rol en su
+agencia (Configuración y Seguridad → Roles y permisos). Arriba a la derecha se cambia de agencia.
+
+## Cajero / Vendedor
+1. **Abrir turno** (Ventas y Caja → Punto de venta): indica el sencillo inicial. Sin turno no se vende.
+2. **Vender**: busca por nombre, marca o código, o usa el lector de barras (Enter). F4 busca, F2 cobra.
+   - Preparaciones listas: pestaña «Preparaciones listas»; se venden al paciente de la receta.
+   - Comprobante: Boleta (desde S/ 700 pide documento), Factura (RUC, razón social y dirección), Nota de pedido
+     (interna, se convierte después) o Cortesía (solo con permiso).
+   - Pago mixto: agrega medios; Yape, Plin, tarjeta y transferencia piden el número de operación.
+3. **Cotizaciones**: Ventas y Caja → Cotizaciones → Nueva. Envíala por WhatsApp o imprímela; cuando el cliente
+   acepta, «Vender en el POS» carga el carrito.
+4. **Cerrar turno** (Caja por turno): cuenta lo que tienes por medio de pago; si hay diferencia, explícala.
+
+## Químico Farmacéutico (Q.F.)
+1. **Recetas** (Atención → Nueva atención): paciente, médico, ítems y archivo de la receta.
+2. **Preparaciones**: el preparador registra el consumo; el Q.F. verifica con el checklist y firma. Sin firma no se entrega.
+3. **Etiqueta** 80 × 45 mm: se imprime desde la preparación verificada (la reimpresión queda auditada).
+4. **Avisar por WhatsApp** que está lista (solo si el paciente lo autorizó).
+5. **Fórmulas maestras** (Producción → Fórmulas): cada cambio crea una versión nueva; las anteriores quedan archivadas.
+
+## Preparador
+Producción → Preparaciones: inicia la preparación, registra cantidades reales y lotes consumidos y la deja
+«preparada» para la verificación del Q.F.
+
+## Almacén
+Compras con verificación, transferencias entre agencias (salida y recepción), conteos, lotes y vencimientos
+(Reportes → F-11). El stock de cada agencia sale de sus propios almacenes.
+
+## Gerente
+- Reportes → grupo **Farmacia** (F-01 a F-24), con filtro por agencia; Excel y PDF.
+- **Médicos e incentivos**: aprueba los incentivos que otra persona calculó (quien calcula o escribe la regla no aprueba).
+- Anula ventas del POS (emite la nota de crédito); la devolución sale de su propio turno de caja.
+
+## Contador
+Comprobantes y su estado SUNAT (reenvío de pendientes o rechazados), libro de ventas (F-15), cierres de caja
+(F-14) y **conciliación bancaria** (Finanzas → Conciliación): importa el extracto, revisa lo pendiente y concilia a mano.
+
+## Administrador
+Empresas y agencias, usuarios y su rol por agencia, roles y permisos, parámetros (umbral de boleta, descuento
+máximo, vigencias), Configuración (marca, correo, SUNAT, RENIEC/SUNAT, plantillas de WhatsApp) y migración de datos.
+
+## Modo de pruebas
+Para capacitar sin tocar la operación real, crea una **empresa de pruebas** (Configuración → Empresas): tiene su
+propia base de datos. Con el proveedor de facturación en «Simulado», nada llega a SUNAT.

@@ -662,6 +662,7 @@ async function main() {
       unnest(ARRAY['pos.vender','pos.cortesia','pos.anular','caja.turno','caja.turnos.ver','comprobantes.ver','comprobantes.reenviar','consultas.documento','cotizaciones.ver','cotizaciones.gestionar',
       'incentivos.ver','incentivos.gestionar','incentivos.aprobar','conciliacion.ver','conciliacion.gestionar','whatsapp.enviar']) p
       ON CONFLICT DO NOTHING`);
+    await c.query("INSERT INTO core.rol_permiso (rol_id, permiso_id) VALUES ('GERENTE', 'caja.turno'), ('GERENTE', 'incentivos.ver'), ('GERENTE', 'incentivos.aprobar') ON CONFLICT DO NOTHING");
     await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id) SELECT 'VENDEDOR', p FROM unnest(ARRAY['pos.vender','caja.turno','comprobantes.ver','consultas.documento','cotizaciones.ver','cotizaciones.gestionar','whatsapp.enviar']) p
       ON CONFLICT DO NOTHING`);
     // Parámetros de Dermofarm (migraciones 093 a 095): esta semilla reinicia la tabla con los suyos.

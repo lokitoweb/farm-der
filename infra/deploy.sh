@@ -69,11 +69,17 @@ main() {
 
   # 1. Respaldo de la base (si falla, no se despliega).
   mkdir -p "$RESP" && chmod 700 "$RESP"
-  ARCH="$RESP/antes_de_${REF::7}_$(date +%Y%m%d_%H%M%S).dump"
-  "${DC[@]}" exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$ARCH"
-  chmod 600 "$ARCH"
-  [[ -s "$ARCH" ]] || { rm -f "$ARCH"; log "✗ El respaldo salió vacío: no se despliega."; exit 1; }
-  ls -1t "$RESP"/*.dump 2>/dev/null | tail -n +"$(( ${DEPLOY_BACKUP_KEEP:-15} + 1 ))" | xargs -r rm -f
+  # Multiempresa: la matriz y cada base del registro, un .dump por base (las migraciones tocan todas).
+  SELLO="antes_de_${REF::7}_$(date +%Y%m%d_%H%M%S)"
+  BASES=$("${DC[@]}" exec -T postgres sh -c 'echo "$POSTGRES_DB"; psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT base_datos FROM core.empresa WHERE NOT matriz AND estado <> '"'"'ERROR'"'"' AND base_datos <> '"'"''"'"'"' | tr -d '\r')
+  for BASE in $BASES; do
+    ARCH="$RESP/${SELLO}_${BASE}.dump"
+    "${DC[@]}" exec -T -e BASE="$BASE" postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$BASE" -Fc' > "$ARCH"
+    chmod 600 "$ARCH"
+    [[ -s "$ARCH" ]] || { rm -f "$RESP/${SELLO}"_*.dump; log "✗ El respaldo de $BASE salió vacío: no se despliega."; exit 1; }
+  done
+  ARCH="$RESP/${SELLO}_*.dump"
+  ls -1t "$RESP"/*.dump 2>/dev/null | tail -n +"$(( ${DEPLOY_BACKUP_KEEP:-15} * 4 + 1 ))" | xargs -r rm -f
   log "Respaldo: $ARCH"
 
   # 2. Código nuevo, imágenes y reinicio. El API aplica las migraciones al arrancar.

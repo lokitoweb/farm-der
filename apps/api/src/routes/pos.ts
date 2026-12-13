@@ -68,7 +68,9 @@ const CODIGO_SUNAT: Record<string, string | null> = { NOTA_PEDIDO: null, CORTESI
 
 async function turnoAbierto(c: Cliente | null, usuarioId: string, agenciaId: string) {
   const sql = "SELECT id, codigo FROM core.turno_caja WHERE usuario_id = $1 AND agencia_id::text = $2 AND estado = 'ABIERTO'";
-  return c ? (await c.query<{ id: string; codigo: string }>(sql, [usuarioId, agenciaId])).rows[0] : await uno<{ id: string; codigo: string }>(sql, [usuarioId, agenciaId]);
+  // Dentro de una transacción, candado compartido: el cierre del turno espera a las ventas en curso y una venta
+  // que llega después ya no lo encuentra abierto (no queda dinero en un turno cerrado).
+  return c ? (await c.query<{ id: string; codigo: string }>(sql + ' FOR SHARE', [usuarioId, agenciaId])).rows[0] : await uno<{ id: string; codigo: string }>(sql, [usuarioId, agenciaId]);
 }
 async function almacenProductos(c: Cliente, agenciaId: string) {
   const a = (await c.query<{ id: string }>(`SELECT id FROM core.almacen WHERE agencia_id = $1 AND tipo = 'PRODUCTOS' AND estado = 'ACTIVO' ORDER BY principal DESC, creado_en LIMIT 1`, [agenciaId])).rows[0];
@@ -175,7 +177,9 @@ export async function rutasPos(app: FastifyInstance) {
           if (d.pacienteId && d.pacienteId !== receta.paciente_id) throw fallo(422, 'RECETA_DE_OTRO', 'La receta es de otro paciente.');
         }
         const pacienteId = d.pacienteId ?? receta?.paciente_id ?? null;
-        const medicoId = d.medicoId ?? receta?.medico_id ?? null;
+        // El médico sale de la receta: atribuir ventas a otro médico inflaría su incentivo (RF-32).
+        if (d.medicoId && d.medicoId !== (receta?.medico_id ?? null)) throw fallo(422, 'MEDICO_SIN_RECETA', 'La venta se atribuye al médico de la receta: asocia su receta.');
+        const medicoId = receta?.medico_id ?? null;
 
         // Líneas: producto (stock FEFO vigente de la agencia) o preparación verificada.
         const descMax = num(params.descuento_maximo ?? '0.10');
@@ -188,6 +192,15 @@ export async function rutasPos(app: FastifyInstance) {
                  FROM core.producto WHERE id = $1 FOR UPDATE`, [l.productoId])).rows[0];
             if (!pr || pr.estado !== 'ACTIVO' || pr.insumo_id) throw fallo(422, 'PRODUCTO_INVALIDO', 'Un producto del carrito no existe o no se vende.');
             if (pr.requiere_receta && !d.recetaId) throw fallo(422, 'REQUIERE_RECETA', `${pr.nombre} se vende solo con receta médica: asocia la receta a la venta.`);
+            if (pr.requiere_receta) {
+              // La receta debe indicar ESE producto, y no se dispensa más de lo recetado sumando ventas anteriores.
+              const rx = (await c.query<{ recetado: string; vendido: string }>(
+                `SELECT (SELECT coalesce(sum(cantidad), 0) FROM core.receta_medica_item WHERE receta_id = $1 AND producto_id = $2) recetado,
+                        (SELECT coalesce(sum(d.cantidad), 0) FROM core.venta_detalle d JOIN core.venta v ON v.id = d.venta_id
+                          WHERE v.receta_id = $1 AND v.estado = 'CONFIRMADA' AND d.producto_id = $2) vendido`, [d.recetaId, l.productoId])).rows[0];
+              if (num(rx.recetado) <= 0) throw fallo(422, 'PRODUCTO_NO_RECETADO', `${pr.nombre} no figura en esa receta.`);
+              if (num(rx.vendido) + l.cantidad > num(rx.recetado) + 1e-6) throw fallo(409, 'RECETA_AGOTADA', `${pr.nombre}: la receta indica ${num(rx.recetado)} y ya se dispensaron ${num(rx.vendido)}.`);
+            }
             const lotes = (await c.query<{ lote: string; vence_en: string | null; saldo: string }>(
               `SELECT lote, vence_en::text, sum(saldo) saldo FROM core.lote_producto WHERE producto_id = $1 AND almacen_id = $2 AND saldo > 0
                  AND (vence_en IS NULL OR vence_en >= core.hoy_lima()) GROUP BY lote, vence_en ORDER BY vence_en NULLS LAST, lote`, [l.productoId, almacen])).rows;
@@ -211,6 +224,10 @@ export async function rutasPos(app: FastifyInstance) {
             if (l.cantidad !== 1) throw fallo(422, 'CANTIDAD_PREPARACION', 'Una preparación se entrega completa (cantidad 1).');
             const precio = o.precio !== null ? num(o.precio) : l.precio;
             if (precio === undefined || (!cortesia && precio <= 0)) throw fallo(422, 'SIN_PRECIO', `${o.codigo}: indica el precio de la preparación.`);
+            // Precio libre (fórmula sin producto de catálogo): por debajo de su costo es un descuento encubierto.
+            if (o.precio === null && !cortesia && precio - l.descuento < num(o.costo_total) - 0.005 && !u.permisos.has('descuentos.aprobar')) {
+              throw fallo(403, 'PRECIO_BAJO_COSTO', `${o.codigo}: el precio queda bajo su costo (S/ ${num(o.costo_total).toFixed(2)}); requiere a un usuario con descuentos.aprobar.`);
+            }
             const bruto = r2(precio - l.descuento);
             filas.push({ productoId: o.producto_id, preparacionId: l.preparacionId!, nombre: `${o.formula} (${o.codigo})`, cantidad: 1, precio, descuento: l.descuento, bruto,
               afectacion: o.afectacion ?? '10', costo: num(o.costo_total), lotes: [] });
@@ -354,7 +371,7 @@ export async function rutasPos(app: FastifyInstance) {
         if (v.agencia_id !== u.agenciaId && !u.permisos.has('agencias.consolidado')) throw fallo(403, 'SIN_ACCESO_AGENCIA', 'La venta es de otra agencia.');
         const comp = (await c.query<{ id: string; tipo: string; estado_sunat: string; cliente_tipo_doc: string; cliente_nro_doc: string; cliente_nombre: string; cliente_direccion: string;
           op_gravada: string; op_exonerada: string; op_inafecta: string; op_gratuita: string; igv: string; total: string }>(
-          "SELECT * FROM core.comprobante WHERE venta_id = $1 AND tipo NOT LIKE 'NC_%' AND estado <> 'ANULADO' ORDER BY creado_en DESC LIMIT 1", [id])).rows[0];
+          "SELECT * FROM core.comprobante WHERE venta_id = $1 AND tipo NOT LIKE 'NC_%' AND estado <> 'ANULADO' ORDER BY creado_en DESC LIMIT 1 FOR UPDATE", [id])).rows[0];
         const pagos = (await c.query<{ medio: string; monto: string; referencia: string }>('SELECT medio, monto, referencia FROM core.venta_pago WHERE venta_id = $1', [id])).rows;
         const turno = await turnoAbierto(c, u.id, v.agencia_id);
         if (pagos.length && !turno) throw fallo(409, 'SIN_TURNO', 'Abre tu turno de caja en esa agencia: la devolución del dinero sale de tu caja.');
@@ -432,8 +449,8 @@ export async function rutasPos(app: FastifyInstance) {
               r.serie AS ref_serie, r.numero AS ref_numero, v.codigo AS venta, v.estado AS estado_venta, trim(pa.nombres || ' ' || pa.apellidos) AS paciente, u.nombre AS emitido_por_nombre
          FROM core.comprobante c JOIN core.agencia a ON a.id = c.agencia_id CROSS JOIN core.negocio n JOIN core.venta v ON v.id = c.venta_id
          LEFT JOIN core.comprobante r ON r.id = c.referencia_id LEFT JOIN core.paciente pa ON pa.id = v.paciente_id JOIN core.usuario u ON u.id = c.emitido_por
-        WHERE c.id = $1`, [id]);
-    if (!c) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe.'));
+        WHERE c.id = $1 AND ($2 OR c.agencia_id::text = $3)`, [id, req.usuario!.permisos.has('agencias.consolidado'), req.usuario!.agenciaId]);
+    if (!c) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe en tu agencia.'));
     const lineas = await q<Record<string, string>>('SELECT producto, cantidad, precio_con_igv AS precio, descuento, afectacion_igv AS afectacion FROM core.venta_detalle WHERE venta_id = $1 ORDER BY id', [c.venta_id]);
     const pagos = await q<Record<string, string>>('SELECT medio, monto, referencia FROM core.venta_pago WHERE venta_id = $1 AND monto > 0 ORDER BY id', [c.venta_id]);
     // QR del comprobante electrónico (RUC|tipo|serie|número|IGV|total|fecha|tipo doc|nro doc|hash).
@@ -455,7 +472,8 @@ export async function rutasPos(app: FastifyInstance) {
     if (!exigir(req, reply, 'comprobantes.reenviar')) return;
     const { id } = req.params as { id: string };
     if (!uuidOk(id)) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe.'));
-    const c = await uno<{ estado_sunat: string; codigo_sunat: string | null }>('SELECT estado_sunat, codigo_sunat FROM core.comprobante WHERE id = $1', [id]);
+    const c = await uno<{ estado_sunat: string; codigo_sunat: string | null }>('SELECT estado_sunat, codigo_sunat FROM core.comprobante WHERE id = $1 AND ($2 OR agencia_id::text = $3)',
+      [id, req.usuario!.permisos.has('agencias.consolidado'), req.usuario!.agenciaId]);
     if (!c) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe.'));
     if (!c.codigo_sunat || c.estado_sunat === 'ACEPTADO') return reply.code(409).send(error(409, 'NO_REENVIABLE', 'Solo se reenvía un comprobante electrónico pendiente o rechazado.'));
     const r = await enviarComprobante(id);
@@ -476,6 +494,11 @@ export async function rutasPos(app: FastifyInstance) {
     const u = req.usuario!;
     return responder(reply, async () => {
       const r = await tx(async (c) => {
+        // Mismo orden de candados que la anulación (venta → comprobante): una venta anulada a la vez no se factura.
+        const ventaDe = (await c.query<{ venta_id: string }>('SELECT venta_id FROM core.comprobante WHERE id = $1', [id])).rows[0];
+        if (!ventaDe) throw fallo(404, 'NO_ENCONTRADO', 'El comprobante no existe.');
+        const ve = (await c.query<{ estado: string }>('SELECT estado FROM core.venta WHERE id = $1 FOR UPDATE', [ventaDe.venta_id])).rows[0];
+        if (ve?.estado !== 'CONFIRMADA') throw fallo(409, 'VENTA_ANULADA', 'La venta está anulada: no se emite comprobante.');
         const nota = (await c.query<{ venta_id: string; agencia_id: string; tipo: string; estado: string; op_gravada: string; op_exonerada: string; op_inafecta: string; igv: string; total: string }>(
           'SELECT venta_id, agencia_id, tipo, estado, op_gravada, op_exonerada, op_inafecta, igv, total FROM core.comprobante WHERE id = $1 FOR UPDATE', [id])).rows[0];
         if (!nota) throw fallo(404, 'NO_ENCONTRADO', 'El comprobante no existe.');
@@ -572,15 +595,19 @@ export async function rutasPos(app: FastifyInstance) {
     const u = req.usuario!;
     const t = await turnoAbierto(null, u.id, u.agenciaId);
     if (!t) return reply.code(409).send(error(409, 'SIN_TURNO', 'No tienes un turno abierto.'));
+    return responder(reply, () => tx(async (c) => {
+    // Candado exclusivo: espera a las ventas en curso del turno (tienen el compartido) antes de calcular lo esperado.
+    if (!(await c.query("SELECT 1 FROM core.turno_caja WHERE id = $1 AND estado = 'ABIERTO' FOR UPDATE", [t.id])).rowCount) throw fallo(409, 'SIN_TURNO', 'El turno ya se cerró.');
     const r = (await resumenTurno(t.id))!;
     const medios = new Set([...Object.keys(r.esperado), ...Object.keys(p.data.contado)]);
     const detalle = [...medios].map((m) => ({ medio: m, esperado: r2(r.esperado[m] ?? 0), contado: r2(p.data.contado[m] ?? 0), diferencia: r2((p.data.contado[m] ?? 0) - (r.esperado[m] ?? 0)) }));
     const diferencia = r2(detalle.reduce((s, x) => s + x.diferencia, 0));
-    if (Math.abs(diferencia) > 0.005 && p.data.observacion.length < 5) return reply.code(422).send(error(422, 'OBSERVACION_REQUERIDA', `Hay una diferencia de S/ ${diferencia.toFixed(2)}: explica en la observación.`));
-    await q(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now(), esperado = $2, contado = $3, diferencia = $4, observacion = $5 WHERE id = $1`,
+    if (Math.abs(diferencia) > 0.005 && p.data.observacion.length < 5) throw fallo(422, 'OBSERVACION_REQUERIDA', `Hay una diferencia de S/ ${diferencia.toFixed(2)}: explica en la observación.`);
+    await c.query(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now(), esperado = $2, contado = $3, diferencia = $4, observacion = $5 WHERE id = $1 AND estado = 'ABIERTO'`,
       [t.id, JSON.stringify(r.esperado), JSON.stringify(p.data.contado), diferencia.toFixed(2), p.data.observacion]);
     await auditar({ ...actor(req), accion: 'TURNO_CERRADO', entidad: 'turno_caja', entidadId: t.id, detalle: { codigo: t.codigo, diferencia, detalle }, ip: req.ip });
     return { id: t.id, codigo: t.codigo, diferencia, detalle };
+    }));
   });
 
   app.get('/caja/turnos', { preHandler: autenticar }, async (req, reply) => {

@@ -22,7 +22,7 @@ const suf = String(randomInt(1e6));
 const periodo = new Date(Date.now() - 5 * 36e5).toISOString().slice(0, 7);
 const hoy = new Date(Date.now() - 5 * 36e5).toISOString().slice(0, 10);
 
-let adm, sup, ven, prod, medico, paciente, cuenta;
+let adm, sup, ven, prod, medico, paciente, receta, cuenta;
 before(async () => {
   [adm, sup, ven] = await Promise.all(['lbermudez', 'superadmin', 'cmedina'].map(token));
   sql(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now() WHERE estado = 'ABIERTO'`);
@@ -36,11 +36,15 @@ before(async () => {
   medico = sql(`INSERT INTO core.medico (cmp, nombres, apellidos) VALUES ('${cmp}', 'Rosa', 'Prueba ${suf}') RETURNING id`).split('\n')[0];
   paciente = sql(`INSERT INTO core.paciente (codigo, tipo_doc, nro_doc, nombres, apellidos, whatsapp, consentimiento_whatsapp)
     VALUES ('PAC-${suf}', 'DNI', '${String(randomInt(1e7, 1e8))}', 'Lucía', 'Paciente ${suf}', '51999888777', false) RETURNING id`).split('\n')[0];
+  // La venta se atribuye al médico por su receta (no por un campo libre).
+  receta = sql(`INSERT INTO core.receta_medica (codigo, paciente_id, medico_id, agencia_id, fecha_receta, vigente_hasta, creado_por)
+    VALUES ('RX-G${suf}', '${paciente}', '${medico}', (SELECT id FROM core.agencia WHERE principal LIMIT 1), core.hoy_lima(), core.hoy_lima() + 30,
+            (SELECT id FROM core.usuario WHERE usuario = 'lbermudez')) RETURNING id`).split('\n')[0];
   assert.equal((await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 0 })).s, 201);
 });
 after(() => { sql(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now() WHERE estado = 'ABIERTO'`); sql(`UPDATE core.medio_pago SET cuenta_bancaria_id = NULL`); });
 
-const vender = (pagos, extra = {}) => pedir(ven, 'POST', '/pos/ventas', { comprobante: 'NOTA_PEDIDO', medicoId: medico, pacienteId: paciente,
+const vender = (pagos, extra = {}) => pedir(ven, 'POST', '/pos/ventas', { comprobante: 'NOTA_PEDIDO', recetaId: receta, pacienteId: paciente,
   lineas: [{ productoId: prod, cantidad: 1 }], pagos, ...extra });
 
 test('ranking del mes e incentivo con doble control', async () => {

@@ -494,8 +494,10 @@ export async function rutasMaestros(app: FastifyInstance) {
 
   /**
    * AIN-09 / RN-40: inventario inicial valorizado de insumos y productos terminados. Cada ítem genera un
-   * movimiento «Saldo inicial» (APERTURA) que fija stock y costo. Solo para ítems SIN movimientos: después
+   * movimiento «Saldo inicial» (APERTURA) que fija stock y costo. Solo para ítems que no tienen más que saldos
+   * iniciales: varias filas del mismo ítem son varios lotes (o almacenes) y se suman con costo promedio. Después
    * el stock se mueve con compras, producción, ventas y conteos (no se reescribe el kárdex).
+   * Migración Dermofarm: «almacen» (código, p. ej. ALM-02) elige el almacén y con él la agencia del lote.
    */
   app.post('/inventario/inicial', { preHandler: autenticar, bodyLimit: 1_000_000 }, async (req, reply) => {
     const p0 = req.usuario!.permisos;
@@ -504,6 +506,7 @@ export async function rutasMaestros(app: FastifyInstance) {
       tipo: z.enum(['INSUMO', 'PRODUCTO']), codigo: z.string().trim().min(1).max(40),
       cantidad: z.number().positive().max(10_000_000), costoUnitario: z.number().min(0).max(1_000_000),
       lote: z.string().trim().max(40).optional(), venceEn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      almacen: z.string().trim().toUpperCase().max(40).optional(),
     });
     const cuerpo = z.object({ filas: z.array(z.unknown()).min(1).max(1000) }).safeParse(req.body);
     if (!cuerpo.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Envía entre 1 y 1000 filas.'));
@@ -521,15 +524,32 @@ export async function rutasMaestros(app: FastifyInstance) {
           const it = (await c.query<{ id: string }>(
             esInsumo ? 'SELECT id FROM core.insumo WHERE upper(codigo) = upper($1) FOR UPDATE' : 'SELECT id FROM core.producto WHERE upper(codigo) = upper($1) FOR UPDATE', [d.codigo])).rows[0];
           if (!it) throw Object.assign(new Error(`No existe el ${esInsumo ? 'insumo' : 'producto'} ${d.codigo}.`), { status: 422 });
-          const conMov = (await c.query(`SELECT 1 FROM core.movimiento_inventario WHERE ${esInsumo ? 'insumo_id' : 'producto_id'} = $1 LIMIT 1`, [it.id])).rowCount;
-          if (conMov) throw Object.assign(new Error('Ya tiene movimientos: el saldo inicial solo se carga una vez (usa un conteo para ajustar).'), { status: 409 });
+          const col = esInsumo ? 'insumo_id' : 'producto_id';
+          const conMov = (await c.query(`SELECT 1 FROM core.movimiento_inventario WHERE ${col} = $1 AND tipo <> 'APERTURA' LIMIT 1`, [it.id])).rowCount;
+          if (conMov) throw Object.assign(new Error('Ya tiene movimientos: el saldo inicial solo se carga antes de operar (usa un conteo para ajustar).'), { status: 409 });
+          let almacenId: string | null = null;
+          if (d.almacen) {
+            const a = (await c.query<{ id: string }>("SELECT id FROM core.almacen WHERE upper(codigo) = $1 AND tipo = $2 AND estado = 'ACTIVO'", [d.almacen, esInsumo ? 'INSUMOS' : 'PRODUCTOS'])).rows[0];
+            if (!a) throw Object.assign(new Error(`No existe un almacén de ${esInsumo ? 'insumos' : 'productos'} activo con código ${d.almacen}.`), { status: 422 });
+            almacenId = a.id;
+          }
+          // Cargar dos veces el mismo archivo duplicaría el stock: el mismo ítem, lote y almacén entran una sola vez.
+          const repetido = (await c.query(`SELECT 1 FROM core.movimiento_inventario WHERE ${col} = $1 AND tipo = 'APERTURA'
+              AND coalesce(lote, '') = $2 AND ($3::uuid IS NULL OR almacen_id = $3) LIMIT 1`, [it.id, d.lote ?? '', almacenId])).rowCount;
+          if (repetido) throw Object.assign(new Error(`Ese saldo inicial ya se cargó${d.lote ? ` (lote ${d.lote})` : ''}: no se duplica.`), { status: 409 });
+          // Lotes anteriores del mismo ítem (otra fila de la plantilla): se acumulan con costo promedio.
+          const prev = (await c.query<{ saldo_cantidad: string; saldo_valor: string }>(
+            `SELECT saldo_cantidad, saldo_valor FROM core.movimiento_inventario WHERE ${col} = $1 ORDER BY id DESC LIMIT 1`, [it.id])).rows[0];
           const valor = d.cantidad * d.costoUnitario;
+          const saldo = Number(prev?.saldo_cantidad ?? 0) + d.cantidad, saldoValor = Number(prev?.saldo_valor ?? 0) + valor;
+          const cpp = saldo > 0 ? saldoValor / saldo : d.costoUnitario;
           await c.query(`INSERT INTO core.movimiento_inventario
-              (tipo,item_tipo,${esInsumo ? 'insumo_id' : 'producto_id'},documento,cantidad,costo_unitario,valor,saldo_cantidad,saldo_valor,cpp,registrado_por,lote,vence_en)
-            VALUES ('APERTURA',$1,$2,'Saldo inicial',$3,$4,$5,$3,$5,$4,$6,$7,$8)`,
-            [d.tipo, it.id, d.cantidad.toFixed(6), d.costoUnitario.toFixed(6), valor.toFixed(4), req.usuario!.id, d.lote ?? null, d.venceEn ?? null]);
-          if (esInsumo) await c.query('UPDATE core.insumo SET stock = $2, cpp = $3, actualizado_en = now() WHERE id = $1', [it.id, d.cantidad.toFixed(6), d.costoUnitario.toFixed(6)]);
-          else await c.query('UPDATE core.producto SET stock = $2 WHERE id = $1', [it.id, d.cantidad.toFixed(6)]);
+              (tipo,item_tipo,${col},documento,cantidad,costo_unitario,valor,saldo_cantidad,saldo_valor,cpp,registrado_por,lote,vence_en,almacen_id)
+            VALUES ('APERTURA',$1,$2,'Saldo inicial',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+            [d.tipo, it.id, d.cantidad.toFixed(6), d.costoUnitario.toFixed(6), valor.toFixed(4), saldo.toFixed(6), saldoValor.toFixed(4), cpp.toFixed(6),
+              req.usuario!.id, d.lote ?? null, d.venceEn ?? null, almacenId]);
+          if (esInsumo) await c.query('UPDATE core.insumo SET stock = $2, cpp = $3, actualizado_en = now() WHERE id = $1', [it.id, saldo.toFixed(6), cpp.toFixed(6)]);
+          else await c.query('UPDATE core.producto SET stock = $2, costo_unitario = $3 WHERE id = $1', [it.id, saldo.toFixed(6), cpp.toFixed(6)]);
         });
         aplicados.push({ fila, codigo: d.codigo });
       } catch (e) {

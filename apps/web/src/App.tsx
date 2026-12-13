@@ -53,6 +53,7 @@ import { CajaTurno } from '@/modules/ventas/CajaTurno';
 import { Cotizaciones } from '@/modules/ventas/Cotizaciones';
 import { Incentivos } from '@/modules/gerencia/Incentivos';
 import { Conciliacion } from '@/modules/finanzas/Conciliacion';
+import { Migracion } from '@/modules/sistema/Migracion';
 
 export function App() {
   return (
@@ -111,6 +112,7 @@ export function App() {
         <Route path="/ventas/cotizaciones" element={<Gate permiso="cotizaciones.ver" siNo={<SinAcceso />}><Cotizaciones /></Gate>} />
         <Route path="/gerencia/incentivos" element={<Gate permiso="incentivos.ver" siNo={<SinAcceso />}><Incentivos /></Gate>} />
         <Route path="/finanzas/conciliacion" element={<Gate permiso="conciliacion.ver" siNo={<SinAcceso />}><Conciliacion /></Gate>} />
+        <Route path="/sistema/migracion" element={<Gate permiso="maestros.editar" siNo={<SinAcceso />}><Migracion /></Gate>} />
         <Route path="/caja/turnos" element={<Gate permiso="caja.turno" siNo={<SinAcceso />}><CajaTurno /></Gate>} />
         <Route path="/produccion/formulas" element={<Gate permiso="recetas.ver" siNo={<SinAcceso />}><Formulas /></Gate>} />
         <Route path="/produccion/preparaciones" element={<Gate permiso="produccion.ver" siNo={<SinAcceso />}><Preparaciones /></Gate>} />

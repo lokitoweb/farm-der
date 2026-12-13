@@ -165,6 +165,22 @@ retira del menú y se reemplaza módulo por módulo.
   consentimiento; cada mensaje queda en la ficha del paciente y en F-23. Respuestas, entregado y leído
   requieren la **Cloud API de Meta** (decisión del cliente: BSP, número y plantillas aprobadas).
 
+## 8c. Fase 6 · Preparación de la salida (hecho lo que no depende del cliente)
+
+- **Migración**: Configuración → Migración de datos (productos, fórmulas, médicos, pacientes y stock por lote),
+  cada fila por el alta manual; guía en docs/MIGRACION.md. El saldo inicial admite varios lotes y almacenes
+  sin duplicarse si se carga dos veces.
+- **Respaldos multiempresa**: el respaldo diario y el previo al despliegue cubren la matriz **y cada base de
+  empresa** (antes solo la matriz). restore.sh restaura la base que indica el archivo.
+- **Revisión de seguridad** de ventas y gestión: 12 hallazgos corregidos con su prueba
+  (tests/revision-seguridad.test.mjs): médico solo desde la receta, producto con receta según lo recetado,
+  precio libre no bajo el costo, comprobantes y reportes por agencia sin consolidado, envío a SUNAT con candado y
+  sin degradar aceptados, conversión/anulación y cierre de turno sin carreras, doble control completo de
+  incentivos, consentimiento en todo WhatsApp a pacientes, URL de OSE/RENIEC sin red interna, Gerente con turno.
+- **Carga**: tests/carga.mjs, 30 usuarios: p95 785 ms sin errores (meta < 2 s).
+- **Capacitación y salida**: docs/MANUAL-POR-ROL.md y docs/SALIDA-PRODUCCION.md (checklist a firmar).
+- Pendiente del cliente: datos reales, proveedores (OSE, DNI/RUC, WhatsApp), UAT con usuarios y servidor.
+
 ## 9. Plan por fases
 
 | Fase | Contenido (RF del informe) | Base que se adapta |

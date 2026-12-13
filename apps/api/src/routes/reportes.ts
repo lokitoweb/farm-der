@@ -847,6 +847,8 @@ export async function rutasReportes(app: FastifyInstance) {
     if (!exigir(req, reply, r.permiso)) return;
     const f = leerFiltros(req.query);
     if (!f || f.desde > f.hasta) return reply.code(422).send(error(422, 'FILTRO_INVALIDO', 'Revisa las fechas y filtros.'));
+    // Sin «agencias.consolidado» solo se ve la agencia de trabajo (datos de clientes, pacientes y cajas de otras sedes no).
+    if (!req.usuario!.permisos.has('agencias.consolidado')) f.agencia = z.string().uuid().safeParse(req.usuario!.agenciaId).success ? req.usuario!.agenciaId : '00000000-0000-0000-0000-000000000000';
     try {
       const { columnas, ...out } = await r.calcular(f);
       const visible = r.costos ? proyectarCostos(req.usuario!, out) : out;

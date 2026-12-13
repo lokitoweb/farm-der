@@ -90,6 +90,11 @@ async function nubefact(id: string, url: string, token: string): Promise<Resulta
 
 /** Envía un comprobante electrónico y guarda el resultado. Nunca lanza: un fallo deja el comprobante PENDIENTE. */
 export async function enviarComprobante(id: string): Promise<Resultado> {
+  // Candado de envío: si otro proceso (POS, reenvío o reintentos) lo está enviando, no se manda dos veces
+  // el mismo serie-número al proveedor (el duplicado volvería como rechazo y taparía el aceptado).
+  const tomado = await q<{ id: string }>(`UPDATE core.comprobante SET enviando_hasta = now() + interval '2 minutes'
+      WHERE id = $1 AND estado_sunat <> 'ACEPTADO' AND (enviando_hasta IS NULL OR enviando_hasta < now()) RETURNING id`, [id]);
+  if (!tomado.length) return { estado: 'PENDIENTE', codigo: 'EN_CURSO', mensaje: 'El comprobante ya se está enviando o fue aceptado.' };
   let res: Resultado;
   try {
     const cfg = await leerConfig('facturacion') as { proveedor?: string; url?: string; token?: string };
@@ -101,8 +106,8 @@ export async function enviarComprobante(id: string): Promise<Resultado> {
   await q(`UPDATE core.comprobante SET estado_sunat = $2, sunat_codigo = $3, sunat_mensaje = $4, hash = coalesce(nullif($5, ''), hash),
              enlace_pdf = coalesce(nullif($6, ''), enlace_pdf), intentos = intentos + 1,
              proximo_intento = CASE WHEN $2 = 'PENDIENTE' THEN now() + least(interval '1 hour', interval '1 minute' * power(2, intentos)) END,
-             actualizado_en = now()
-           WHERE id = $1`, [id, res.estado, res.codigo, res.mensaje.slice(0, 500), res.hash ?? '', res.pdf ?? '']);
+             actualizado_en = now(), enviando_hasta = NULL
+           WHERE id = $1 AND estado_sunat <> 'ACEPTADO'`, [id, res.estado, res.codigo, res.mensaje.slice(0, 500), res.hash ?? '', res.pdf ?? '']);
   return res;
 }
 
