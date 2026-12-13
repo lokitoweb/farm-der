@@ -105,7 +105,7 @@ class _CobranzaState extends State<Cobranza> {
       setState(() { _version++; _marcadas.removeAll(datos['cxcIds'] as List<String>); });
       aviso.showSnackBar(SnackBar(
         content: Text('Pago de ${dinero(monto)} registrado$textoQueda'),
-        backgroundColor: TantaColors.stateOk,
+        backgroundColor: DmColors.stateOk,
         duration: const Duration(seconds: 6),
         persist: false, // con botón también se cierra solo
         action: SnackBarAction(
@@ -123,7 +123,7 @@ class _CobranzaState extends State<Cobranza> {
       ));
     } on ApiException catch (e) {
       if (e.esDefinitivo) {
-        aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: TantaColors.stateDanger));
+        aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: DmColors.stateDanger));
         return;
       }
       await _guardarSinRed(d, docs, datos, clave, monto, textoQueda);
@@ -151,7 +151,7 @@ class _CobranzaState extends State<Cobranza> {
     });
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text('Sin conexión · cobro de ${dinero(monto)} guardado$textoQueda'),
-      backgroundColor: TantaColors.stateWarn,
+      backgroundColor: DmColors.stateWarn,
     ));
   }
 
@@ -179,13 +179,13 @@ class _CobranzaState extends State<Cobranza> {
           Panel(
             child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Total por cobrar', style: TextStyle(fontSize: 11.5, color: TantaColors.textMuted)),
+                const Text('Total por cobrar', style: TextStyle(fontSize: 11.5, color: DmColors.textMuted)),
                 const SizedBox(height: 2),
                 Text(dinero(total), style: estiloDisplay.copyWith(fontSize: 26)),
               ])),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Text('${deudores.length} ${deudores.length == 1 ? 'cliente' : 'clientes'}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-                Text('$vencidos con deuda vencida', style: TextStyle(fontSize: 11.5, color: vencidos > 0 ? TantaColors.stateDanger : TantaColors.textMuted)),
+                Text('$vencidos con deuda vencida', style: TextStyle(fontSize: 11.5, color: vencidos > 0 ? DmColors.stateDanger : DmColors.textMuted)),
               ]),
             ]),
           ),
@@ -219,11 +219,11 @@ class _CobranzaState extends State<Cobranza> {
                   const SizedBox(height: 2),
                   Text(
                     '$n ${n == 1 ? 'compra' : 'compras'} por pagar${d.vencidas > 0 ? ' · ${d.vencidas} vencida${d.vencidas == 1 ? '' : 's'} (hasta ${d.maxDias} d)' : ''}',
-                    style: TextStyle(fontSize: 11.5, color: d.vencidas > 0 ? TantaColors.stateDanger : TantaColors.textMuted),
+                    style: TextStyle(fontSize: 11.5, color: d.vencidas > 0 ? DmColors.stateDanger : DmColors.textMuted),
                   ),
                 ])),
                 Text(dinero(d.saldo), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                Icon(abierto ? Icons.expand_less : Icons.expand_more, color: TantaColors.textMuted),
+                Icon(abierto ? Icons.expand_less : Icons.expand_more, color: DmColors.textMuted),
               ]),
             ),
           ),
@@ -232,7 +232,7 @@ class _CobranzaState extends State<Cobranza> {
             if (puedeCobrar && n > 1)
               const Padding(
                 padding: EdgeInsets.fromLTRB(14, 10, 14, 0),
-                child: Text('Marca las compras que va a pagar. Sin marcar se cobra todo.', style: TextStyle(fontSize: 11.5, color: TantaColors.textMuted)),
+                child: Text('Marca las compras que va a pagar. Sin marcar se cobra todo.', style: TextStyle(fontSize: 11.5, color: DmColors.textMuted)),
               ),
             for (final c in d.docs) _documento(d, c, puedeCobrar),
           ],
@@ -240,7 +240,7 @@ class _CobranzaState extends State<Cobranza> {
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
               child: FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: TantaColors.ink800, minimumSize: const Size.fromHeight(40)),
+                style: FilledButton.styleFrom(backgroundColor: DmColors.ink800, minimumSize: const Size.fromHeight(40)),
                 onPressed: _cobrando.contains(d.id) ? null : () => _cobrar(d, marcadas.isEmpty ? d.docs : marcadas),
                 icon: const Icon(Icons.payments_outlined, size: 18),
                 label: Text(marcadas.isNotEmpty ? 'Cobrar ${dinero(suma)} (${marcadas.length} de $n)' : n == 1 ? 'Cobrar' : 'Cobrar al cliente'),
@@ -273,14 +273,14 @@ class _CobranzaState extends State<Cobranza> {
           ]),
           const SizedBox(height: 2),
           Text('vence ${fechaCorta('${c['venceEn']}')}${vencida ? ' · ${c['diasVencido']} días vencida' : ''}',
-              style: TextStyle(fontSize: 11.5, color: vencida ? TantaColors.stateDanger : TantaColors.textMuted)),
+              style: TextStyle(fontSize: 11.5, color: vencida ? DmColors.stateDanger : DmColors.textMuted)),
           if (parcial)
             Text('Total ${dinero(_d(c['monto']))} · pagado ${dinero(pagado)}',
-                style: const TextStyle(fontSize: 11.5, color: TantaColors.textMuted)),
+                style: const TextStyle(fontSize: 11.5, color: DmColors.textMuted)),
         ])),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(dinero(_d(c['saldo'])), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
-          if (parcial) const Text('queda', style: TextStyle(fontSize: 10.5, color: TantaColors.textMuted)),
+          if (parcial) const Text('queda', style: TextStyle(fontSize: 10.5, color: DmColors.textMuted)),
         ]),
       ]),
     ),
@@ -410,7 +410,7 @@ class _HojaCobroState extends State<HojaCobro> {
             IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close), tooltip: 'Cerrar'),
           ]),
           Text(widget.cliente, style: const TextStyle(fontWeight: FontWeight.w600)),
-          Text('${widget.detalle} · debe ${dinero(widget.debe)}', style: const TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+          Text('${widget.detalle} · debe ${dinero(widget.debe)}', style: const TextStyle(fontSize: 12, color: DmColors.textMuted)),
           const SizedBox(height: 14),
           for (var i = 0; i < _lineas.length; i++) _linea(i),
           if (_lineas.length < 5)
@@ -421,17 +421,17 @@ class _HojaCobroState extends State<HojaCobro> {
           const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: TantaColors.cream100, borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(color: DmColors.cream100, borderRadius: BorderRadius.circular(8)),
             child: Column(children: [
               _fila('Cobras', dinero(_suma), negrita: true),
               const SizedBox(height: 4),
               _fila(queda > 0.009 ? 'Queda por cobrar' : 'Queda', queda > 0.009 ? dinero(queda) : 'Cuenta saldada',
-                  color: queda > 0.009 ? TantaColors.stateWarn : TantaColors.stateOk),
+                  color: queda > 0.009 ? DmColors.stateWarn : DmColors.stateOk),
             ]),
           ),
           if (problema != null) ...[
             const SizedBox(height: 8),
-            Text(problema, style: const TextStyle(fontSize: 12.5, color: TantaColors.stateDanger)),
+            Text(problema, style: const TextStyle(fontSize: 12.5, color: DmColors.stateDanger)),
           ],
           const SizedBox(height: 6),
           BotonVoucher(valor: _voucher, onCambio: (v) => setState(() => _voucher = v)),
@@ -446,7 +446,7 @@ class _HojaCobroState extends State<HojaCobro> {
               icon: const Icon(Icons.event_outlined, size: 18),
               label: Text('Si queda saldo, paga el ${_dma(_pagaEl)}'),
             ),
-            Text('Hasta ${_maxDias == 0 ? 'hoy' : '$_maxDias ${_maxDias == 1 ? 'día' : 'días'}'} · el saldo vence ese día', style: const TextStyle(fontSize: 11.5, color: TantaColors.textMuted)),
+            Text('Hasta ${_maxDias == 0 ? 'hoy' : '$_maxDias ${_maxDias == 1 ? 'día' : 'días'}'} · el saldo vence ese día', style: const TextStyle(fontSize: 11.5, color: DmColors.textMuted)),
           ],
           if (widget.alEntregar) ...[
             const SizedBox(height: 12),
@@ -476,7 +476,7 @@ class _HojaCobroState extends State<HojaCobro> {
   }
 
   Widget _fila(String a, String b, {bool negrita = false, Color? color}) => Row(children: [
-        Expanded(child: Text(a, style: const TextStyle(fontSize: 13, color: TantaColors.textMuted))),
+        Expanded(child: Text(a, style: const TextStyle(fontSize: 13, color: DmColors.textMuted))),
         Text(b, style: TextStyle(fontSize: 14, fontWeight: negrita ? FontWeight.w700 : FontWeight.w600, color: color)),
       ]);
 
@@ -570,7 +570,7 @@ class _MiDiaState extends State<MiDia> {
               IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close), tooltip: 'Cerrar'),
             ]),
             const Text('Lo que cobraste y aún no entregaste, según el sistema. Entrega el efectivo a la persona encargada de caja. Si tienes tu caja chica abierta, el efectivo que cobras entra a ella y no se rinde aquí.',
-                style: TextStyle(fontSize: 12.5, color: TantaColors.textMuted)),
+                style: TextStyle(fontSize: 12.5, color: DmColors.textMuted)),
             const SizedBox(height: 12),
             for (final e in porMedio.entries)
               Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [
@@ -587,7 +587,7 @@ class _MiDiaState extends State<MiDia> {
                 decoration: InputDecoration(labelText: 'Efectivo que entregas', prefixText: 'S/ ', helperText: 'Esperado en efectivo: ${dinero(esperado)}')),
             if (dif.abs() > 0.009)
               Padding(padding: const EdgeInsets.only(top: 6), child: Text(dif < 0 ? 'Faltan ${dinero(-dif)}' : 'Sobran ${dinero(dif)}',
-                  style: TextStyle(fontSize: 12.5, color: dif < 0 ? TantaColors.stateDanger : TantaColors.stateWarn))),
+                  style: TextStyle(fontSize: 12.5, color: dif < 0 ? DmColors.stateDanger : DmColors.stateWarn))),
             const SizedBox(height: 8),
             TextField(controller: nota, maxLength: 300, decoration: const InputDecoration(labelText: 'Nota (opcional)', counterText: '')),
             const SizedBox(height: 12),
@@ -600,10 +600,10 @@ class _MiDiaState extends State<MiDia> {
     final aviso = ScaffoldMessenger.of(context);
     try {
       await Api.instancia.rendirDia(double.tryParse(entregado.text.replaceAll(',', '.')) ?? 0, nota.text.trim());
-      aviso.showSnackBar(const SnackBar(content: Text('Rendición enviada: caja la confirmará al recibir el dinero'), backgroundColor: TantaColors.stateOk));
+      aviso.showSnackBar(const SnackBar(content: Text('Rendición enviada: caja la confirmará al recibir el dinero'), backgroundColor: DmColors.stateOk));
       _cargar();
     } on ApiException catch (e) {
-      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: DmColors.stateDanger));
     } catch (_) {
       aviso.showSnackBar(const SnackBar(content: Text('Sin conexión: la rendición necesita internet')));
     }
@@ -652,14 +652,14 @@ class _MiDiaState extends State<MiDia> {
         Text(dinero(total), style: estiloDisplay.copyWith(fontSize: 22)),
         if (porMedio.isNotEmpty)
           Text(porMedio.entries.map((e) => '${_nombre(e.key).toLowerCase()} ${dinero(_d(e.value))}').join(' · '),
-              style: const TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+              style: const TextStyle(fontSize: 12, color: DmColors.textMuted)),
         if (entregas.isNotEmpty)
           Text('${entregas.length} ${entregas.length == 1 ? 'entrega' : 'entregas'} hoy${quedo > 0.009 ? ' · quedó por cobrar ${dinero(quedo)}' : ''}',
-              style: const TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+              style: const TextStyle(fontSize: 12, color: DmColors.textMuted)),
         if (enCajaChica > 0.009)
-          Text('En tu caja chica: ${dinero(enCajaChica)} en efectivo (se cuenta al cerrarla)', style: const TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+          Text('En tu caja chica: ${dinero(enCajaChica)} en efectivo (se cuenta al cerrarla)', style: const TextStyle(fontSize: 12, color: DmColors.textMuted)),
         if (r != null && r['desactualizada'] == true)
-          Text('Cobraste después de rendir: ${dinero(porRendir)} por entregar.', style: const TextStyle(fontSize: 12, color: TantaColors.stateWarn)),
+          Text('Cobraste después de rendir: ${dinero(porRendir)} por entregar.', style: const TextStyle(fontSize: 12, color: DmColors.stateWarn)),
         if (porRendir > 0.009) ...[
           const SizedBox(height: 10),
           OutlinedButton.icon(onPressed: _rendir, icon: const Icon(Icons.point_of_sale_outlined, size: 18),

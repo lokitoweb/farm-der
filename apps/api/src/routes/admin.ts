@@ -15,10 +15,14 @@ import { invalidar } from '../cache.js';
  * bloquea o restablece la clave de un rol de MENOR privilegio que el propio. El Superadmin gestiona todo.
  * Evita que un Administrador se fabrique un Gerente o tome la cuenta de uno.
  */
-async function protegeJerarquia(req: FastifyRequest, reply: FastifyReply, objetivo: { rol?: string; usuarioId?: string }) {
+export async function protegeJerarquia(req: FastifyRequest, reply: FastifyReply, objetivo: { rol?: string; usuarioId?: string }) {
   if (req.usuario!.rol === 'SUPERADMIN') return true;
   const fila = await uno<{ ok: boolean }>(
-    `SELECT coalesce((SELECT orden FROM core.rol WHERE id = coalesce($2, (SELECT rol_id FROM core.usuario_rol WHERE usuario_id::text = $3))), 2147483647)
+    // Rango del usuario objetivo = el MAYOR de todos sus roles (cualquier agencia), no solo el principal.
+    `SELECT coalesce(CASE WHEN $2::text IS NOT NULL THEN (SELECT orden FROM core.rol WHERE id = $2)
+                         ELSE (SELECT min(r.orden) FROM core.rol r WHERE r.id IN (
+                                 SELECT rol_id FROM core.usuario_rol WHERE usuario_id::text = $3
+                                 UNION SELECT rol_id FROM core.usuario_agencia WHERE usuario_id::text = $3)) END, 2147483647)
            > (SELECT orden FROM core.rol WHERE id = $1) AS ok`,
     [req.usuario!.rol, objetivo.rol ?? null, objetivo.usuarioId ?? null]);
   if (fila?.ok) return true;
@@ -227,8 +231,14 @@ export async function rutasAdmin(app: FastifyInstance) {
     if (p.data.rol === 'CLIENTE' && !p.data.clienteId) return reply.code(422).send(error(422, 'SIN_CLIENTE', 'Elige la ficha de cliente de este usuario.'));
     const antes = await uno<{ rol_id: string }>('SELECT rol_id FROM core.usuario_rol WHERE usuario_id = $1', [id]);
     if (!antes) return reply.code(404).send(error(404, 'USUARIO_NO_EXISTE', 'El usuario no existe.'));
+    // Con varias agencias el rol se define por agencia: cambiarlo aquí dejaría los demás roles intactos.
+    if (Number((await uno<{ n: string }>('SELECT count(*) n FROM core.usuario_agencia WHERE usuario_id = $1', [id]))?.n) > 1) {
+      return reply.code(409).send(error(409, 'VARIAS_AGENCIAS', 'Este usuario trabaja en varias agencias: cambia su rol desde «Agencias».'));
+    }
     await tx(async (c) => {
-      await c.query('UPDATE core.usuario_rol SET rol_id = $2 WHERE usuario_id = $1', [id, p.data.rol]);
+      await c.query('DELETE FROM core.usuario_rol WHERE usuario_id = $1', [id]);
+      await c.query('INSERT INTO core.usuario_rol (usuario_id, rol_id) VALUES ($1,$2)', [id, p.data.rol]);
+      await c.query('UPDATE core.usuario_agencia SET rol_id = $2 WHERE usuario_id = $1', [id, p.data.rol]);
       await c.query('UPDATE core.usuario SET cliente_id = $2 WHERE id = $1', [id, p.data.rol === 'CLIENTE' ? p.data.clienteId : null]);
       // Sesiones abiertas con el rol anterior quedan sin efecto (el token se revalida contra la base).
       await c.query('UPDATE core.refresh_token SET revocado_en = now() WHERE usuario_id = $1 AND revocado_en IS NULL', [id]);

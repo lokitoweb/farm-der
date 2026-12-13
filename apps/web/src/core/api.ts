@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 // Mismo origen siempre: en desarrollo lo reenvía Vite, en producción Caddy.
 const BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
 
-const CLAVE = 'tanta.acceso.v3';
+const CLAVE = 'dermofarm.acceso.v3';
 
 export class ApiError extends Error {
   status: number;
@@ -65,7 +65,7 @@ export function leerConfigPublica(renovar = false): Promise<ConfigPublica> {
       .then((c) => { aplicarMarca(c.marca); return c; })
       .catch((e) => { configPublica = null; throw e; });
     // Avisa a logo, título, etc. que la marca cambió, sin recargar la página.
-    if (renovar) void configPublica.then(() => window.dispatchEvent(new Event('tanta:config')));
+    if (renovar) void configPublica.then(() => window.dispatchEvent(new Event('dermofarm:config')));
   }
   return configPublica;
 }
@@ -90,7 +90,7 @@ async function hacerRefresco(): Promise<boolean> {
   if (!res?.ok) {
     borrarAcceso();
     // El servidor rechazó la sesión (no es falta de red): la app vuelve al login en vez de fallar pantalla por pantalla.
-    if (res && (res.status === 401 || res.status === 403)) window.dispatchEvent(new Event('tanta:sesion-expirada'));
+    if (res && (res.status === 401 || res.status === 403)) window.dispatchEvent(new Event('dermofarm:sesion-expirada'));
     return false;
   }
   const datos = (await res.json()) as { accessToken: string };
@@ -165,12 +165,45 @@ export async function api<T>(ruta: string, op: Opciones = {}): Promise<T> {
 /*  Sesión                                                             */
 /* ------------------------------------------------------------------ */
 
+export interface AgenciaSesion { id: string; codigo: string; nombre: string; rol_id: string; rol_nombre: string; principal: boolean }
+export interface EmpresaPublica { id: string; nombre: string; color: string; matriz: boolean }
+
 export interface SesionOk {
   accessToken: string;
   expiraEn: number;
   usuario: { id: string; nombre: string; usuario?: string };
   rol: string;
   permisos: string[];
+  empresa: { id: string; nombre: string; color?: string };
+  agencia: AgenciaSesion;
+  agencias: AgenciaSesion[];
+}
+
+/* Multiempresa: la última empresa y la última agencia elegidas se recuerdan en este navegador (no son secretas). */
+const CLAVE_EMPRESA = 'dermofarm.empresa';
+export function empresaRecordada(): string | null {
+  try { return localStorage.getItem(CLAVE_EMPRESA); } catch { return null; }
+}
+export function agenciaRecordada(empresa: string): string | null {
+  try { return localStorage.getItem(`dermofarm.agencia.${empresa}`); } catch { return null; }
+}
+function recordarEleccion(empresa: string, agencia?: string) {
+  try {
+    localStorage.setItem(CLAVE_EMPRESA, empresa);
+    if (agencia) localStorage.setItem(`dermofarm.agencia.${empresa}`, agencia);
+  } catch { /* sin almacenamiento */ }
+}
+
+export function listarEmpresasPublicas(): Promise<EmpresaPublica[]> {
+  return api<EmpresaPublica[]>('/publico/empresas', { sinAuth: true });
+}
+
+/** Cambia la agencia de trabajo: el rol, los permisos y el menú son los de esa agencia. */
+export async function cambiarAgencia(empresa: string, agencia: string): Promise<{ rol: string; permisos: string[]; agencia: AgenciaSesion }> {
+  const r = await api<{ accessToken: string; rol: string; permisos: string[]; agencia: AgenciaSesion }>('/auth/agencia', { method: 'POST', body: { agencia } });
+  guardarAcceso(r.accessToken);
+  recordarEleccion(empresa, agencia);
+  return r;
 }
 
 export interface PideSegundoFactor {
@@ -187,13 +220,14 @@ export interface PideEnrolamiento {
 
 export type RespuestaLogin = SesionOk | PideSegundoFactor | PideEnrolamiento;
 
-export async function login(usuario: string, clave: string, recordar = true): Promise<RespuestaLogin> {
+export async function login(usuario: string, clave: string, recordar = true, empresa?: string | null): Promise<RespuestaLogin> {
+  const agencia = empresa ? agenciaRecordada(empresa) : null;
   const r = await api<RespuestaLogin>('/auth/login', {
     method: 'POST',
-    body: { usuario, clave, recordar },
+    body: { usuario, clave, recordar, ...(empresa ? { empresa } : {}), ...(agencia ? { agencia } : {}) },
     sinAuth: true,
   });
-  if ('accessToken' in r) guardarAcceso(r.accessToken);
+  if ('accessToken' in r) { guardarAcceso(r.accessToken); recordarEleccion(r.empresa.id, r.agencia.id); }
   return r;
 }
 
@@ -202,6 +236,7 @@ export async function verificarMfa(ticket: string, codigo: string): Promise<Sesi
     method: 'POST', body: { ticket, codigo }, sinAuth: true,
   });
   guardarAcceso(r.accessToken);
+  recordarEleccion(r.empresa.id, r.agencia.id);
   return r;
 }
 
@@ -218,6 +253,7 @@ export async function activarMfa(ticket: string, codigo: string): Promise<Sesion
     method: 'POST', body: { ticket, codigo }, sinAuth: true,
   });
   guardarAcceso(r.accessToken);
+  recordarEleccion(r.empresa.id, r.agencia.id);
   return r;
 }
 

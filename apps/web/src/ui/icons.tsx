@@ -4,7 +4,8 @@ export type NombreIcono =
   | 'home' | 'oven' | 'box' | 'ledger' | 'clipboard' | 'wallet' | 'bread' | 'sack'
   | 'recipe' | 'shield' | 'chart' | 'report' | 'settings' | 'truck' | 'user'
   | 'search' | 'bell' | 'chevron' | 'plus' | 'up' | 'down' | 'check' | 'alert'
-  | 'close' | 'filter' | 'download' | 'sync' | 'logout' | 'menu' | 'eye' | 'clock' | 'spark' | 'panel' | 'trash' | 'ban' | 'edit' | 'tag';
+  | 'close' | 'filter' | 'download' | 'sync' | 'logout' | 'menu' | 'eye' | 'clock' | 'spark' | 'panel' | 'trash' | 'ban' | 'edit' | 'tag'
+  | 'flask' | 'capsule' | 'store' | 'building' | 'drop' | 'mortar' | 'swap';
 
 const D: Record<NombreIcono, string> = {
   home: 'M3 10.6 12 3.5l9 7.1V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -44,6 +45,13 @@ const D: Record<NombreIcono, string> = {
   ban: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   tag: 'M3.5 12.5V4.5h8l9 9-8 8zM8 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
+  flask: 'M9.5 3.5h5M10.5 3.5v6L5 18.5a1.5 1.5 0 0 0 1.3 2.2h11.4a1.5 1.5 0 0 0 1.3-2.2L13.5 9.5v-6M7.4 15h9.2',
+  capsule: 'M10.6 20.4a4.95 4.95 0 0 1-7-7l6.8-6.8a4.95 4.95 0 0 1 7 7zM7 10l7 7',
+  store: 'M4.5 10.5V20h15v-9.5M3 9.5 5 4h14l2 5.5c0 1.4-1.2 2.5-2.6 2.5s-2.6-1.1-2.6-2.5c0 1.4-1.2 2.5-2.6 2.5h-.4c-1.4 0-2.6-1.1-2.6-2.5 0 1.4-1.2 2.5-2.6 2.5S3 10.9 3 9.5zM10 20v-5h4v5',
+  building: 'M5 21V5.5L13 3v18M13 8.5h6V21M3.5 21h17M8 8h2M8 11.5h2M8 15h2M16 12h.5M16 15.5h.5',
+  drop: 'M12 3.5c3.5 4.2 6 7.4 6 10.5a6 6 0 0 1-12 0c0-3.1 2.5-6.3 6-10.5zM9.5 14.5a2.5 2.5 0 0 0 2.5 2.5',
+  mortar: 'M4 11h16a8 8 0 0 1-16 0zM8.5 20.5h7M13.5 11l5.5-7',
+  swap: 'M7 4.5 3.5 8 7 11.5M3.5 8h13M17 12.5l3.5 3.5-3.5 3.5M20.5 16h-13',
 };
 
 interface Props extends SVGProps<SVGSVGElement> { name: NombreIcono; size?: number }

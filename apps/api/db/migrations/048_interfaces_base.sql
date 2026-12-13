@@ -1,5 +1,5 @@
 -- =====================================================================
---  048 · «INTERFACES TANTA» (Excel del dueño, nov-2026)
+--  048 · «INTERFACES DERMOFARM» (Excel del dueño, nov-2026)
 --
 --  · Códigos propios en categoría, almacén, proveedor y costo indirecto (manuales o automáticos).
 --  · Presentaciones de COMPRA (saco x 50 kg, botella 900 ml…) y de VENTA (unidad, paquete x 6) como catálogos.

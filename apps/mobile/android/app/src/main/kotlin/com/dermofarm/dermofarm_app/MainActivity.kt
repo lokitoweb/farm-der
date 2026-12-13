@@ -1,4 +1,4 @@
-package com.tantapanaderia.tanta_app
+package com.dermofarm.dermofarm_app
 
 import io.flutter.embedding.android.FlutterActivity
 

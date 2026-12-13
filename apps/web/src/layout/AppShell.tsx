@@ -3,22 +3,29 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '@/core/app-state';
 import { Avatar, BrandMark } from '@/ui/primitives';
 import { Icon, type NombreIcono } from '@/ui/icons';
-import { fechaCorta } from '@/core/fecha';
 import { useCerrarAfuera } from '@/ui/useCerrarAfuera';
 import { Campana } from './Campana';
 
 export function AppShell() {
-  const { rol, sesion, navegacionVisible, cerrarSesion, dataset } = useApp();
+  const { rol, sesion, navegacionVisible, cerrarSesion, empresa, agencia, agencias, cambiarAgencia } = useApp();
   const [menu, setMenu] = useState(false);
   const refCuenta = useCerrarAfuera(menu, () => setMenu(false));
+  const [menuAgencia, setMenuAgencia] = useState(false);
+  const refAgencia = useCerrarAfuera(menuAgencia, () => setMenuAgencia(false));
+  const [cambiando, setCambiando] = useState<string | null>(null);
+  const irAAgencia = async (id: string) => {
+    if (id === agencia?.id) { setMenuAgencia(false); return; }
+    setCambiando(id);
+    try { await cambiarAgencia(id); } catch { setCambiando(null); }
+  };
   const [menuMovil, setMenuMovil] = useState(false);
   // Preferencia de cada usuario en su navegador; sin almacenamiento, el menú arranca colapsado.
-  const [fijo, setFijo] = useState(() => { try { return localStorage.getItem('tanta.menu.fijo') === '1'; } catch { return false; } });
+  const [fijo, setFijo] = useState(() => { try { return localStorage.getItem('dermofarm.menu.fijo') === '1'; } catch { return false; } });
   // Tras colapsar con el botón, el hover no lo reabre hasta que el mouse salga del menú.
   const [forzarCierre, setForzarCierre] = useState(false);
   const alternarFijo = (e: React.MouseEvent<HTMLButtonElement>) => {
     const nuevo = !fijo;
-    try { localStorage.setItem('tanta.menu.fijo', nuevo ? '1' : '0'); } catch { /* sin almacenamiento */ }
+    try { localStorage.setItem('dermofarm.menu.fijo', nuevo ? '1' : '0'); } catch { /* sin almacenamiento */ }
     setFijo(nuevo);
     if (!nuevo) { setForzarCierre(true); e.currentTarget.blur(); }
   };
@@ -93,12 +100,34 @@ export function AppShell() {
           </div>
 
           <div className="topbar__right">
-            <span className="chip chip--periodo" title={`Período de costos: ${dataset.periodo.etiqueta}`}>
-              <Icon name="clock" size={14} />
-              <span className="chip__dia">{fechaCorta(new Date())} {new Date().getFullYear()}</span>
-              <span className="chip__sep" aria-hidden />
-              <b className="chip__estado">{dataset.periodo.estado === 'PROVISIONAL' ? 'Provisional' : 'Definitivo'}</b>
+            <span className="chip chip--empresa" title={`${empresa.razonSocial || empresa.nombre}${empresa.ruc ? ' · RUC ' + empresa.ruc : ''}`}
+              style={{ '--empresa-color': empresa.color } as React.CSSProperties}>
+              <span className="chip__punto" aria-hidden />
+              <span className="chip__txt">{empresa.nombre}</span>
             </span>
+            {agencia && (
+              <div className="selector-agencia" ref={refAgencia}>
+                <button className="selector-agencia__boton" onClick={() => agencias.length > 1 && setMenuAgencia((v) => !v)}
+                  aria-haspopup={agencias.length > 1 ? 'menu' : undefined} aria-expanded={menuAgencia}
+                  title={agencias.length > 1 ? 'Cambiar de agencia' : 'Agencia de trabajo'} disabled={agencias.length < 2}>
+                  <Icon name="store" size={15} />
+                  <span className="selector-agencia__txt"><b>{agencia.nombre}</b><small>{rol.nombre}</small></span>
+                  {agencias.length > 1 && <Icon name="down" size={13} />}
+                </button>
+                {menuAgencia && (
+                  <div className="selector-agencia__menu" role="menu">
+                    <p className="selector-agencia__titulo">Cambiar de agencia</p>
+                    {agencias.map((a) => (
+                      <button key={a.id} role="menuitemradio" aria-checked={a.id === agencia.id} disabled={cambiando !== null}
+                        className={`selector-agencia__item ${a.id === agencia.id ? 'is-actual' : ''}`} onClick={() => void irAAgencia(a.id)}>
+                        <span><b>{a.nombre}</b><small>{a.rol_nombre}</small></span>
+                        {cambiando === a.id ? <Icon name="sync" size={14} /> : a.id === agencia.id ? <Icon name="check" size={14} /> : null}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <span className="chip chip--sync" title="Conectado">
               <Icon name="sync" size={14} />
               <span className="chip__txt">En línea</span>

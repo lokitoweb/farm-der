@@ -11,21 +11,61 @@ import {
 import { auditar } from '../auditoria.js';
 import { enviarCorreo, correoDisponible } from '../correo.js';
 import { invalidar } from '../cache.js';
+import { entrarEmpresa, empresaPorId, COOKIE_EMPRESA, type Empresa } from '../empresas.js';
 
 const Login = z.object({
   usuario: z.string().min(1).max(80),
   clave: z.string().min(1).max(200),
   // "Mantener sesión iniciada": sin él, la sesión muere al cerrar el navegador (y como máximo en 12 h).
   recordar: z.boolean().default(true),
+  // Multiempresa: sin empresa se entra a la principal. Agencia: la que el usuario eligió (si la tiene asignada).
+  empresa: z.string().regex(/^[a-z0-9][a-z0-9_]{1,29}$/).optional(),
+  agencia: z.string().uuid().optional(),
 });
 
-const Refresh = z.object({ refreshToken: z.string().min(10).max(200).optional() });
+const Refresh = z.object({ refreshToken: z.string().min(10).max(240).optional() });
+
+/**
+ * El refresco viaja como "<empresa>.<token>": la empresa dice en qué base buscarlo.
+ * base64url no usa puntos, así que el primer punto separa sin ambigüedad.
+ */
+function partirRefresco(valor: string): { empresa: string; token: string } | null {
+  const i = valor.indexOf('.');
+  if (i < 2) return null;
+  // Se guarda el hash del valor COMPLETO: la empresa también queda firmada dentro del refresco.
+  return { empresa: valor.slice(0, i), token: valor };
+}
+
+export interface AgenciaUsuario { id: string; codigo: string; nombre: string; rol_id: string; rol_nombre: string; principal: boolean }
+
+/** Agencias activas en las que el usuario puede operar, con su rol en cada una (principal primero). */
+export async function agenciasDe(usuarioId: string): Promise<AgenciaUsuario[]> {
+  return q<AgenciaUsuario>(
+    `SELECT a.id, a.codigo, a.nombre, ua.rol_id, r.nombre AS rol_nombre, ua.principal
+       FROM core.usuario_agencia ua
+       JOIN core.agencia a ON a.id = ua.agencia_id AND a.estado = 'ACTIVA'
+       JOIN core.rol r ON r.id = ua.rol_id
+      WHERE ua.usuario_id = $1
+      ORDER BY ua.principal DESC, a.principal DESC, a.nombre`,
+    [usuarioId],
+  );
+}
+
+/** ¿El rol exige segundo factor? MFA_OBLIGATORIO=false lo apaga solo en entornos de prueba. */
+async function exigeMfaRol(rol: string): Promise<boolean> {
+  if (process.env.MFA_OBLIGATORIO === 'false') return false;
+  return (await uno<{ exige: boolean }>('SELECT exige_mfa exige FROM core.rol WHERE id = $1', [rol]))?.exige === true;
+}
+
+function elegirAgencia(agencias: AgenciaUsuario[], preferida?: string | null): AgenciaUsuario | undefined {
+  return agencias.find((a) => a.id === preferida) ?? agencias[0];
+}
 const Ticket = z.object({ ticket: z.string().min(10) });
 const VerificarMfa = z.object({ ticket: z.string().min(10), codigo: z.string().min(6).max(20) });
 
 /** Perfiles que pueden mover dinero, precios o usuarios: exigen segundo factor. */
 
-const COOKIE = 'tanta_refresh';
+const COOKIE = 'dermofarm_refresh';
 const ES_PROD = process.env.NODE_ENV === 'production';
 
 /**
@@ -47,6 +87,11 @@ function ponerCookie(reply: FastifyReply, token: string, recordar = true) {
     // Sin maxAge es cookie de sesión: el navegador la borra al cerrarse.
     ...(recordar ? { maxAge: REFRESCO_DIAS * 24 * 60 * 60 } : {}),
   });
+}
+
+/** Recuerda la empresa (no es secreto): marca e imágenes públicas antes de iniciar sesión. */
+function ponerCookieEmpresa(reply: FastifyReply, empresa: string) {
+  reply.setCookie(COOKIE_EMPRESA, empresa, { httpOnly: false, secure: ES_PROD, sameSite: 'lax', path: '/', maxAge: 365 * 24 * 60 * 60 });
 }
 
 function quitarCookie(reply: FastifyReply) {
@@ -71,6 +116,9 @@ export async function rutasAuth(app: FastifyInstance) {
     if (!parseo.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Usuario y contraseña son obligatorios.'));
 
     const { usuario, clave } = parseo.data;
+
+    const empresa = await entrarEmpresa(parseo.data.empresa ?? null);
+    if (!empresa) return reply.code(404).send(error(404, 'EMPRESA_NO_DISPONIBLE', 'La empresa elegida no está disponible.'));
 
     // Bloqueo por cuenta: el límite por IP no frena a quien rota direcciones.
     const intento = await uno<{ fallos: number; bloqueado_hasta: string | null }>(
@@ -132,21 +180,26 @@ export async function rutasAuth(app: FastifyInstance) {
 
     const rol = await rolDeUsuario(fila.id);
     if (!rol) return reply.code(403).send(error(403, 'SIN_ROL', 'El usuario no tiene un rol asignado.'));
+    if (!(await agenciasDe(fila.id)).length) {
+      return reply.code(403).send(error(403, 'SIN_AGENCIA', 'Tu usuario no tiene agencias activas asignadas. Contacta al administrador.'));
+    }
 
-    // Qué roles exigen segundo factor se administra en Usuarios y roles (rol.exige_mfa).
-    const exigeMfa = (await uno<{ exige: boolean }>('SELECT exige_mfa exige FROM core.rol WHERE id = $1', [rol]))?.exige === true;
+    // Qué roles exigen segundo factor se administra en Roles y permisos (rol.exige_mfa). Basta con que
+    // lo exija el rol de UNA de sus agencias: si no, se entraría por la agencia "fácil" y luego se cambiaría.
+    const exigeMfa = (await uno<{ exige: boolean }>(
+      `SELECT bool_or(r.exige_mfa) exige FROM core.usuario_agencia ua JOIN core.rol r ON r.id = ua.rol_id WHERE ua.usuario_id = $1`, [fila.id]))?.exige === true;
 
     // Segundo factor: lo decide el dueño por rol (Roles y permisos). Si el rol no lo exige, se entra con la
     // contraseña aunque el usuario lo haya activado antes (su clave queda guardada para cuando se vuelva a exigir).
     // MFA_OBLIGATORIO=false solo lo apaga en entornos de prueba; nunca obliga a nadie.
     if (exigeMfa && process.env.MFA_OBLIGATORIO !== 'false') {
-      const ticket = await firmarTicketMfa({ sub: fila.id, nombre: fila.nombre, rol });
+      const ticket = await firmarTicketMfa({ sub: fila.id, nombre: fila.nombre, rol, emp: empresa.id, ag: parseo.data.agencia ?? '' });
       return reply.send(fila.mfa_activo
         ? { mfaRequerido: true, ticket, usuario: { nombre: fila.nombre } }
         : { mfaEnrolamiento: true, ticket, usuario: { nombre: fila.nombre } });
     }
 
-    return emitirSesion(req, reply, fila.id, fila.nombre, rol, undefined, parseo.data.recordar);
+    return emitirSesion(req, reply, fila.id, fila.nombre, empresa, parseo.data.agencia, undefined, parseo.data.recordar);
   });
 
   /** POST /auth/mfa/enrolar — genera el secreto y la URL para la app autenticadora. */
@@ -195,7 +248,7 @@ export async function rutasAuth(app: FastifyInstance) {
 
     // Se entregan una sola vez. Sin ellos, perder el teléfono deja la cuenta fuera.
     const codigos = await generarCodigosRecuperacion(carga.sub);
-    return emitirSesion(req, reply, carga.sub, fila.nombre, carga.rol, codigos);
+    return emitirSesion(req, reply, carga.sub, fila.nombre, (await empresaPorId(carga.emp))!, carga.ag, codigos, true, true);
   });
 
   /** POST /auth/mfa/recuperacion — regenera los códigos de respaldo (requiere sesión). */
@@ -246,7 +299,7 @@ export async function rutasAuth(app: FastifyInstance) {
         esRecuperacion ? 'El código de recuperación no es válido o ya se usó.' : 'El código no es válido.'));
     }
 
-    return emitirSesion(req, reply, carga.sub, fila.nombre, carga.rol);
+    return emitirSesion(req, reply, carga.sub, fila.nombre, (await empresaPorId(carga.emp))!, carga.ag, undefined, true, true);
   });
 
   /** POST /auth/refresh — rota el token. El refresco viaja en cookie HttpOnly. */
@@ -254,13 +307,15 @@ export async function rutasAuth(app: FastifyInstance) {
   app.post('/auth/refresh', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const enCookie = (req as { cookies?: Record<string, string> }).cookies?.[COOKIE];
     const enCuerpo = Refresh.safeParse(req.body ?? {}).success ? (req.body as { refreshToken?: string }).refreshToken : undefined;
-    const token = enCookie ?? enCuerpo;
-    if (!token) return reply.code(401).send(error(401, 'REFRESCO_INVALIDO', 'Sesión no válida. Vuelve a ingresar.'));
+    const partes = partirRefresco(enCookie ?? enCuerpo ?? '');
+    const empresa = partes && await entrarEmpresa(partes.empresa);
+    if (!partes || !empresa) return reply.code(401).send(error(401, 'REFRESCO_INVALIDO', 'Sesión no válida. Vuelve a ingresar.'));
+    const token = partes.token;
 
     return tx(async (c) => {
       const hash = sha256(token);
-      const r = await c.query<{ id: string; usuario_id: string; familia: string; revocado_en: string | null; expira_en: string; creado_en: string }>(
-        'SELECT id, usuario_id, familia, revocado_en, expira_en, creado_en FROM core.refresh_token WHERE token_hash = $1 FOR UPDATE',
+      const r = await c.query<{ id: string; usuario_id: string; familia: string; revocado_en: string | null; expira_en: string; creado_en: string; agencia_id: string | null; mfa: boolean }>(
+        'SELECT id, usuario_id, familia, revocado_en, expira_en, creado_en, agencia_id, mfa FROM core.refresh_token WHERE token_hash = $1 FOR UPDATE',
         [hash],
       );
       const fila = r.rows[0];
@@ -291,26 +346,36 @@ export async function rutasAuth(app: FastifyInstance) {
       if (!u || u.estado !== 'ACTIVO') {
         return reply.code(401).send(error(401, 'SESION_INVALIDA', 'La cuenta ya no está activa.'));
       }
-      const rol = await rolDeUsuario(u.id);
-      if (!rol) return reply.code(403).send(error(403, 'SIN_ROL', 'El usuario no tiene rol asignado.'));
+      // Se renueva en la misma agencia; si ya no la tiene, en su agencia principal.
+      const agencia = elegirAgencia(await agenciasDe(u.id), fila.agencia_id);
+      if (!agencia) return reply.code(403).send(error(403, 'SIN_AGENCIA', 'Tu usuario no tiene agencias activas asignadas.'));
+      const rol = agencia.rol_id;
+      // Si a la cuenta le asignaron un rol que exige segundo factor después de ingresar sin él, debe volver a ingresar.
+      if (!fila.mfa && await exigeMfaRol(rol)) {
+        return reply.code(401).send(error(401, 'MFA_REQUERIDO', 'Tu perfil ahora exige verificación en dos pasos. Vuelve a ingresar.'));
+      }
 
       await c.query('UPDATE core.refresh_token SET revocado_en = now() WHERE id = $1 AND revocado_en IS NULL', [fila.id]);
-      const { token: nuevoToken, hash: nuevoHash } = nuevoRefreshToken();
+      const { token: nuevoToken } = nuevoRefreshToken();
+      const refresco = `${empresa.id}.${nuevoToken}`;
+      const nuevoHash = sha256(refresco);
       // La sesión sin "recordar" (vida < 1 día) sigue siendo corta al renovarse.
       const recordar = Date.parse(fila.expira_en) - Date.parse(fila.creado_en) > 86_400_000;
       await c.query(
-        `INSERT INTO core.refresh_token (usuario_id, token_hash, familia, expira_en)
-         VALUES ($1,$2,$3, now() + $4::interval)`,
-        [fila.usuario_id, nuevoHash, fila.familia, recordar ? `${REFRESCO_DIAS} days` : '12 hours'],
+        `INSERT INTO core.refresh_token (usuario_id, token_hash, familia, expira_en, agencia_id, mfa)
+         VALUES ($1,$2,$3, now() + $4::interval, $5, $6)`,
+        [fila.usuario_id, nuevoHash, fila.familia, recordar ? `${REFRESCO_DIAS} days` : '12 hours', agencia.id, fila.mfa],
       );
 
-      ponerCookie(reply, nuevoToken, recordar);
-      const acceso = await firmarAcceso({ sub: u.id, nombre: u.nombre, rol, pv: 1 });
+      ponerCookie(reply, refresco, recordar);
+      const acceso = await firmarAcceso({ sub: u.id, nombre: u.nombre, rol, pv: 1, emp: empresa.id, ag: agencia.id, mfa: fila.mfa });
       return reply.send({
         accessToken: acceso,
         expiraEn: ACCESO_MIN * 60,
         rol,
-        ...(esNavegador(req) ? {} : { refreshToken: nuevoToken }),
+        empresa: { id: empresa.id, nombre: empresa.nombre_comercial },
+        agencia: { id: agencia.id, nombre: agencia.nombre },
+        ...(esNavegador(req) ? {} : { refreshToken: refresco }),
       });
     });
   });
@@ -327,16 +392,54 @@ export async function rutasAuth(app: FastifyInstance) {
     );
     const grupos: Array<{ titulo: string; items: unknown[] }> = [];
     for (const f of filas) {
+      // Las empresas se administran solo desde la principal: en las demás el menú no la ofrece.
+      if (f.id === 'n-empresas' && !u.empresa.matriz) continue;
       let g = grupos.find((x) => x.titulo === f.grupo);
       if (!g) { g = { titulo: f.grupo, items: [] }; grupos.push(g); }
       g.items.push({ id: f.id, etiqueta: f.etiqueta, ruta: f.ruta, icono: f.icono });
     }
     const rol = await uno('SELECT id, nombre, corto, descripcion, perfil, icono FROM core.rol WHERE id = $1', [u.rol]);
     const foto = await uno<{ foto_id: string | null }>('SELECT foto_id FROM core.usuario WHERE id = $1', [u.id]);
+    const agencias = await agenciasDe(u.id);
+    const e = await empresaPorId(u.empresa.id);
     return reply.send({
       usuario: { id: u.id, nombre: u.nombre, fotoUrl: foto?.foto_id ? `/archivos/${foto.foto_id}` : null },
       rol, permisos: [...u.permisos], navegacion: grupos,
+      empresa: { id: u.empresa.id, nombre: u.empresa.nombre, razonSocial: e?.razon_social ?? '', ruc: e?.ruc ?? '', color: e?.color ?? '#185991', matriz: u.empresa.matriz },
+      agencia: agencias.find((a) => a.id === u.agenciaId) ?? null,
+      agencias,
     });
+  });
+
+  /**
+   * POST /auth/agencia — cambia la agencia de trabajo sin volver a ingresar.
+   * El rol (y por tanto los permisos y el menú) es el que el usuario tiene en esa agencia.
+   */
+  app.post('/auth/agencia', { preHandler: autenticar }, async (req, reply) => {
+    const p = z.object({ agencia: z.string().uuid() }).safeParse(req.body);
+    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Elige una agencia.'));
+    const u = req.usuario!;
+    const agencia = (await agenciasDe(u.id)).find((a) => a.id === p.data.agencia);
+    if (!agencia) return reply.code(403).send(error(403, 'SIN_ACCESO_AGENCIA', 'No tienes acceso a esa agencia.'));
+    // El refresco de esta sesión recuerda la agencia nueva: al renovar no vuelve a la anterior.
+    const enCookie = (req as { cookies?: Record<string, string> }).cookies?.[COOKIE];
+    const enCuerpo = (req.body as { refreshToken?: string } | undefined)?.refreshToken;
+    // Exige una sesión viva (refresco vigente de esta cuenta y empresa): sin esto, cambiar de agencia serviría
+    // para renovar un token después de «Salir», de un cambio de clave o de una revocación.
+    const partes = partirRefresco(enCookie ?? enCuerpo ?? '');
+    const sesion = partes && partes.empresa === u.empresa.id
+      ? await uno<{ mfa: boolean }>('UPDATE core.refresh_token SET agencia_id = $1 WHERE token_hash = $2 AND usuario_id = $3 AND revocado_en IS NULL AND expira_en > now() RETURNING mfa',
+        [agencia.id, sha256(partes.token), u.id])
+      : null;
+    if (!sesion) return reply.code(401).send(error(401, 'SESION_INVALIDA', 'Tu sesión terminó. Vuelve a ingresar.'));
+    const conMfa = sesion.mfa || u.mfa;
+    if (!conMfa && await exigeMfaRol(agencia.rol_id)) {
+      return reply.code(403).send(error(403, 'MFA_REQUERIDO', 'Tu rol en esa agencia exige verificación en dos pasos. Sal y vuelve a ingresar eligiendo esa agencia.'));
+    }
+    // El token nuevo vence cuando vencía el anterior: cambiar de agencia no alarga la sesión.
+    const acceso = await firmarAcceso({ sub: u.id, nombre: u.nombre, rol: agencia.rol_id, pv: 1, emp: u.empresa.id, ag: agencia.id, mfa: conMfa, exp: u.exp });
+    await auditar({ actorId: u.id, actor: u.nombre, rol: agencia.rol_id, accion: 'CAMBIO_AGENCIA', entidad: 'agencia', entidadId: agencia.id, detalle: { agencia: agencia.nombre }, ip: req.ip });
+    return reply.send({ accessToken: acceso, expiraEn: ACCESO_MIN * 60, rol: agencia.rol_id, permisos: await permisosDeRol(agencia.rol_id), agencia });
   });
 
   /** POST /auth/logout — revoca el refresco y borra la cookie. */
@@ -462,9 +565,9 @@ export async function rutasAuth(app: FastifyInstance) {
     if (typeof cuerpo?.instalacion === 'string' && cuerpo.instalacion.length <= 64) {
       await q('DELETE FROM core.dispositivo WHERE usuario_id = $1 AND instalacion = $2', [req.usuario!.id, cuerpo.instalacion]);
     }
-    const token = enCookie ?? enCuerpo;
-    if (token) {
-      await q('UPDATE core.refresh_token SET revocado_en = now() WHERE token_hash = $1', [sha256(token)]);
+    const partes = partirRefresco(enCookie ?? enCuerpo ?? '');
+    if (partes) {
+      await q('UPDATE core.refresh_token SET revocado_en = now() WHERE token_hash = $1', [sha256(partes.token)]);
     }
     quitarCookie(reply);
     await auditar({ actorId: req.usuario!.id, actor: req.usuario!.nombre, rol: req.usuario!.rol, accion: 'LOGOUT', entidad: 'usuario', entidadId: req.usuario!.id, ip: req.ip });
@@ -506,37 +609,53 @@ export async function rutasAuth(app: FastifyInstance) {
   }
 
   // Solo acepta tickets de MFA (audiencia propia); un token de acceso aquí no sirve, y viceversa.
-  const verificarTicket = (ticket: string) => verificarTicketMfa(ticket);
+  const verificarTicket = async (ticket: string) => {
+    const carga = await verificarTicketMfa(ticket);
+    // El ticket dice en qué empresa se validó la contraseña: todo el segundo factor ocurre en esa base.
+    return carga && (await entrarEmpresa(carga.emp)) ? carga : null;
+  };
 
   async function emitirSesion(
     req: { ip: string; headers: Record<string, unknown> },
     reply: FastifyReply,
     usuarioId: string,
     nombre: string,
-    rol: string,
+    empresa: Empresa,
+    agenciaPreferida?: string | null,
     codigosRecuperacion?: string[],
     recordar = true,
+    conMfa = false,
   ) {
+    const agencias = await agenciasDe(usuarioId);
+    const agencia = elegirAgencia(agencias, agenciaPreferida);
+    if (!agencia) return reply.code(403).send(error(403, 'SIN_AGENCIA', 'Tu usuario no tiene agencias activas asignadas.'));
+    const rol = agencia.rol_id;
     const permisos = await permisosDeRol(rol);
-    const acceso = await firmarAcceso({ sub: usuarioId, nombre, rol, pv: 1 });
-    const { token, hash } = nuevoRefreshToken();
+    const acceso = await firmarAcceso({ sub: usuarioId, nombre, rol, pv: 1, emp: empresa.id, ag: agencia.id, mfa: conMfa });
+    const { token: crudo } = nuevoRefreshToken();
+    const token = `${empresa.id}.${crudo}`;
+    const hash = sha256(token);
     const familia = crypto.randomUUID();
 
     await q(
-      `INSERT INTO core.refresh_token (usuario_id, token_hash, familia, expira_en)
-       VALUES ($1,$2,$3, now() + $4::interval)`,
-      [usuarioId, hash, familia, recordar ? `${REFRESCO_DIAS} days` : '12 hours'],
+      `INSERT INTO core.refresh_token (usuario_id, token_hash, familia, expira_en, agencia_id, mfa)
+       VALUES ($1,$2,$3, now() + $4::interval, $5, $6)`,
+      [usuarioId, hash, familia, recordar ? `${REFRESCO_DIAS} days` : '12 hours', agencia.id, conMfa],
     );
     await q('UPDATE core.usuario SET ultimo_acceso = now() WHERE id = $1', [usuarioId]);
     await auditar({ actorId: usuarioId, actor: nombre, rol, accion: 'LOGIN', entidad: 'usuario', entidadId: usuarioId, ip: req.ip });
 
     ponerCookie(reply, token, recordar);
+    ponerCookieEmpresa(reply, empresa.id);
     return reply.send({
       accessToken: acceso,
       expiraEn: ACCESO_MIN * 60,
       usuario: { id: usuarioId, nombre },
       rol,
       permisos,
+      empresa: { id: empresa.id, nombre: empresa.nombre_comercial, color: empresa.color },
+      agencia,
+      agencias,
       // Solo para clientes nativos; el navegador recibe el refresco en la cookie.
       ...(esNavegador(req) ? {} : { refreshToken: token }),
       ...(codigosRecuperacion ? { codigosRecuperacion } : {}),

@@ -17,18 +17,18 @@ class Marca extends StatelessWidget {
     final logoId = (Api.instancia.config['marca'] as Map?)?['logoId'];
     if (logoId != null) {
       final logo = Image.network(Api.instancia.urlArchivo('/archivos/$logoId'), height: 56 * escala, fit: BoxFit.contain,
-          semanticLabel: '${(Api.instancia.config['marca'] as Map)['nombreApp'] ?? 'Tanta'}',
+          semanticLabel: '${(Api.instancia.config['marca'] as Map)['nombreApp'] ?? 'Dermofarm'}',
           errorBuilder: (_, __, ___) => _wordmark());
       // Sobre fondo oscuro el logo se pinta en crema para que se lea.
-      return invertida ? ColorFiltered(colorFilter: const ColorFilter.mode(TantaColors.cream50, BlendMode.srcIn), child: logo) : logo;
+      return invertida ? ColorFiltered(colorFilter: const ColorFilter.mode(DmColors.cream50, BlendMode.srcIn), child: logo) : logo;
     }
     return _wordmark();
   }
 
   /// Sin logo subido: el nombre de la app (Configuración → Marca) como wordmark centrado.
   Widget _wordmark() {
-    final color = invertida ? TantaColors.cream50 : TantaColors.ink800;
-    final nombre = '${(Api.instancia.config['marca'] as Map?)?['nombreApp'] ?? 'Tanta'}'.toUpperCase();
+    final color = invertida ? DmColors.cream50 : DmColors.ink800;
+    final nombre = '${(Api.instancia.config['marca'] as Map?)?['nombreApp'] ?? 'Dermofarm'}'.toUpperCase();
     return Text(
       nombre,
       textAlign: TextAlign.center,
@@ -49,9 +49,9 @@ class Panel extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: TantaColors.surfaceCard,
+        color: DmColors.surfaceCard,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: TantaColors.borderSubtle),
+        border: Border.all(color: DmColors.borderSubtle),
       ),
       child: child,
     );
@@ -69,11 +69,11 @@ class Insignia extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (fondo, color) = switch (tono) {
-      Tono.ok => (TantaColors.stateOkBg, TantaColors.stateOk),
-      Tono.warn => (TantaColors.stateWarnBg, TantaColors.stateWarn),
-      Tono.danger => (TantaColors.stateDangerBg, TantaColors.stateDanger),
-      Tono.info => (TantaColors.stateInfoBg, TantaColors.stateInfo),
-      Tono.neutral => (TantaColors.cream200, TantaColors.textSecondary),
+      Tono.ok => (DmColors.stateOkBg, DmColors.stateOk),
+      Tono.warn => (DmColors.stateWarnBg, DmColors.stateWarn),
+      Tono.danger => (DmColors.stateDangerBg, DmColors.stateDanger),
+      Tono.info => (DmColors.stateInfoBg, DmColors.stateInfo),
+      Tono.neutral => (DmColors.cream200, DmColors.textSecondary),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -113,7 +113,7 @@ class Kpi extends StatelessWidget {
               fontSize: 9.5,
               letterSpacing: 1.1,
               fontWeight: FontWeight.w700,
-              color: TantaColors.textMuted,
+              color: DmColors.textMuted,
             ),
           ),
           const SizedBox(height: 6),
@@ -126,13 +126,13 @@ class Kpi extends StatelessWidget {
                 fontFamily: 'Fraunces',
                 fontSize: 24,
                 fontWeight: FontWeight.w600,
-                color: tono ?? TantaColors.ink800,
+                color: tono ?? DmColors.ink800,
               ),
             ),
           ),
           if (nota != null) ...[
             const SizedBox(height: 4),
-            Text(nota!, style: const TextStyle(fontSize: 11, color: TantaColors.textMuted)),
+            Text(nota!, style: const TextStyle(fontSize: 11, color: DmColors.textMuted)),
           ],
         ],
       ),
@@ -155,7 +155,7 @@ class TituloSeccion extends StatelessWidget {
         if (subtitulo != null)
           Padding(
             padding: EdgeInsets.only(top: titulo.isEmpty ? 0 : 2),
-            child: Text(subtitulo!, style: const TextStyle(fontSize: 12.5, color: TantaColors.textMuted)),
+            child: Text(subtitulo!, style: const TextStyle(fontSize: 12.5, color: DmColors.textMuted)),
           ),
       ],
     );
@@ -164,7 +164,7 @@ class TituloSeccion extends StatelessWidget {
 
 /// Barra de progreso fina.
 class Progreso extends StatelessWidget {
-  const Progreso({super.key, required this.valor, this.color = TantaColors.ink700});
+  const Progreso({super.key, required this.valor, this.color = DmColors.ink700});
   final double valor;
   final Color color;
 
@@ -175,7 +175,7 @@ class Progreso extends StatelessWidget {
       child: LinearProgressIndicator(
         value: valor.clamp(0, 1),
         minHeight: 6,
-        backgroundColor: TantaColors.cream300,
+        backgroundColor: DmColors.cream300,
         valueColor: AlwaysStoppedAnimation(color),
       ),
     );
@@ -194,8 +194,8 @@ class Avatar extends StatelessWidget {
     final iniciales = nombre.split(' ').where((p) => p.isNotEmpty).take(2).map((p) => p[0].toUpperCase()).join();
     final fondo = CircleAvatar(
       radius: radio,
-      backgroundColor: TantaColors.sand300,
-      child: Text(iniciales, style: TextStyle(fontSize: radio * 0.7, fontWeight: FontWeight.w700, color: TantaColors.ink900)),
+      backgroundColor: DmColors.sand300,
+      child: Text(iniciales, style: TextStyle(fontSize: radio * 0.7, fontWeight: FontWeight.w700, color: DmColors.ink900)),
     );
     if (fotoUrl == null) return fondo;
     return ClipOval(
@@ -249,7 +249,7 @@ class _EsqueletoState extends State<Esqueleto> with SingleTickerProviderStateMix
               Container(
                 height: widget.alto,
                 margin: const EdgeInsets.only(bottom: 10),
-                decoration: BoxDecoration(color: TantaColors.cream300, borderRadius: BorderRadius.circular(8)),
+                decoration: BoxDecoration(color: DmColors.cream300, borderRadius: BorderRadius.circular(8)),
               ),
           ]),
         ),
@@ -269,9 +269,9 @@ class ErrorReintentar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.cloud_off_outlined, size: 40, color: TantaColors.textMuted),
+        const Icon(Icons.cloud_off_outlined, size: 40, color: DmColors.textMuted),
         const SizedBox(height: 12),
-        Text(mensaje, textAlign: TextAlign.center, style: const TextStyle(color: TantaColors.textSecondary)),
+        Text(mensaje, textAlign: TextAlign.center, style: const TextStyle(color: DmColors.textSecondary)),
         const SizedBox(height: 16),
         OutlinedButton.icon(onPressed: onReintentar, icon: const Icon(Icons.refresh), label: const Text('Reintentar')),
       ]),
@@ -290,9 +290,9 @@ class VacioMensaje extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icono, size: 40, color: TantaColors.textMuted),
+        Icon(icono, size: 40, color: DmColors.textMuted),
         const SizedBox(height: 12),
-        Text(texto, textAlign: TextAlign.center, style: const TextStyle(color: TantaColors.textMuted)),
+        Text(texto, textAlign: TextAlign.center, style: const TextStyle(color: DmColors.textMuted)),
       ]),
     );
   }

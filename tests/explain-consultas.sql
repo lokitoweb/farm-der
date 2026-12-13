@@ -1,6 +1,6 @@
 -- ============================================================================
--- Tanta · EXPLAIN de las consultas más costosas de GET /datos
--- Uso:  docker exec -i tanta-pg psql -U tanta -d tanta -f - < tests/explain-consultas.sql
+-- Dermofarm · EXPLAIN de las consultas más costosas de GET /datos
+-- Uso:  docker exec -i dermofarm-pg psql -U dermofarm -d dermofarm -f - < tests/explain-consultas.sql
 --
 -- Las cinco primeras son, según el log de PostgreSQL durante el escalón de 60
 -- usuarios (tests/evidencia/pg-log-e60-vu.log), las que más tiempo acumulan.

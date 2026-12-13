@@ -29,11 +29,11 @@ class ActualizacionObligatoria extends StatelessWidget {
             children: [
               const Marca(),
               const SizedBox(height: 36),
-              const Icon(Icons.system_update_outlined, size: 48, color: TantaColors.ink700),
+              const Icon(Icons.system_update_outlined, size: 48, color: DmColors.ink700),
               const SizedBox(height: 16),
               Text('Actualización necesaria', style: estiloDisplay.copyWith(fontSize: 22), textAlign: TextAlign.center),
               const SizedBox(height: 8),
-              Text(estado.mensaje, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: TantaColors.textMuted)),
+              Text(estado.mensaje, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: DmColors.textMuted)),
               const SizedBox(height: 28),
               FilledButton.icon(
                 onPressed: uri != null && uri.isScheme('https') ? () => launchUrl(uri, mode: LaunchMode.externalApplication) : null,

@@ -38,6 +38,8 @@ import { SinAcceso } from '@/modules/seguridad/SinAcceso';
 import { Perfil } from '@/modules/perfil/Perfil';
 import { Configuracion } from '@/modules/sistema/Configuracion';
 import { Roles } from '@/modules/sistema/Roles';
+import { Empresas } from '@/modules/sistema/Empresas';
+import { Agencias } from '@/modules/sistema/Agencias';
 
 export function App() {
   return (
@@ -91,6 +93,8 @@ export function App() {
         <Route path="/sistema/auditoria" element={<Gate permiso="auditoria.ver" siNo={<SinAcceso />}><Auditoria /></Gate>} />
         <Route path="/perfil" element={<Perfil />} />
         <Route path="/sistema/roles" element={<Gate permiso="roles.gestionar" siNo={<SinAcceso />}><Roles /></Gate>} />
+        <Route path="/sistema/empresas" element={<Gate permiso="empresas.gestionar" siNo={<SinAcceso />}><Empresas /></Gate>} />
+        <Route path="/sistema/agencias" element={<Gate permiso="agencias.gestionar" siNo={<SinAcceso />}><Agencias /></Gate>} />
         <Route path="/sistema/configuracion" element={<Gate permiso="config.gestionar" siNo={<SinAcceso />}><Configuracion /></Gate>} />
 
         <Route path="*" element={<Navigate to="/panel" replace />} />

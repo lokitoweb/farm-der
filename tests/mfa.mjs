@@ -5,7 +5,7 @@
  *
  * Requiere el API con MFA_OBLIGATORIO=true y la semilla cargada.
  */
-const API = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
+const API = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
 
 // Implementación mínima de TOTP para el test (misma que valida el servidor).
 function base32aBuffer(secreto) {
@@ -46,7 +46,7 @@ const comprobar = (nombre, condicion, extra = '') => {
 };
 
 // 1. Login del gerente: debe pedir enrolamiento (primer uso) o código
-let r = await post('/auth/login', { usuario: 'osquilcate', clave: 'tanta' });
+let r = await post('/auth/login', { usuario: 'osquilcate', clave: 'dermofarm' });
 let datos = await r.json();
 comprobar('login no entrega sesión directa', !datos.accessToken, Object.keys(datos).join(','));
 comprobar('pide segundo factor', datos.mfaEnrolamiento === true || datos.mfaRequerido === true);
@@ -63,12 +63,12 @@ if (datos.mfaEnrolamiento) {
   comprobar('activa MFA y abre sesión', !!sesion.accessToken);
 
   const cookie = activ.headers.getSetCookie?.() ?? [];
-  const tieneCookie = cookie.some((c) => c.startsWith('tanta_refresh=') && c.includes('HttpOnly'));
+  const tieneCookie = cookie.some((c) => c.startsWith('dermofarm_refresh=') && c.includes('HttpOnly'));
   comprobar('emite cookie HttpOnly de refresco', tieneCookie, cookie[0]?.split(';').slice(0, 3).join('; '));
 }
 
 // 3. Segundo inicio de sesión: ahora pide el código
-r = await post('/auth/login', { usuario: 'osquilcate', clave: 'tanta' });
+r = await post('/auth/login', { usuario: 'osquilcate', clave: 'dermofarm' });
 datos = await r.json();
 comprobar('segundo login pide código', datos.mfaRequerido === true);
 

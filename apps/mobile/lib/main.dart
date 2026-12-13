@@ -15,16 +15,16 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Api.instancia.cargarSesion();
   await Api.instancia.cargarConfig();
-  runApp(const TantaApp());
+  runApp(const DermofarmApp());
 }
 
-class TantaApp extends StatelessWidget {
-  const TantaApp({super.key});
+class DermofarmApp extends StatelessWidget {
+  const DermofarmApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Tanta',
+      title: 'Dermofarm',
       debugShowCheckedModeBanner: false,
       theme: construirTema(),
       // Respeta el tamaño de letra del teléfono, con tope para que las tarjetas no se desborden.
@@ -90,7 +90,7 @@ class _RaizState extends State<Raiz> {
       try {
         await Api.instancia.login(
           const String.fromEnvironment('DEMO_USER', defaultValue: 'osquilcate'),
-          const String.fromEnvironment('DEMO_PASS', defaultValue: 'tanta'),
+          const String.fromEnvironment('DEMO_PASS', defaultValue: 'dermofarm'),
         );
       } catch (_) {}
     }
@@ -117,7 +117,7 @@ class _RaizState extends State<Raiz> {
     if (_cargando) {
       // Precarga: mismo fondo tinta y marca crema que la pantalla de arranque del sistema (sin salto de color).
       return const Scaffold(
-        backgroundColor: TantaColors.ink900,
+        backgroundColor: DmColors.ink900,
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -127,7 +127,7 @@ class _RaizState extends State<Raiz> {
               SizedBox(
                 width: 26,
                 height: 26,
-                child: CircularProgressIndicator(strokeWidth: 2, color: TantaColors.sand500),
+                child: CircularProgressIndicator(strokeWidth: 2, color: DmColors.sand500),
               ),
             ],
           ),
@@ -144,11 +144,11 @@ class _RaizState extends State<Raiz> {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Marca(escala: 1.1),
                 const SizedBox(height: 22),
-                const Icon(Icons.wifi_off_rounded, size: 32, color: TantaColors.textMuted),
+                const Icon(Icons.wifi_off_rounded, size: 32, color: DmColors.textMuted),
                 const SizedBox(height: 10),
-                Text(_sinRed!, textAlign: TextAlign.center, style: const TextStyle(color: TantaColors.textMuted)),
+                Text(_sinRed!, textAlign: TextAlign.center, style: const TextStyle(color: DmColors.textMuted)),
                 const SizedBox(height: 4),
-                const Text('Tu sesión y las operaciones pendientes siguen guardadas.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+                const Text('Tu sesión y las operaciones pendientes siguen guardadas.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: DmColors.textMuted)),
                 const SizedBox(height: 18),
                 FilledButton.icon(
                   onPressed: () { setState(() { _sinRed = null; _cargando = true; }); _arrancar(); },

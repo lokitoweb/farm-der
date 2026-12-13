@@ -1,5 +1,5 @@
 /**
- * Pruebas funcionales del API de Tanta.
+ * Pruebas funcionales del API de Dermofarm.
  *
  *   node --test tests/api.test.mjs
  *
@@ -10,8 +10,8 @@ import { test, describe, before } from 'node:test';
 import { sql } from './_sql.mjs';
 import assert from 'node:assert/strict';
 
-const API = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
-const CLAVE = 'tanta';
+const API = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
+const CLAVE = 'dermofarm';
 
 const tokens = {};
 
@@ -22,7 +22,7 @@ async function login(usuario, { navegador = true } = {}) {
       'Content-Type': 'application/json',
       // El navegador siempre envía Origin; la app nativa no. El servidor usa esa
       // diferencia para decidir si entrega el refresco en cookie o en el cuerpo.
-      ...(navegador ? { Origin: 'http://127.0.0.1:5180' } : {}),
+      ...(navegador ? { Origin: 'http://127.0.0.1:5190' } : {}),
     },
     body: JSON.stringify({ usuario, clave: CLAVE }),
   });
@@ -80,7 +80,7 @@ describe('Autenticación', () => {
     // El refresco ya no viaja en el cuerpo: va en una cookie HttpOnly.
     assert.equal(r.cuerpo.refreshToken, undefined, 'el refresco no debe exponerse al JavaScript');
     const cookie = r.cookie ?? '';
-    assert.match(cookie, /tanta_refresh=/);
+    assert.match(cookie, /dermofarm_refresh=/);
     assert.match(cookie, /HttpOnly/i);
     assert.match(cookie, /SameSite=Strict/i);
   });

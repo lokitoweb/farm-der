@@ -76,7 +76,7 @@ export function ListasPrecio() {
           <ul className="roleslista">
             {listas.map((l) => (
               <li key={l.codigo}>
-                <button type="button" className="acceso-card" style={{ width: '100%', textAlign: 'left', outline: form?.codigo === l.codigo ? '2px solid var(--tanta-primario)' : undefined }}
+                <button type="button" className="acceso-card" style={{ width: '100%', textAlign: 'left', outline: form?.codigo === l.codigo ? '2px solid var(--dm-primario)' : undefined }}
                   onClick={() => void abrir(l.codigo)}>
                   <div style={{ flex: 1 }}>
                     <p className="roleslista__nombre">{l.nombre} {!l.activa && <Insignia tono="danger">Inactiva</Insignia>}</p>

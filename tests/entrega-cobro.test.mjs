@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sql } from './_sql.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
-const login = async (u, clave = 'tanta') => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave }) })).json()).accessToken;
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
+const login = async (u, clave = 'dermofarm') => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave }) })).json()).accessToken;
 const api = (t, m, ruta, body) => fetch(B + ruta, {
   method: m, headers: { ...(t ? { Authorization: 'Bearer ' + t } : {}), ...(body ? { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() } : {}) },
   body: body ? JSON.stringify(body) : undefined,

@@ -82,8 +82,8 @@ jobs:
           CLAVE: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE" ]; then echo "::error::Falta el secreto ANDROID_KEYSTORE: una APK de producción no se firma con la llave de debug"; exit 1; fi
-          echo "$KEYSTORE" | base64 -d > android/app/tanta.jks
-          printf 'storeFile=tanta.jks\nstorePassword=%s\nkeyAlias=tanta\nkeyPassword=%s\n' "$CLAVE" "$CLAVE" > android/key.properties
+          echo "$KEYSTORE" | base64 -d > android/app/dermofarm.jks
+          printf 'storeFile=dermofarm.jks\nstorePassword=%s\nkeyAlias=dermofarm\nkeyPassword=%s\n' "$CLAVE" "$CLAVE" > android/key.properties
 
       # DIRECTORIO: dirección fija (rama «servidor» de este repositorio) donde el sistema publica su dominio vigente.
       # Si el servidor de la app deja de existir (túnel nuevo, cambio de dominio), la app lo lee ahí y se muda sola.
@@ -94,7 +94,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tanta-${{ env.VERSION }}+${{ env.BUILD }}-apk
+          name: dermofarm-${{ env.VERSION }}+${{ env.BUILD }}-apk
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
 
@@ -104,6 +104,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp apps/mobile/build/app/outputs/flutter-apk/app-release.apk "tanta-$VERSION+$BUILD.apk"
-          gh release create "v$VERSION+$BUILD" "tanta-$VERSION+$BUILD.apk" \
-            --title "Tanta $VERSION ($BUILD)" --notes "APK compilada para $API" --target "$GITHUB_SHA"
+          cp apps/mobile/build/app/outputs/flutter-apk/app-release.apk "dermofarm-$VERSION+$BUILD.apk"
+          gh release create "v$VERSION+$BUILD" "dermofarm-$VERSION+$BUILD.apk" \
+            --title "Dermofarm $VERSION ($BUILD)" --notes "APK compilada para $API" --target "$GITHUB_SHA"

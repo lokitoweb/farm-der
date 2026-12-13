@@ -1,6 +1,6 @@
 -- ============================================================================
--- Tanta · Preparación de datos para la prueba de carga (SOLO entorno de pruebas)
--- Ejecutar con:  docker exec -i tanta-pg psql -U tanta -d tanta -f - < tests/preparar-datos.sql
+-- Dermofarm · Preparación de datos para la prueba de carga (SOLO entorno de pruebas)
+-- Ejecutar con:  docker exec -i dermofarm-pg psql -U dermofarm -d dermofarm -f - < tests/preparar-datos.sql
 --                (o) pwsh -File tests/preparar-datos.ps1
 --
 -- ¿Por qué es necesario?

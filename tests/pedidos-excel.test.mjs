@@ -1,4 +1,4 @@
-// node --test tests/pedidos-excel.test.mjs  (API en 127.0.0.1:3001 con la semilla)
+// node --test tests/pedidos-excel.test.mjs  (API en 127.0.0.1:3021 con la semilla)
 // Pedidos y despacho contra INF-TEC-001: CP-04, CP-09, CP-11, CP-23, RN-26 y RN-29.
 // Producto propio por ejecución: no altera el stock de los productos reales.
 import { test, before } from 'node:test';
@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sql } from './_sql.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
-const login = async (u, clave = 'tanta') => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave }) })).json()).accessToken;
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
+const login = async (u, clave = 'dermofarm') => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave }) })).json()).accessToken;
 const api = (t, m, ruta, body) => fetch(B + ruta, {
   method: m, headers: { ...(t ? { Authorization: 'Bearer ' + t } : {}), ...(body ? { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() } : {}) },
   body: body ? JSON.stringify(body) : undefined,

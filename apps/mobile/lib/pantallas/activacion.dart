@@ -56,7 +56,7 @@ class _ActivacionState extends State<Activacion> {
                 ),
                 const SizedBox(height: 12),
                 FilledButton(onPressed: _ocupado ? null : () => _activar(_direccion.text), child: const Text('Conectar')),
-                if (_ocupado) const Padding(padding: EdgeInsets.only(top: 16), child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: TantaColors.sand500))),
+                if (_ocupado) const Padding(padding: EdgeInsets.only(top: 16), child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: DmColors.sand500))),
                 if (_error != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.error))),
               ]),
             ),

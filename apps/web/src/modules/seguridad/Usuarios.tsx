@@ -7,6 +7,7 @@ import { Icon } from '@/ui/icons';
 import { fechaHora } from '@/core/format';
 import { Dialogo } from '@/ui/Dialogo';
 import type { Usuario } from '@/core/types';
+import { AgenciasUsuario } from './AgenciasUsuario';
 
 
 export function Usuarios() {
@@ -51,6 +52,7 @@ export function Usuarios() {
   };
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [deAgencias, setDeAgencias] = useState<Usuario | null>(null);
 
   useEffect(() => { setUsuarios(dataset.usuarios ?? []); }, [dataset.usuarios]);
 
@@ -103,6 +105,8 @@ export function Usuarios() {
       render: (u) => gestiona && (
         <span className="acciones-fila">
         <Boton size="sm" variant="ghost" onClick={() => editar(u)}>Editar</Boton>
+        <Boton size="sm" variant="ghost" icono="store" onClick={() => { setError(null); setDeAgencias(u); }}
+          disabled={u.id === sesion.usuario.id} title={u.id === sesion.usuario.id ? 'No puedes cambiar tus propias agencias' : 'Agencias y rol en cada una'}>Agencias</Boton>
         <Boton
           size="sm"
           variant={u.estado === 'ACTIVO' ? 'ghost' : 'secondary'}
@@ -120,8 +124,8 @@ export function Usuarios() {
   return (
     <>
       <Encabezado
-        titulo="Usuarios y roles"
-        descripcion="El rol define qué ve cada persona · el costo y el margen solo los ve Gerencia y Administración"
+        titulo="Usuarios"
+        descripcion="Cada usuario trabaja en sus agencias con un rol por agencia · el costo y el margen solo los ven Gerencia, Administración y Contabilidad"
         acciones={gestiona && <Boton variant="primary" icono="plus" onClick={() => { setError(null); setNuevo(true); }}>Nuevo usuario</Boton>}
       />
 
@@ -204,6 +208,8 @@ export function Usuarios() {
           )}
         </div>
       </Dialogo>
+      <AgenciasUsuario usuario={deAgencias} roles={roles} onCerrar={() => setDeAgencias(null)}
+        onGuardado={() => { setDeAgencias(null); void refrescarDatos(); }} />
       <Dialogo abierto={edicion !== null} titulo={`Editar usuario · ${edicion?.u.nombre ?? ''}`}
         descripcion="Si cambias el rol o la contraseña, sus sesiones abiertas se cierran y vuelve a ingresar."
         onCerrar={() => setEdicion(null)}

@@ -57,9 +57,9 @@ class _DespachoState extends State<Despacho> {
         empaques: [for (final e in elegido.$2.entries) if (e.value > 0) {'insumoId': e.key, 'cantidad': e.value}],
       );
       await _cargar();
-      if (mounted) _aviso('${p['codigo']} en tránsito', color: TantaColors.stateOk);
+      if (mounted) _aviso('${p['codigo']} en tránsito', color: DmColors.stateOk);
     } on ApiException catch (e) {
-      if (mounted) _aviso(e.mensaje, color: TantaColors.stateDanger);
+      if (mounted) _aviso(e.mensaje, color: DmColors.stateDanger);
     } catch (_) {
       if (mounted) _aviso('Sin conexión: el despacho necesita internet');
     } finally {
@@ -92,7 +92,7 @@ class _DespachoState extends State<Despacho> {
       await Api.instancia.guardarVehiculo(v == null ? null : '${v['id']}', datos);
       await _cargar();
     } on ApiException catch (e) {
-      if (mounted) _aviso(e.mensaje, color: TantaColors.stateDanger);
+      if (mounted) _aviso(e.mensaje, color: DmColors.stateDanger);
     } catch (_) {
       if (mounted) _aviso('Sin conexión: intenta de nuevo');
     }
@@ -122,9 +122,9 @@ class _DespachoState extends State<Despacho> {
               Expanded(child: Text('${p['codigo']} · ${p['cliente']}', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600))),
               if (p['esStock'] == true) const Insignia('Stock', tono: Tono.ok),
             ]),
-            if ('${p['direccion'] ?? ''}'.isNotEmpty) Text('${p['direccion']}', style: const TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+            if ('${p['direccion'] ?? ''}'.isNotEmpty) Text('${p['direccion']}', style: const TextStyle(fontSize: 12, color: DmColors.textMuted)),
             Text('Entrega ${'${p['fecha']}'.split('-').reversed.join('/')}${p['turnoEntrega'] == null ? '' : ' en la ${'${p['turnoEntrega']}'.toLowerCase()}'}',
-                style: const TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+                style: const TextStyle(fontSize: 12, color: DmColors.textMuted)),
             const SizedBox(height: 4),
             Text((p['items'] as List).cast<Map<String, dynamic>>().map((i) => '${_c(i['cantidad'])} · ${i['producto']}').join('\n'), style: const TextStyle(fontSize: 12.5)),
             if (gestiona) ...[

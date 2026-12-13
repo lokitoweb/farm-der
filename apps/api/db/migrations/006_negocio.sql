@@ -19,12 +19,12 @@ CREATE TABLE IF NOT EXISTS core.negocio (
 
 INSERT INTO core.negocio (id, nombre, ruc, direccion, telefono, whatsapp, email, representante, claim)
 VALUES (1,
-        'Panadería Tanta',
+        'Dermofarm',
         '20481234567',
         'Av. Los Álamos 452, Santiago de Surco, Lima',
         '985 649 922',
         '985 649 922',
-        'contacto@tantapanaderia.com',
+        'contacto@dermofarm.pe',
         'Oscar Quilcate Rosell',
         'Pan de masa madre')
 ON CONFLICT (id) DO NOTHING;

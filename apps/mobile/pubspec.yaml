@@ -1,5 +1,5 @@
-name: tanta_app
-description: "Sistema Integral de Gestión — Panadería Tanta (app móvil)"
+name: dermofarm_app
+description: "Sistema Integral de Gestión — Dermofarm (app móvil)"
 publish_to: 'none'
 version: 1.0.0+1
 

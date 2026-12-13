@@ -5,13 +5,13 @@
  *
  *   node tests/concurrencia-ventas.mjs 40
  */
-const API = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
+const API = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
 const N = Number(process.argv[2] ?? 40);
 
 const login = await fetch(`${API}/auth/login`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ usuario: 'cmedina', clave: 'tanta' }),
+  body: JSON.stringify({ usuario: 'cmedina', clave: 'dermofarm' }),
 }).then((r) => r.json());
 
 const cab = { Authorization: `Bearer ${login.accessToken}` };

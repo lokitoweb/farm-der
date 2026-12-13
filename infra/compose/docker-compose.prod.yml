@@ -1,7 +1,7 @@
-# Producción de Tanta: PostgreSQL + API + Caddy (TLS automático, sirve la web) + respaldos.
+# Producción de Dermofarm: PostgreSQL + API + Caddy (TLS automático, sirve la web) + respaldos.
 # Uso:  docker compose --env-file .env.production -f infra/compose/docker-compose.prod.yml up -d --build
 # Valores por defecto pensados para un VPS de 4 GB; para 8 GB sube PG_SHARED_BUFFERS y los límites.
-name: tanta
+name: dermofarm
 
 # Logs con rotación: sin esto el disco se llena (Caddy registra cada petición).
 x-logs: &logs
@@ -21,7 +21,7 @@ services:
       TZ: America/Lima
       PGTZ: America/Lima
     volumes:
-      - tanta_pgdata:/var/lib/postgresql/data
+      - dermofarm_pgdata:/var/lib/postgresql/data
     # Sin puertos publicados: la base solo es alcanzable desde la red interna.
     shm_size: ${PG_SHM:-256m}
     command:
@@ -81,7 +81,7 @@ services:
       PGDATABASE: ${PGDATABASE}
       # Rol de aplicación (sin superusuario, no dueño de las tablas): con él atiende el API.
       # Así ni una inyección SQL ni un robo de credenciales puede desactivar la auditoría.
-      APP_DB_USER: ${APP_DB_USER:-tanta_app}
+      APP_DB_USER: ${APP_DB_USER:-dermofarm_app}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       CONFIG_KEY: ${CONFIG_KEY}
@@ -137,11 +137,11 @@ services:
       TZ: America/Lima
     volumes:
       - ./../../infra/backup:/scripts:ro
-      - tanta_backups:/backups
+      - dermofarm_backups:/backups
     entrypoint: ["/bin/sh", "/scripts/loop.sh"]
     # Sano si existe un respaldo de más de 1 KB y de menos de 26 horas.
     healthcheck:
-      test: ["CMD-SHELL", "find /backups -name 'tanta-*.sql.gz' -mmin -1560 -size +1k | grep -q ."]
+      test: ["CMD-SHELL", "find /backups -name 'dermofarm-*.sql.gz' -mmin -1560 -size +1k | grep -q ."]
       interval: 30m
       timeout: 10s
       start_period: 10m
@@ -151,7 +151,7 @@ services:
           memory: 256m
 
 volumes:
-  tanta_pgdata:
-  tanta_backups:
+  dermofarm_pgdata:
+  dermofarm_backups:
   caddy_data:
   caddy_config:

@@ -295,7 +295,7 @@ class _NuevaOrdenState extends State<NuevaOrden> {
           _criterio == 'PROPORCIONAL'
               ? 'Sale exacto lo que pides: si un lote da 100 panes y pides 150, se prepara 1.5 lotes y se piden los insumos para 150.'
               : 'Se redondea a masas enteras: si un lote da 100 panes y pides 150, se preparan 2 lotes (200 panes) y se piden sus insumos.',
-          style: const TextStyle(fontSize: 12, color: TantaColors.textMuted),
+          style: const TextStyle(fontSize: 12, color: DmColors.textMuted),
         ),
         const SizedBox(height: 12),
         ListTile(
@@ -552,7 +552,7 @@ class _NuevaCompraState extends State<NuevaCompra> {
               Expanded(child: TextField(controller: _lineas[i].precio, onChanged: (_) => setState(() {}), keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Precio por presentación (S/)'))),
             ]),
             if (_conversion(insumos, _lineas[i]) case final t?) Padding(padding: const EdgeInsets.only(top: 6),
-                child: Text(t, style: const TextStyle(fontSize: 12, color: TantaColors.textMuted))),
+                child: Text(t, style: const TextStyle(fontSize: 12, color: DmColors.textMuted))),
             // AIN-11: lote y vencimiento (opcionales); las salidas consumen primero lo que vence antes.
             Row(children: [
               Expanded(child: TextField(controller: _lineas[i].lote, maxLength: 40, textCapitalization: TextCapitalization.characters,
@@ -792,11 +792,11 @@ class _CajaChicaState extends State<CajaChica> {
                   subtitle: Text('${p['tipo'] == 'INGRESO' ? 'cobro ${p['codigo']}' : '${p['codigo']}'}${p['estado'] == 'VIGENTE' ? '' : ' · anulado'}'
                       '${p['tipo'] == 'EGRESO_CUENTA' ? ' · por ${'${medioPago('${p['medio']}')?['nombre'] ?? p['medio']}'.toLowerCase()}: no sale del efectivo' : ''}'),
                   trailing: Text('${p['tipo'] == 'INGRESO' ? '+ ' : p['tipo'] == 'EGRESO' ? '− ' : ''}${dinero(_m(p['monto']))}',
-                      style: TextStyle(fontWeight: FontWeight.w600, color: p['estado'] != 'VIGENTE' || p['tipo'] == 'EGRESO_CUENTA' ? TantaColors.textMuted : p['tipo'] == 'INGRESO' ? TantaColors.stateOk : null))),
+                      style: TextStyle(fontWeight: FontWeight.w600, color: p['estado'] != 'VIGENTE' || p['tipo'] == 'EGRESO_CUENTA' ? DmColors.textMuted : p['tipo'] == 'INGRESO' ? DmColors.stateOk : null))),
             const Divider(height: 28),
             Text('Cerrar caja', style: Theme.of(context).textTheme.titleMedium),
             const Padding(padding: EdgeInsets.only(top: 4, bottom: 8),
-                child: Text('Cuenta solo el efectivo. Al cerrar, el efectivo y lo cobrado por Yape y otros medios pasan juntos a la caja grande, y se genera la liquidación para firmar.', style: TextStyle(fontSize: 12.5, color: TantaColors.textMuted))),
+                child: Text('Cuenta solo el efectivo. Al cerrar, el efectivo y lo cobrado por Yape y otros medios pasan juntos a la caja grande, y se genera la liquidación para firmar.', style: TextStyle(fontSize: 12.5, color: DmColors.textMuted))),
             if (porCerrar.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8),
                 child: Text('También se cierra: ${_medios(porCerrar)}', style: const TextStyle(fontWeight: FontWeight.w600))),
             TextField(controller: _contado, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}),
@@ -1123,7 +1123,7 @@ class _MisPedidosState extends State<MisPedidos> {
         Text('Entrega ${p['fecha_entrega']}${'${p['hora_entrega'] ?? ''}'.isEmpty ? '' : ' · ${p['hora_entrega']}'} · ${p['tipoEntrega'] == 'DELIVERY' ? 'delivery a ${p['direccion']}' : 'recojo en tienda'}'),
         if (p['comprobante'] is! Map && p['comprobanteTipo'] != null)
           Text('Comprobante: ${comprobantesVenta().where((t) => t['codigo'] == p['comprobanteTipo']).firstOrNull?['nombre'] ?? p['comprobanteTipo']} · se emite al despachar',
-              style: const TextStyle(fontSize: 12.5, color: TantaColors.textMuted)),
+              style: const TextStyle(fontSize: 12.5, color: DmColors.textMuted)),
         if ('${p['observacion'] ?? ''}'.isNotEmpty && cancelable) _observacion('${p['observacion']}'),
         const SizedBox(height: 16),
         for (var k = 0; k < pasos.length; k++)
@@ -1147,7 +1147,7 @@ class _MisPedidosState extends State<MisPedidos> {
         // Informe QA/UX: lo pagado (por adelantado o después) se ve como «Pagado».
         if (pagado > 0.009) ListTile(dense: true, contentPadding: EdgeInsets.zero, title: const Text('Pagado'),
             trailing: Text(pagado >= total - 0.009 ? 'Pagado' : '${dinero(pagado)} · falta ${dinero(total - pagado)}',
-                style: const TextStyle(fontWeight: FontWeight.w600, color: TantaColors.stateOk))),
+                style: const TextStyle(fontWeight: FontWeight.w600, color: DmColors.stateOk))),
         // Factura de SUNAT que subió la oficina: el cliente la descarga sin pedirla.
         if (p['factura'] is Map) Padding(
           padding: const EdgeInsets.only(top: 4),
@@ -1177,7 +1177,7 @@ class _MisPedidosState extends State<MisPedidos> {
         const SizedBox(height: 12),
         Row(children: [
           if (cancelable) Expanded(child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: TantaColors.stateDanger, side: const BorderSide(color: TantaColors.stateDanger)),
+            style: OutlinedButton.styleFrom(foregroundColor: DmColors.stateDanger, side: const BorderSide(color: DmColors.stateDanger)),
             icon: const Icon(Icons.close), label: const Text('Cancelar'), onPressed: () => _cancelar(p))),
           if (cancelable) const SizedBox(width: 8),
           Expanded(child: FilledButton.icon(icon: const Icon(Icons.replay), label: const Text('Repetir'), onPressed: () {
@@ -1201,9 +1201,9 @@ class _MisPedidosState extends State<MisPedidos> {
   Widget _observacion(String texto) => Container(
         margin: const EdgeInsets.only(top: 12),
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: TantaColors.stateWarnBg, borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(color: DmColors.stateWarnBg, borderRadius: BorderRadius.circular(8)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.report_outlined, color: TantaColors.stateWarn, size: 20),
+          const Icon(Icons.report_outlined, color: DmColors.stateWarn, size: 20),
           const SizedBox(width: 8),
           Expanded(child: Text('El vendedor revisó tu pedido: «$texto»\nSi está mal, cancélalo y vuelve a hacerlo con «Repetir».',
               style: const TextStyle(fontSize: 13, height: 1.4))),

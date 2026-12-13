@@ -1,23 +1,23 @@
-# Base de datos de desarrollo para Tanta.
+# Base de datos de desarrollo para Dermofarm.
 # Uso:  docker compose -f infra/compose/docker-compose.dev.yml up -d
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: tanta-pg
+    container_name: dermofarm-pg
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${PGUSER:-tanta}
-      POSTGRES_PASSWORD: ${PGPASSWORD:-tanta_dev_2026}
-      POSTGRES_DB: ${PGDATABASE:-tanta}
+      POSTGRES_USER: ${PGUSER:-dermofarm}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-dermofarm_dev_2026}
+      POSTGRES_DB: ${PGDATABASE:-dermofarm}
       # El dinero no se negocia: locale y zona horaria de negocio fijos.
       TZ: America/Lima
       PGTZ: America/Lima
     ports:
-      - "${PGPORT:-5433}:5432"
+      - "127.0.0.1:${PGPORT:-5435}:5432"
     volumes:
-      - tanta_pgdata:/var/lib/postgresql/data
+      - dermofarm_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-tanta} -d ${PGDATABASE:-tanta}"]
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-dermofarm} -d ${PGDATABASE:-dermofarm}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -33,4 +33,4 @@ services:
       - log_min_duration_statement=200
 
 volumes:
-  tanta_pgdata:
+  dermofarm_pgdata:

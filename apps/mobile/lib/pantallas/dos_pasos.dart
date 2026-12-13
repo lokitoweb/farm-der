@@ -93,7 +93,7 @@ class _DosPasosState extends State<DosPasos> {
             const SizedBox(height: 12),
             const Text('1. Instala Google Authenticator, Microsoft Authenticator o Authy.\n'
                 '2. Si la app está en este teléfono, toca «Abrir en la app autenticadora»; si está en otro, escanea el código QR.\n'
-                '3. Escribe el código de 6 dígitos que te muestra.', style: TextStyle(fontSize: 13, color: TantaColors.textMuted, height: 1.5)),
+                '3. Escribe el código de 6 dígitos que te muestra.', style: TextStyle(fontSize: 13, color: DmColors.textMuted, height: 1.5)),
             const SizedBox(height: 16),
             if (esperandoEnrolamiento && _error == null) const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())),
             if (e != null) ...[
@@ -108,7 +108,7 @@ class _DosPasosState extends State<DosPasos> {
                   onPressed: () => launchUrl(Uri.parse('${e['otpauth']}'), mode: LaunchMode.externalApplication).catchError((_) => false),
                   icon: const Icon(Icons.open_in_new, size: 18), label: const Text('Abrir en la app autenticadora')),
               const SizedBox(height: 12),
-              const Text('¿No puedes escanear? Escribe esta clave', style: TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+              const Text('¿No puedes escanear? Escribe esta clave', style: TextStyle(fontSize: 12, color: DmColors.textMuted)),
               const SizedBox(height: 4),
               SelectableText('${e['secreto']}', style: const TextStyle(fontFamily: 'monospace', fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: 1)),
               const SizedBox(height: 8),
@@ -132,7 +132,7 @@ class _DosPasosState extends State<DosPasos> {
               decoration: const InputDecoration(labelText: 'Código', counterText: ''),
             ),
           if (_error != null)
-            Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: TantaColors.stateDanger))),
+            Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: DmColors.stateDanger))),
           if (widget.paso.enrolar && e == null && _error != null)
             TextButton(onPressed: _enviando ? null : _iniciarEnrolamiento, child: const Text('Reintentar')),
           const SizedBox(height: 16),

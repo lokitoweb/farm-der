@@ -1,4 +1,4 @@
-// node --test tests/flujo.test.mjs  (API en 127.0.0.1:3001 con la semilla)
+// node --test tests/flujo.test.mjs  (API en 127.0.0.1:3021 con la semilla)
 // Flujo del PDF (Fig. 2) y correcciones de la auditoría: pedido del cliente, OP con consumo
 // correcto, crédito con IGV, descuento con tope y ticket de MFA que no sirve como sesión.
 import { test, after } from 'node:test';
@@ -7,8 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { sql, sqlScript } from './_sql.mjs';
 import { flujoCompras, hoyLima, nroUnico, ANULAR_COMPRAS_DE_PRUEBA } from './_compras.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
-const login = async (u) => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'tanta' }) })).json()).accessToken;
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
+const login = async (u) => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'dermofarm' }) })).json()).accessToken;
 const api = (t, m, ruta, body) => fetch(B + ruta, {
   method: m, headers: { Authorization: 'Bearer ' + t, ...(body ? { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() } : {}) },
   body: body ? JSON.stringify(body) : undefined,
@@ -106,7 +106,7 @@ test('seguridad: el ticket de MFA no sirve como sesión', async () => {
   const secreto = process.env.JWT_SECRET;
   if (!secreto) return; // sin el secreto en el entorno de la prueba no se puede fabricar el ticket
   const ticket = await new SignJWT({ nombre: 'x', rol: 'SUPERADMIN', typ: 'mfa' }).setProtectedHeader({ alg: 'HS256' })
-    .setSubject(sql("SELECT id FROM core.usuario WHERE usuario='superadmin'")).setIssuer('tanta-core').setAudience('tanta-mfa')
+    .setSubject(sql("SELECT id FROM core.usuario WHERE usuario='superadmin'")).setIssuer('dermofarm-core').setAudience('dermofarm-mfa')
     .setIssuedAt().setExpirationTime('5m').sign(new TextEncoder().encode(secreto));
   assert.equal((await api(ticket, 'GET', '/sistema/config')).s, 401);
 });

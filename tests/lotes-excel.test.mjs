@@ -1,4 +1,4 @@
-// node --test tests/lotes-excel.test.mjs  (API en 127.0.0.1:3001 con la semilla)
+// node --test tests/lotes-excel.test.mjs  (API en 127.0.0.1:3021 con la semilla)
 // Lotes y fechas de vencimiento de insumos (INF-TEC-001 AIN-11): ingreso por lote, consumo FEFO y alerta.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,11 +6,11 @@ import { randomUUID } from 'node:crypto';
 import { sql, sqlScript } from './_sql.mjs';
 import { flujoCompras, hoyLima, nroUnico, ANULAR_COMPRAS_DE_PRUEBA } from './_compras.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
 const sesiones = new Map();
 const entrar = async (u) => {
   for (let i = 0; i < 10; i++) {
-    const r = await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'tanta' }) });
+    const r = await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'dermofarm' }) });
     if (r.status !== 429) return (await r.json()).accessToken;
     await new Promise((ok) => setTimeout(ok, 7000));
   }

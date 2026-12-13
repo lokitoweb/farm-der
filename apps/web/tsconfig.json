@@ -16,7 +16,7 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
-    "paths": { "@/*": ["./src/*"], "@tanta/tokens": ["../../packages/tokens/dist"] }
+    "paths": { "@/*": ["./src/*"], "@dermofarm/tokens": ["../../packages/tokens/dist"] }
   },
   "include": ["src"]
 }

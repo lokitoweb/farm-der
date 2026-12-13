@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Tanta · pruebas puntuales de concurrencia (reproducen los defectos del informe).
+ * Dermofarm · pruebas puntuales de concurrencia (reproducen los defectos del informe).
  *
  *   node tests/pruebas-puntuales.mjs
  *
@@ -16,12 +16,12 @@
 
 import { spawnSync } from 'node:child_process';
 
-const BASE = 'http://127.0.0.1:3001/api/v1';
-const CLAVE = 'tanta';
+const BASE = 'http://127.0.0.1:3021/api/v1';
+const CLAVE = 'dermofarm';
 const PRODUCTO = '099f5b27-e35c-402f-865f-20471e5e813d'; // P001 · Pan francés
 
 const psql = (sql) => {
-  const r = spawnSync('docker', ['exec', 'tanta-pg', 'psql', '-U', 'tanta', '-d', 'tanta', '-t', '-A', '-c', sql], { encoding: 'utf8' });
+  const r = spawnSync('docker', ['exec', 'dermofarm-pg', 'psql', '-U', 'dermofarm', '-d', 'dermofarm', '-t', '-A', '-c', sql], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(r.stderr);
   return r.stdout.trim();
 };

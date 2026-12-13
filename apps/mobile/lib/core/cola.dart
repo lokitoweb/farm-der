@@ -61,7 +61,7 @@ class ColaOffline {
   ColaOffline._();
   static final ColaOffline instancia = ColaOffline._();
 
-  static const _llave = 'tanta.cola.v1';
+  static const _llave = 'dermofarm.cola.v1';
 
   final ValueNotifier<int> pendientes = ValueNotifier<int>(0);
   final ValueNotifier<bool> sincronizando = ValueNotifier<bool>(false);

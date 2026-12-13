@@ -178,7 +178,7 @@ export function Configuracion() {
             <p className="dialogo__nota" style={{ gridColumn: '1 / -1' }}>
               El color principal pinta botones, el menú activo y las selecciones de toda la web; los tonos suaves salen solos de él.
               Texto sobre el principal: {textoSobre(marca.colorPrimario ?? PALETA.primario) === '#FFFFFF' ? 'blanco' : 'oscuro'} (contraste {contraste(marca.colorPrimario ?? PALETA.primario, textoSobre(marca.colorPrimario ?? PALETA.primario)).toFixed(1)}:1; mínimo legible 4.5).{' '}
-              <button type="button" className="enlace" onClick={() => { elegirTema('terracota'); campo('marca', 'colorTarjeta', PALETA.tarjeta); }}>Volver a la paleta Tanta</button>
+              <button type="button" className="enlace" onClick={() => { elegirTema('terracota'); campo('marca', 'colorTarjeta', PALETA.tarjeta); }}>Volver a la paleta Dermofarm</button>
             </p>
             <SubirImagen etiqueta="Logo (PNG transparente, horizontal)" id={marca.logoId} onId={(id) => campo('marca', 'logoId', id)} onError={(t) => setAviso({ tono: 'danger', texto: t })} />
             <SubirImagen etiqueta="Ícono de la app (cuadrado, 1024×1024)" id={marca.iconoId} cuadrado onId={(id) => campo('marca', 'iconoId', id)} onError={(t) => setAviso({ tono: 'danger', texto: t })} />
@@ -283,8 +283,8 @@ export function Configuracion() {
           <TarjetaTitulo titulo="Legal y soporte" subtitulo="Apple y Google exigen una política de privacidad pública y un contacto de soporte" />
           <div className="form form--2col">
             <p className="dialogo__nota field--ancho">El sistema publica estas páginas en <a href="/privacidad" target="_blank" rel="noreferrer">/privacidad</a> y <a href="/terminos" target="_blank" rel="noreferrer">/terminos</a> con los datos del negocio. Usa esos enlaces en Google Play y App Store, o pon los de tu propia web.</p>
-            <Campo etiqueta="Política de privacidad (URL)"><input className="field__input" type="url" placeholder="https://www.tantapanaderia.com/privacidad" value={legal.urlPrivacidad ?? ''} onChange={(e) => campo('legal', 'urlPrivacidad', e.target.value.trim())} /></Campo>
-            <Campo etiqueta="Términos y condiciones (URL)"><input className="field__input" type="url" placeholder="https://www.tantapanaderia.com/terminos" value={legal.urlTerminos ?? ''} onChange={(e) => campo('legal', 'urlTerminos', e.target.value.trim())} /></Campo>
+            <Campo etiqueta="Política de privacidad (URL)"><input className="field__input" type="url" placeholder="https://www.dermofarm.pe/privacidad" value={legal.urlPrivacidad ?? ''} onChange={(e) => campo('legal', 'urlPrivacidad', e.target.value.trim())} /></Campo>
+            <Campo etiqueta="Términos y condiciones (URL)"><input className="field__input" type="url" placeholder="https://www.dermofarm.pe/terminos" value={legal.urlTerminos ?? ''} onChange={(e) => campo('legal', 'urlTerminos', e.target.value.trim())} /></Campo>
             <Campo etiqueta="Correo de soporte"><input className="field__input" type="email" value={legal.correoSoporte ?? ''} onChange={(e) => campo('legal', 'correoSoporte', e.target.value.trim())} /></Campo>
             <span />
             <Campo etiqueta="Texto de la política de privacidad (vacío = texto base según la Ley 29733)" ancho>
@@ -313,7 +313,7 @@ export function Configuracion() {
             <label className="check field--ancho"><input type="checkbox" checked={!!correo.seguro} onChange={(e) => campo('correo', 'seguro', e.target.checked)} /> Conexión SSL directa (puerto 465). Con 587 se usa STARTTLS automáticamente.</label>
             <Campo etiqueta="Usuario"><input className="field__input" autoComplete="off" value={correo.usuario ?? ''} onChange={(e) => campo('correo', 'usuario', e.target.value.trim())} /></Campo>
             <Campo etiqueta="Contraseña · secreta"><input className="field__input" type="password" autoComplete="new-password" value={correo.clave ?? ''} onChange={(e) => campo('correo', 'clave', e.target.value)} /></Campo>
-            <Campo etiqueta="Correo remitente"><input className="field__input" type="email" placeholder="no-responder@tantapanaderia.com" value={correo.remitente ?? ''} onChange={(e) => campo('correo', 'remitente', e.target.value.trim())} /></Campo>
+            <Campo etiqueta="Correo remitente"><input className="field__input" type="email" placeholder="no-responder@dermofarm.pe" value={correo.remitente ?? ''} onChange={(e) => campo('correo', 'remitente', e.target.value.trim())} /></Campo>
             <Campo etiqueta="Nombre del remitente"><input className="field__input" value={correo.nombreRemitente ?? ''} onChange={(e) => campo('correo', 'nombreRemitente', e.target.value)} /></Campo>
           </div>
           <p className="dialogo__nota">Con Gmail usa una «contraseña de aplicación» (no la de tu cuenta). La prueba se envía al correo de tu perfil.</p>
@@ -370,18 +370,18 @@ export function Configuracion() {
           </Tarjeta>
 
           <Tarjeta>
-            <TarjetaTitulo titulo="Webhook" subtitulo="Avisa a otro sistema (ERP, contabilidad, WhatsApp) en cada evento. Cuerpo firmado con HMAC-SHA256 en X-Tanta-Firma."
+            <TarjetaTitulo titulo="Webhook" subtitulo="Avisa a otro sistema (ERP, contabilidad, WhatsApp) en cada evento. Cuerpo firmado con HMAC-SHA256 en X-Dermofarm-Firma."
               accion={<Insignia tono={webhook.habilitado ? 'ok' : 'neutral'} punto>{webhook.habilitado ? 'Activo' : 'Inactivo'}</Insignia>} />
             <div className="form form--2col">
               <label className="check"><input type="checkbox" checked={!!webhook.habilitado} onChange={(e) => campo('webhook', 'habilitado', e.target.checked)} /> Enviar eventos</label>
               <span />
-              <Campo etiqueta="URL de destino (https)"><input className="field__input" type="url" placeholder="https://erp.miempresa.com/tanta" value={webhook.url ?? ''} onChange={(e) => campo('webhook', 'url', e.target.value.trim())} /></Campo>
+              <Campo etiqueta="URL de destino (https)"><input className="field__input" type="url" placeholder="https://erp.miempresa.com/dermofarm" value={webhook.url ?? ''} onChange={(e) => campo('webhook', 'url', e.target.value.trim())} /></Campo>
               <div className="field"><span className="field__label">Secreto de firma · secreto</span>
                 <div className="campo-boton">
                   <input className="field__input mono" type="password" autoComplete="off" value={webhook.secreto ?? ''} onChange={(e) => campo('webhook', 'secreto', e.target.value)} />
                   <Boton onClick={() => campo('webhook', 'secreto', Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join(''))}>Generar</Boton>
                 </div>
-                <p className="dialogo__nota">Tu servidor verifica <code>X-Tanta-Firma: sha256=HMAC(cuerpo, secreto)</code>. Guárdalo antes de salir: no se vuelve a mostrar.</p>
+                <p className="dialogo__nota">Tu servidor verifica <code>X-Dermofarm-Firma: sha256=HMAC(cuerpo, secreto)</code>. Guárdalo antes de salir: no se vuelve a mostrar.</p>
               </div>
               <fieldset className="field field--ancho"><legend className="field__label">Eventos</legend>
                 <div className="checks">{EVENTOS.map(([id, txt]) => (

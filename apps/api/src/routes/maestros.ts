@@ -51,7 +51,7 @@ export async function rutasMaestros(app: FastifyInstance) {
 
   /* ------------------------------------------------------------ categorías */
   // El margen objetivo se administra en Rentabilidad/Parámetros, no al crear la categoría: si no llega, nace con el margen global y al editar se conserva.
-  // Código propio (Excel «INTERFACES TANTA»): se escribe o, vacío, la base asigna CAT-01, CAT-02…
+  // Código propio (Excel «INTERFACES DERMOFARM»): se escribe o, vacío, la base asigna CAT-01, CAT-02…
   const Categoria = z.object({ nombre: texto(2, 60), margenObjetivo: pct.optional(), orden: z.number().int().min(0).max(999).nullable().default(0), codigo: codigoPropio });
   const duplicado = (reply: FastifyReply, e: unknown, que: string) => {
     if ((e as { code?: string }).code !== '23505') throw e;

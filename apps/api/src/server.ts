@@ -3,7 +3,10 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import cookie from '@fastify/cookie';
-import { pool } from './db.js';
+import { AsyncResource } from 'node:async_hooks';
+import { pool, q, abrirContexto, enBase, cerrarPools } from './db.js';
+import { listarEmpresas, entrarEmpresa, idEmpresaValido, COOKIE_EMPRESA } from './empresas.js';
+import { rutasEmpresas } from './routes/empresas.js';
 import { invalidar } from './cache.js';
 import { rutasAuth } from './routes/auth.js';
 import { rutasDatos } from './routes/datos.js';
@@ -25,9 +28,9 @@ import { rutasFlujo, despacharAvisosTurno } from './routes/flujo.js';
 import { rutasReclamos } from './routes/reclamos.js';
 import { protegerCartera } from './cartera.js';
 
-const PUERTO = Number(process.env.PORT ?? 3001);
+const PUERTO = Number(process.env.PORT ?? 3021);
 const ORIGENES = (process.env.CORS_ORIGINS ??
-  'http://127.0.0.1:5180,http://localhost:5180,http://127.0.0.1:4173,https://www.tantapanaderia.com')
+  'http://127.0.0.1:5190,http://localhost:5190,http://127.0.0.1:4173,https://www.dermofarm.pe')
   .split(',').map((s) => s.trim());
 
 export async function construir() {
@@ -62,6 +65,33 @@ export async function construir() {
   await app.register(rateLimit, {
     max: Number(process.env.RATE_MAX ?? 6000),
     timeWindow: '1 minute',
+  });
+
+  // Multiempresa: cada petición abre su contexto (en qué base trabaja). El AsyncResource lo vuelve a
+  // enlazar después de leer el cuerpo, porque la lectura del stream pierde el contexto asíncrono
+  // (mismo método que @fastify/request-context).
+  const RECURSO = Symbol('contexto');
+  type ConRecurso = { [RECURSO]?: AsyncResource };
+  app.addHook('onRequest', (req, _reply, done) => {
+    abrirContexto(() => { (req as unknown as ConRecurso)[RECURSO] = new AsyncResource('dermofarm-contexto'); done(); });
+  });
+  app.addHook('preValidation', (req, _reply, done) => {
+    const r = (req as unknown as ConRecurso)[RECURSO];
+    if (r) r.runInAsyncScope(done, req.raw); else done();
+  });
+  // Antes de iniciar sesión (marca, imágenes públicas, recuperar clave) la empresa llega por
+  // ?empresa=, en el cuerpo o en la cookie que dejó el último ingreso. Con sesión manda SIEMPRE
+  // la empresa del token: autenticar() la vuelve a fijar.
+  app.addHook('preValidation', async (req, reply) => {
+    const pedida = (req.query as Record<string, unknown> | undefined)?.empresa ?? (req.body as Record<string, unknown> | undefined)?.empresa;
+    const recordada = (req as { cookies?: Record<string, string> }).cookies?.[COOKIE_EMPRESA];
+    if (idEmpresaValido(pedida)) {
+      if (!(await entrarEmpresa(pedida))) {
+        return reply.code(404).send({ type: 'about:blank', title: 'La empresa no está disponible.', status: 404, codigo: 'EMPRESA_NO_DISPONIBLE', detail: 'La empresa no está disponible.' });
+      }
+    } else if (idEmpresaValido(recordada)) {
+      await entrarEmpresa(recordada); // una cookie vieja de una empresa retirada no rompe la página: queda la principal
+    }
   });
 
   // Toda escritura exitosa invalida los agregados cacheados ANTES de responder: quien
@@ -158,6 +188,7 @@ export async function construir() {
     await api.register(rutasCajaGrande);
     await api.register(rutasCatalogos);
     await api.register(rutasFlujo);
+    await api.register(rutasEmpresas);
   }, { prefix: '/api/v1' });
 
   return app;
@@ -168,20 +199,26 @@ const app = await construir();
 try {
   await app.listen({ port: PUERTO, host: process.env.HOST ?? '127.0.0.1' });
   // CP-21: las alertas de stock mínimo salen apenas la base las registra (revisión cada 15 s).
-  setInterval(() => {
-    despacharAlertasStock().catch((e) => app.log.error(e, 'alertas de stock'));
-    despacharAlertasVencimiento().catch((e) => app.log.error(e, 'alertas de vencimiento'));
-    despacharAvisosPago().catch((e) => app.log.error(e, 'avisos de pago'));
-    despacharAlertasCobranza().catch((e) => app.log.error(e, 'alertas de cobranza'));
-    despacharAvisosTurno().catch((e) => app.log.error(e, 'aviso de turno'));
-  }, 15_000).unref();
+  // Las tareas en segundo plano corren en la base de CADA empresa activa, una por una.
+  const enCadaEmpresa = (nombre: string, tarea: () => Promise<unknown>) => async () => {
+    let empresas: Awaited<ReturnType<typeof listarEmpresas>> = [];
+    try { empresas = (await listarEmpresas()).filter((e) => e.estado === 'ACTIVA'); } catch (e) { app.log.error(e, 'registro de empresas'); return; }
+    for (const e of empresas) await enBase(e.base_datos, tarea).catch((err) => app.log.error(err, `${nombre} (${e.id})`));
+  };
+  setInterval(enCadaEmpresa('alertas', async () => {
+    await despacharAlertasStock().catch((e) => app.log.error(e, 'alertas de stock'));
+    await despacharAlertasVencimiento().catch((e) => app.log.error(e, 'alertas de vencimiento'));
+    await despacharAvisosPago().catch((e) => app.log.error(e, 'avisos de pago'));
+    await despacharAlertasCobranza().catch((e) => app.log.error(e, 'alertas de cobranza'));
+    await despacharAvisosTurno().catch((e) => app.log.error(e, 'aviso de turno'));
+  }), 15_000).unref();
   // COS-09: el motor crea el período del mes en curso y actualiza tarifas aunque nadie edite nada (cambio de mes).
-  const motor = () => pool.query('SELECT core.recalcular_costos()').then(() => invalidar('cat:')).catch((e) => app.log.error(e, 'motor de costos'));
+  const motor = enCadaEmpresa('motor de costos', async () => { await q('SELECT core.recalcular_costos()'); invalidar('cat:'); });
   void motor();
   setInterval(motor, 3_600_000).unref();
   // PED-05 / CP-36: los avisos de cada estado del pedido salen en segundos (meta del Excel: menos de 30 s).
-  setInterval(() => { despacharAvisosPedido().catch((e) => app.log.error(e, 'avisos de pedido')); }, 5_000).unref();
-  app.log.info(`Tanta Core en http://127.0.0.1:${PUERTO}/api/v1`);
+  setInterval(enCadaEmpresa('avisos de pedido', () => despacharAvisosPedido()), 5_000).unref();
+  app.log.info(`Dermofarm Core en http://127.0.0.1:${PUERTO}/api/v1`);
 } catch (e) {
   app.log.error(e);
   process.exit(1);
@@ -191,7 +228,7 @@ for (const senal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(senal, async () => {
     app.log.info(`${senal} recibido: cerrando ordenadamente`);
     await app.close();
-    await pool.end();
+    await cerrarPools();
     process.exit(0);
   });
 }

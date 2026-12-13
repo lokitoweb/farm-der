@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Despliegue de Tanta en el servidor (se ejecuta DENTRO del servidor, como el usuario tanta).
+# Despliegue de Dermofarm en el servidor (se ejecuta DENTRO del servidor, como el usuario dermofarm).
 #
 #   infra/deploy.sh                # trae origin/production (lo que pasó las pruebas en GitHub) y despliega
 #   infra/deploy.sh --if-changed   # solo si production cambió (modo cron, cada 2 minutos)

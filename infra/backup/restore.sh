@@ -1,7 +1,7 @@
 #!/bin/sh
 # Restauración de un respaldo y verificación de integridad.
 #
-#   ./restore.sh /backups/tanta-20261101-030000.sql.gz
+#   ./restore.sh /backups/dermofarm-20261101-030000.sql.gz
 #
 # Se ejecuta en el contenedor backup (tiene /scripts y /backups):
 #   docker compose -f infra/compose/docker-compose.prod.yml exec -T backup sh /scripts/restore.sh <archivo>

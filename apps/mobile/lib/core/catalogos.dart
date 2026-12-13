@@ -26,7 +26,7 @@ bool requiereOperacion(String codigo) => medioPago(codigo)?['requiereOperacion']
 bool esCredito(String codigo) => medioPago(codigo)?['esCredito'] == true;
 String nombreMedio(String codigo) => '${medioPago(codigo)?['nombre'] ?? codigo}';
 
-/// Informe QA #02, caso 03: el medio con la cuenta a la que llega («Yape · Panadería Tanta · N.° …»), salvo el efectivo.
+/// Informe QA #02, caso 03: el medio con la cuenta a la que llega («Yape · Dermofarm · N.° …»), salvo el efectivo.
 String etiquetaMedio(Map<String, dynamic> m) {
   final k = _lista('cuentasCaja').where((x) => x['codigo'] == m['cuentaCaja']).firstOrNull;
   if (k == null || k['tipo'] == 'EFECTIVO') return '${m['nombre']}';

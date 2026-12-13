@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:tanta_app/core/api.dart';
-import 'package:tanta_app/core/cola.dart';
+import 'package:dermofarm_app/core/api.dart';
+import 'package:dermofarm_app/core/cola.dart';
 
 /// Lo que hay que garantizar de una cola offline:
 ///  1. lo que se encola sobrevive a cerrar la app,
@@ -32,7 +32,7 @@ void main() {
     expect(ColaOffline.instancia.pendientes.value, 1);
 
     final prefs = await SharedPreferences.getInstance();
-    final crudo = prefs.getString('tanta.cola.v1');
+    final crudo = prefs.getString('dermofarm.cola.v1');
     expect(crudo, isNotNull);
     expect(crudo, contains('cxc-1'));
     expect(crudo, contains('EFECTIVO'));

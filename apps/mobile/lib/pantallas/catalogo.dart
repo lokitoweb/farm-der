@@ -97,7 +97,7 @@ class _CatalogoState extends State<Catalogo> {
               'Precio por ${'${p['unidad']}'.toLowerCase()}: ${dinero(precio)} (incluye IGV)',
               if (peso != null && peso > 0) 'Peso aprox. ${peso.round()} g',
               if (anticipacion > 0) 'Se pide con $anticipacion h de anticipación',
-            ].join('\n'), style: const TextStyle(color: TantaColors.textMuted, height: 1.5)),
+            ].join('\n'), style: const TextStyle(color: DmColors.textMuted, height: 1.5)),
             const SizedBox(height: 18),
             Row(children: [
               SelectorCantidad(valor: cantidad, maximo: maximoDe(p), onCambio: (n) => set(() => cantidad = n)),
@@ -105,7 +105,7 @@ class _CatalogoState extends State<Catalogo> {
               Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(dinero(precio * cantidad), style: estiloDisplay.copyWith(fontSize: 18)))),
             ]),
             if (p['promocionId'] != null) Padding(padding: const EdgeInsets.only(top: 6),
-                child: Text('Quedan ${maximoDe(p)} en oferta', style: const TextStyle(fontSize: 12.5, color: TantaColors.textMuted))),
+                child: Text('Quedan ${maximoDe(p)} en oferta', style: const TextStyle(fontSize: 12.5, color: DmColors.textMuted))),
             const SizedBox(height: 18),
             if (_soloAviso(p)) ...[
               const Text('Esta oferta se pide a tu vendedor: llámalo o escríbele y él te la separa.', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -175,14 +175,14 @@ class _CatalogoState extends State<Catalogo> {
                     constraints: const BoxConstraints(maxWidth: 130),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
-                      color: _categoria == 'todas' ? TantaColors.ink800 : TantaColors.honey500,
+                      color: _categoria == 'todas' ? DmColors.ink800 : DmColors.honey500,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Flexible(child: Text(etiquetaCat, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: TantaColors.cream50, fontWeight: FontWeight.w600, fontSize: 13))),
+                          style: const TextStyle(color: DmColors.cream50, fontWeight: FontWeight.w600, fontSize: 13))),
                       const SizedBox(width: 4),
-                      const Icon(Icons.expand_more, size: 18, color: TantaColors.cream50),
+                      const Icon(Icons.expand_more, size: 18, color: DmColors.cream50),
                     ]),
                   ),
                 ),
@@ -192,12 +192,12 @@ class _CatalogoState extends State<Catalogo> {
                   child: IconButton.outlined(
                     tooltip: 'Repetir mi último pedido',
                     style: IconButton.styleFrom(
-                      backgroundColor: TantaColors.surfaceCard,
-                      side: const BorderSide(color: TantaColors.borderDefault),
+                      backgroundColor: DmColors.surfaceCard,
+                      side: const BorderSide(color: DmColors.borderDefault),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                     onPressed: _repetir,
-                    icon: const Icon(Icons.replay_rounded, size: 20, color: TantaColors.ink800),
+                    icon: const Icon(Icons.replay_rounded, size: 20, color: DmColors.ink800),
                   ),
                 ),
               ]),
@@ -210,12 +210,12 @@ class _CatalogoState extends State<Catalogo> {
                 width: 250,
                 margin: const EdgeInsets.only(right: 10),
                 padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                decoration: BoxDecoration(color: TantaColors.surfaceCard, borderRadius: BorderRadius.circular(8), border: Border.all(color: TantaColors.honey500)),
+                decoration: BoxDecoration(color: DmColors.surfaceCard, borderRadius: BorderRadius.circular(8), border: Border.all(color: DmColors.honey500)),
                 child: Row(children: [
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                     Text('${x['titulo']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                     Text('${x['producto']} · ${dinero((x['precioConIgv'] as num).toDouble())}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-                    Text('Quedan ${x['disponible']}', style: const TextStyle(fontSize: 11, color: TantaColors.textMuted)),
+                    Text('Quedan ${x['disponible']}', style: const TextStyle(fontSize: 11, color: DmColors.textMuted)),
                   ])),
                   IconButton(
                     tooltip: 'Agregar',
@@ -252,18 +252,18 @@ class _CatalogoState extends State<Catalogo> {
               key: const ValueKey('carrito'),
               margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
-              decoration: BoxDecoration(color: TantaColors.ink800, borderRadius: BorderRadius.circular(8),
-                  boxShadow: [BoxShadow(color: TantaColors.ink900.withValues(alpha: 0.25), blurRadius: 16, offset: const Offset(0, 6))]),
+              decoration: BoxDecoration(color: DmColors.ink800, borderRadius: BorderRadius.circular(8),
+                  boxShadow: [BoxShadow(color: DmColors.ink900.withValues(alpha: 0.25), blurRadius: 16, offset: const Offset(0, 6))]),
               child: Row(children: [
-                const Icon(Icons.shopping_basket_outlined, color: TantaColors.cream50),
+                const Icon(Icons.shopping_basket_outlined, color: DmColors.cream50),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('$items ${items == 1 ? 'producto' : 'productos'}',
-                      style: const TextStyle(color: TantaColors.cream50, fontWeight: FontWeight.w600, fontSize: 13.5)),
-                  Text('Total ${dinero(t.total)}', style: const TextStyle(color: TantaColors.sand300, fontSize: 11.5)),
+                      style: const TextStyle(color: DmColors.cream50, fontWeight: FontWeight.w600, fontSize: 13.5)),
+                  Text('Total ${dinero(t.total)}', style: const TextStyle(color: DmColors.sand300, fontSize: 11.5)),
                 ])),
                 FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: TantaColors.cream50, foregroundColor: TantaColors.ink900,
+                  style: FilledButton.styleFrom(backgroundColor: DmColors.cream50, foregroundColor: DmColors.ink900,
                       minimumSize: const Size(0, 42), padding: const EdgeInsets.symmetric(horizontal: 18)),
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CarritoPantalla(productos: productos))),
                   child: const Text('Ver carrito'),
@@ -280,7 +280,7 @@ class _CatalogoState extends State<Catalogo> {
         value: id,
         child: Row(children: [
           Expanded(child: Text(etiqueta)),
-          if (_categoria == id) const Icon(Icons.check, size: 18, color: TantaColors.ink800),
+          if (_categoria == id) const Icon(Icons.check, size: 18, color: DmColors.ink800),
         ]),
       );
 }
@@ -322,7 +322,7 @@ class CarritoPantalla extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${p['nombre']}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                    Text('${dinero(precio)} c/u · ${dinero(precio * e.value)}', style: const TextStyle(fontSize: 12.5, color: TantaColors.textMuted)),
+                    Text('${dinero(precio)} c/u · ${dinero(precio * e.value)}', style: const TextStyle(fontSize: 12.5, color: DmColors.textMuted)),
                     const SizedBox(height: 6),
                     Row(children: [
                       SelectorCantidad(compacto: true, valor: e.value, maximo: maximoDe(p), onCambio: (n) => ponerEnCarrito(e.key, n)),
@@ -476,7 +476,7 @@ class _ConfirmarPedidoState extends State<ConfirmarPedido> {
         Text('Entrega', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         if (_turnos.isNotEmpty) ...[
-          const Text('¿Cuándo lo quieres?', style: TextStyle(fontSize: 13, color: TantaColors.textMuted)),
+          const Text('¿Cuándo lo quieres?', style: TextStyle(fontSize: 13, color: DmColors.textMuted)),
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final t in _turnos)
@@ -490,14 +490,14 @@ class _ConfirmarPedidoState extends State<ConfirmarPedido> {
             : _estimada == null ? 'Te llevamos tu pedido a tu tienda.' : 'Llega a tu tienda el ${fechaCorta(_estimada!)}.', style: const TextStyle(fontSize: 13.5)),
         const SizedBox(height: 12),
         if (_dirs.isEmpty) ...[
-          const Text('Aún no tienes direcciones de entrega: agrega la de tu tienda (queda en Mi perfil).', style: TextStyle(fontSize: 13, color: TantaColors.textMuted)),
+          const Text('Aún no tienes direcciones de entrega: agrega la de tu tienda (queda en Mi perfil).', style: TextStyle(fontSize: 13, color: DmColors.textMuted)),
           Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: _agregarDireccion, icon: const Icon(Icons.add_location_alt_outlined), label: const Text('Agregar dirección'))),
         ] else ...[
-          Text(_dirs.length > 1 ? '¿A cuál de tus direcciones lo enviamos?' : 'Dirección de entrega', style: const TextStyle(fontSize: 13, color: TantaColors.textMuted)),
+          Text(_dirs.length > 1 ? '¿A cuál de tus direcciones lo enviamos?' : 'Dirección de entrega', style: const TextStyle(fontSize: 13, color: DmColors.textMuted)),
           for (final d in _dirs)
             ListTile(
               contentPadding: EdgeInsets.zero, dense: true,
-              leading: Icon(_dir.text == d ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: _dir.text == d ? TantaColors.ink800 : TantaColors.textMuted),
+              leading: Icon(_dir.text == d ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: _dir.text == d ? DmColors.ink800 : DmColors.textMuted),
               title: Text(d),
               subtitle: (_alias[d] ?? '').isEmpty ? null : Text(_alias[d]!),
               onTap: () => setState(() => _dir.text = d),
@@ -513,11 +513,11 @@ class _ConfirmarPedidoState extends State<ConfirmarPedido> {
               ChoiceChip(label: Text('${t['nombre']}'), selected: _comp == t['codigo'], onSelected: (_) => setState(() => _comp = t['codigo'] as String)),
           ]),
           if (comprobantesVenta().where((t) => t['codigo'] == _comp).firstOrNull?['requiereRuc'] == true)
-            const Padding(padding: EdgeInsets.only(top: 6), child: Text('La factura se emite a tu RUC registrado.', style: TextStyle(fontSize: 12.5, color: TantaColors.textMuted))),
+            const Padding(padding: EdgeInsets.only(top: 6), child: Text('La factura se emite a tu RUC registrado.', style: TextStyle(fontSize: 12.5, color: DmColors.textMuted))),
         ],
         const SizedBox(height: 16),
         // No se paga al pedir: el vendedor registra el pago (efectivo, Yape, transferencia…) al entregar.
-        const Text('No pagas ahora: pagas al recibir tu pedido.', style: TextStyle(color: TantaColors.textMuted, fontSize: 12.5)),
+        const Text('No pagas ahora: pagas al recibir tu pedido.', style: TextStyle(color: DmColors.textMuted, fontSize: 12.5)),
         const SizedBox(height: 16),
         TextField(controller: _obs, maxLength: 500, maxLines: 2, decoration: const InputDecoration(labelText: 'Observaciones (opcional)', hintText: 'Ej.: tocar el timbre, sin ajonjolí')),
         const Divider(height: 28),
@@ -548,8 +548,8 @@ class _Producto extends StatelessWidget {
     return Pulsable(
       onTap: onAbrir,
       child: Ink(
-        decoration: BoxDecoration(color: TantaColors.surfaceCard, borderRadius: BorderRadius.circular(8), border: Border.all(color: TantaColors.borderSubtle),
-            boxShadow: [BoxShadow(color: TantaColors.ink900.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 4))]),
+        decoration: BoxDecoration(color: DmColors.surfaceCard, borderRadius: BorderRadius.circular(8), border: Border.all(color: DmColors.borderSubtle),
+            boxShadow: [BoxShadow(color: DmColors.ink900.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 4))]),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: Container(
@@ -570,7 +570,7 @@ class _Producto extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${p['nombre']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: estiloDisplay.copyWith(fontSize: 14)),
               const SizedBox(height: 2),
-              Text('por ${'${p['unidad']}'.toLowerCase()}', style: const TextStyle(fontSize: 11, color: TantaColors.textMuted)),
+              Text('por ${'${p['unidad']}'.toLowerCase()}', style: const TextStyle(fontSize: 11, color: DmColors.textMuted)),
               const SizedBox(height: 8),
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 Text(dinero((p['precioConIgv'] as num?)?.toDouble() ?? 0), style: estiloDisplay.copyWith(fontSize: 15)),
@@ -583,12 +583,12 @@ class _Producto extends StatelessWidget {
                       duration: const Duration(milliseconds: 180),
                       width: 32, height: 32,
                       decoration: BoxDecoration(
-                        color: cantidad > 0 ? TantaColors.ink800 : Colors.transparent,
-                        border: Border.all(color: cantidad > 0 ? TantaColors.ink800 : TantaColors.borderDefault),
+                        color: cantidad > 0 ? DmColors.ink800 : Colors.transparent,
+                        border: Border.all(color: cantidad > 0 ? DmColors.ink800 : DmColors.borderDefault),
                         shape: BoxShape.circle,
                       ),
                       child: cantidad > 0
-                          ? Center(child: Text('$cantidad', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: TantaColors.cream50)))
+                          ? Center(child: Text('$cantidad', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: DmColors.cream50)))
                           : const Icon(Icons.add, size: 16),
                     ),
                   ),

@@ -1,5 +1,5 @@
 -- =====================================================================
---  071 · Direcciones con alias y teléfono (Observaciones Tanta 03, OBS-03-04)
+--  071 · Direcciones con alias y teléfono (Observaciones Dermofarm 03, OBS-03-04)
 --  Cada dirección de entrega lleva un alias (Casa, Local, Oficina) y un teléfono
 --  de contacto opcional. La principal sigue en la ficha del cliente; se puede
 --  editar y cambiar por otra («marcar como principal») desde la web y la app.

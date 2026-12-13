@@ -118,7 +118,7 @@ END $$ LANGUAGE plpgsql;
 -- Un período cerrado no se modifica (CP-32): ni tarifas ni montos, salvo por una reapertura explícita.
 CREATE OR REPLACE FUNCTION core.periodo_cerrado_inmutable() RETURNS trigger AS $$
 BEGIN
-  IF OLD.estado = 'CERRADO' AND current_setting('tanta.reabrir_periodo', true) IS DISTINCT FROM 'si' THEN
+  IF OLD.estado = 'CERRADO' AND current_setting('dermofarm.reabrir_periodo', true) IS DISTINCT FROM 'si' THEN
     RAISE EXCEPTION 'PERIODO_CERRADO_INMUTABLE' USING ERRCODE = 'P0001';
   END IF;
   RETURN NEW;

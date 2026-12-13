@@ -125,7 +125,7 @@ class _PerfilState extends State<Perfil> {
                   ),
                 const SizedBox(height: 8),
                 if (dirs.length >= max)
-                  const Text('Llegaste al máximo de direcciones: quita una para agregar otra.', style: TextStyle(fontSize: 13, color: TantaColors.textMuted))
+                  const Text('Llegaste al máximo de direcciones: quita una para agregar otra.', style: TextStyle(fontSize: 13, color: DmColors.textMuted))
                 else
                   OutlinedButton.icon(
                     onPressed: _ocupado ? null : () async {
@@ -165,7 +165,7 @@ class _PerfilState extends State<Perfil> {
   void _aviso(String texto, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(texto), backgroundColor: error ? TantaColors.stateDanger : TantaColors.stateOk),
+      SnackBar(content: Text(texto), backgroundColor: error ? DmColors.stateDanger : DmColors.stateOk),
     );
   }
 
@@ -257,7 +257,7 @@ class _PerfilState extends State<Perfil> {
       const Text(
         'Se borrarán tu nombre, correo, teléfono y foto, y no podrás volver a ingresar. '
         'Las ventas y cobros se conservan sin tus datos personales porque son registros contables.',
-        style: TextStyle(fontSize: 13, color: TantaColors.textMuted),
+        style: TextStyle(fontSize: 13, color: DmColors.textMuted),
       ),
       const SizedBox(height: 14),
       TextField(controller: clave, obscureText: true, decoration: const InputDecoration(labelText: 'Confirma con tu contraseña', prefixIcon: Icon(Icons.lock_outline))),
@@ -276,7 +276,7 @@ class _PerfilState extends State<Perfil> {
             Text(titulo),
             if (subtitulo != null) ...[
               const SizedBox(height: 4),
-              Text(subtitulo, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: TantaColors.textMuted)),
+              Text(subtitulo, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: DmColors.textMuted)),
             ],
           ]),
           content: SizedBox(
@@ -287,7 +287,7 @@ class _PerfilState extends State<Perfil> {
             AccionesDialogo(
               secundaria: OutlinedButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
               principal: FilledButton(
-              style: peligro ? FilledButton.styleFrom(backgroundColor: TantaColors.stateDanger) : null,
+              style: peligro ? FilledButton.styleFrom(backgroundColor: DmColors.stateDanger) : null,
               onPressed: () => Navigator.pop(ctx, true),
               child: Text(accion),
             ),
@@ -331,14 +331,14 @@ class _PerfilState extends State<Perfil> {
               onTap: _ocupado ? null : _elegirFoto,
               child: Stack(alignment: Alignment.bottomRight, children: [
                 Avatar(nombre: '${p['nombre']}', fotoUrl: foto, radio: 44),
-                const CircleAvatar(radius: 14, backgroundColor: TantaColors.ink800,
-                    child: Icon(Icons.photo_camera_outlined, size: 15, color: TantaColors.cream50)),
+                const CircleAvatar(radius: 14, backgroundColor: DmColors.ink800,
+                    child: Icon(Icons.photo_camera_outlined, size: 15, color: DmColors.cream50)),
               ]),
             ),
             const SizedBox(height: 12),
             Text('${p['nombre']}', style: estiloDisplay.copyWith(fontSize: 20), textAlign: TextAlign.center),
             const SizedBox(height: 2),
-            Text('${p['rol']} · @${p['usuario']}', style: const TextStyle(fontSize: 12.5, color: TantaColors.textMuted)),
+            Text('${p['rol']} · @${p['usuario']}', style: const TextStyle(fontSize: 12.5, color: DmColors.textMuted)),
           ]),
         ),
         const SizedBox(height: 14),
@@ -387,15 +387,15 @@ class _PerfilState extends State<Perfil> {
           ]),
         ),
         const SizedBox(height: 18),
-        Center(child: Text('Versión $_version', style: const TextStyle(fontSize: 11.5, color: TantaColors.textMuted))),
+        Center(child: Text('Versión $_version', style: const TextStyle(fontSize: 11.5, color: DmColors.textMuted))),
       ],
     );
   }
 
   Widget _item(IconData icono, String titulo, String? sub, VoidCallback alPulsar, {bool peligro = false}) => ListTile(
         enabled: !_ocupado,
-        leading: Icon(icono, color: peligro ? TantaColors.stateDanger : TantaColors.ink700),
-        title: Text(titulo, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: peligro ? TantaColors.stateDanger : null)),
+        leading: Icon(icono, color: peligro ? DmColors.stateDanger : DmColors.ink700),
+        title: Text(titulo, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: peligro ? DmColors.stateDanger : null)),
         subtitle: sub == null || sub.isEmpty ? null : Text(sub, style: const TextStyle(fontSize: 12)),
         trailing: const Icon(Icons.chevron_right, size: 20),
         onTap: alPulsar,

@@ -1,16 +1,16 @@
 // node --test tests/correcciones-03.test.mjs  (API de pruebas con la semilla)
-// Informe «Modificaciones sistema Tanta 03»: comprobante elegido por el cliente y descargable, hasta N direcciones,
+// Informe «Modificaciones sistema Dermofarm 03»: comprobante elegido por el cliente y descargable, hasta N direcciones,
 // ficha del cliente, cancelación múltiple, contraseña mínima administrable y permisos por defecto.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sql } from './_sql.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
 const sesiones = new Map();
 const entrar = async (u) => {
   for (let i = 0; i < 10; i++) {
-    const r = await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'tanta' }) });
+    const r = await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'dermofarm' }) });
     if (r.status !== 429) return (await r.json()).accessToken;
     await new Promise((ok) => setTimeout(ok, 7000));
   }
@@ -133,7 +133,7 @@ test('Peso de receta por familia de unidad: el empaque no es masa; un insumo en 
   assert.equal(sql(`SELECT count(*) FROM core.receta_detalle d JOIN core.insumo i ON i.id = d.insumo_id JOIN core.tipo_insumo t ON t.codigo = i.tipo WHERE t.es_empaque AND d.peso_kg <> 0`), '0');
 });
 
-test('Merma por defecto administrable: un producto nuevo nace con el parámetro (0 por regla de Tanta), no con 3 % fijo', async () => {
+test('Merma por defecto administrable: un producto nuevo nace con el parámetro (0 por regla de Dermofarm), no con 3 % fijo', async () => {
   const adm = await login('lbermudez');
   const cat = sql(`SELECT id FROM core.categoria ORDER BY orden LIMIT 1`);
   const crear = async () => (await api(adm, 'POST', '/productos', { nombre: `Pan merma ${randomUUID().slice(0, 6)}`, categoriaId: cat, precioConIgv: 1 })).b.id;

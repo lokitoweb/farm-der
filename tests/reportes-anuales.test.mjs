@@ -1,14 +1,14 @@
 // node tests/correr.mjs tests/reportes-anuales.test.mjs  (API de pruebas con la semilla)
-// Informe REQ-TANTA-REP-01 del ing. Alvarez (27/11/2026): registro de ventas (G-06) y reportes anuales G-14 (categoría), G-15 (producto) y G-16 (rentabilidad).
+// Informe REQ-DERMOFARM-REP-01 del ing. Alvarez (27/11/2026): registro de ventas (G-06) y reportes anuales G-14 (categoría), G-15 (producto) y G-16 (rentabilidad).
 // Todos salen de las mismas líneas de venta que el Resumen ejecutivo (G-01): deben cuadrar con él y no contar anuladas.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sql } from './_sql.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
 const entrar = async (usuario) => {
   for (let i = 0; i < 10; i++) {
-    const r = await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario, clave: 'tanta' }) });
+    const r = await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario, clave: 'dermofarm' }) });
     if (r.status !== 429) return (await r.json()).accessToken;
     await new Promise((ok) => setTimeout(ok, 7000));
   }

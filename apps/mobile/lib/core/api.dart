@@ -5,11 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Cliente HTTP del API de Tanta.
+/// Cliente HTTP del API de Dermofarm.
 ///
 /// La URL se puede sobreescribir al compilar:
-///   flutter run --dart-define=API_URL=http://10.0.2.2:3001/api/v1   (emulador Android)
-///   flutter run --dart-define=API_URL=http://192.168.1.10:3001/api/v1 (dispositivo físico)
+///   flutter run --dart-define=API_URL=http://10.0.2.2:3021/api/v1   (emulador Android)
+///   flutter run --dart-define=API_URL=http://192.168.1.10:3021/api/v1 (dispositivo físico)
 class Api {
   Api._();
   static final Api instancia = Api._();
@@ -494,21 +494,21 @@ class Api {
   /// Cambiar de servidor cierra la sesión: los tokens de otro servidor no sirven aquí.
   Future<void> cambiarServidor(String url) async {
     if (activada) return;
-    // Acepta el enlace del QR (tanta://activar?servidor=…) o la dirección escrita a mano.
+    // Acepta el enlace del QR (dermofarm://activar?servidor=…) o la dirección escrita a mano.
     var u = url.trim();
     final enlace = Uri.tryParse(u);
-    if (enlace?.scheme == 'tanta') u = enlace!.queryParameters['servidor'] ?? '';
+    if (enlace?.scheme == 'dermofarm') u = enlace!.queryParameters['servidor'] ?? '';
     if (!u.contains('://')) u = 'https://$u';
     u = u.replaceAll(RegExp(r'/+$'), '');
     if (!u.startsWith('https://') && kReleaseMode) throw ApiException(422, 'El servidor debe usar https://');
     if (Uri.tryParse(u)?.host.isEmpty ?? true) throw ApiException(422, 'Dirección inválida');
     if (!u.endsWith('/api/v1')) u = '$u/api/v1';
-    // Solo se guarda si de verdad es un servidor Tanta.
+    // Solo se guarda si de verdad es un servidor Dermofarm.
     try {
       final r = await http.get(Uri.parse('$u/config/publica')).timeout(const Duration(seconds: 8));
       if (r.statusCode != 200) throw 0;
     } catch (_) {
-      throw ApiException(422, 'No se encontró un servidor Tanta en esa dirección');
+      throw ApiException(422, 'No se encontró un servidor Dermofarm en esa dirección');
     }
     await cerrarSesion();
     base = u;

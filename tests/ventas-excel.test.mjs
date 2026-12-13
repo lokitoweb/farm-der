@@ -1,13 +1,13 @@
-// node --test tests/ventas-excel.test.mjs  (API en 127.0.0.1:3001 con la semilla)
+// node --test tests/ventas-excel.test.mjs  (API en 127.0.0.1:3021 con la semilla)
 // Ventas y cobranza del INF-TEC-001: CP-25 a CP-29 y CP-34.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sql, sqlScript } from './_sql.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
 const sesiones = new Map();
-const login = (u) => { if (!sesiones.has(u)) sesiones.set(u, fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'tanta' }) }).then((r) => r.json()).then((j) => j.accessToken)); return sesiones.get(u); };
+const login = (u) => { if (!sesiones.has(u)) sesiones.set(u, fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'dermofarm' }) }).then((r) => r.json()).then((j) => j.accessToken)); return sesiones.get(u); };
 const api = (t, m, ruta, body) => fetch(B + ruta, {
   method: m, headers: { Authorization: 'Bearer ' + t, ...(body ? { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() } : {}) },
   body: body ? JSON.stringify(body) : undefined,

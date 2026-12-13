@@ -4,9 +4,9 @@ ALTER TABLE core.configuracion DROP CONSTRAINT IF EXISTS configuracion_actualiza
 ALTER TABLE core.archivo DROP CONSTRAINT IF EXISTS archivo_creado_por_fkey;
 
 INSERT INTO core.configuracion (clave, valor) VALUES
-  ('marca', '{"nombreApp":"Tanta","colorPrimario":"#2B1D16","colorAcento":"#C9A27A","logoId":null,"iconoId":null}'),
-  ('movil', '{"versionActual":"1.0.0","versionMinima":"1.0.0","urlAndroid":"","urlIos":"","mensajeActualizacion":"Hay una nueva versión de Tanta. Actualiza para continuar."}'),
-  ('legal', '{"urlPrivacidad":"","urlTerminos":"","correoSoporte":"contacto@tantapanaderia.com"}'),
+  ('marca', '{"nombreApp":"Dermofarm","colorPrimario":"#2B1D16","colorAcento":"#C9A27A","logoId":null,"iconoId":null}'),
+  ('movil', '{"versionActual":"1.0.0","versionMinima":"1.0.0","urlAndroid":"","urlIos":"","mensajeActualizacion":"Hay una nueva versión de Dermofarm. Actualiza para continuar."}'),
+  ('legal', '{"urlPrivacidad":"","urlTerminos":"","correoSoporte":"contacto@dermofarm.pe"}'),
   ('firebase', '{"habilitado":false,"projectId":"","apiKey":"","appIdAndroid":"","appIdIos":"","senderId":"","cuentaServicio":""}'),
   ('webhook', '{"habilitado":false,"url":"","secreto":"","eventos":["venta.creada","cobro.registrado","pedido.estado"]}')
 ON CONFLICT (clave) DO NOTHING;

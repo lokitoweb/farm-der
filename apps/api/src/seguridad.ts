@@ -2,7 +2,8 @@ import { randomBytes, scryptSync, timingSafeEqual, createHash, createHmac } from
 import { argon2id } from '@noble/hashes/argon2.js';
 import { SignJWT, jwtVerify } from 'jose';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { q, uno } from './db.js';
+import { q, uno, fijarBase, baseActual } from './db.js';
+import { empresaPorId } from './empresas.js';
 import { recordar } from './cache.js';
 
 /* ------------------------------------------------------------------ */
@@ -135,16 +136,21 @@ export function verificarTotp(secreto: string, codigo: string, ventana = 1): boo
  */
 const ultimoPasoMfa = new Map<string, number>();
 const fallosMfa = new Map<string, { n: number; desde: number }>();
-export function mfaBloqueado(usuarioId: string): boolean {
+// La clave lleva la base: cada empresa tiene sus propios usuarios.
+const llaveMfa = (usuarioId: string) => `${baseActual()}:${usuarioId}`;
+export function mfaBloqueado(id: string): boolean {
+  const usuarioId = llaveMfa(id);
   const f = fallosMfa.get(usuarioId);
   if (f && Date.now() - f.desde > 15 * 60_000) { fallosMfa.delete(usuarioId); return false; }
   return !!f && f.n >= 5;
 }
-export function registrarFalloMfa(usuarioId: string) {
+export function registrarFalloMfa(id: string) {
+  const usuarioId = llaveMfa(id);
   const f = fallosMfa.get(usuarioId);
   fallosMfa.set(usuarioId, f && Date.now() - f.desde <= 15 * 60_000 ? { n: f.n + 1, desde: f.desde } : { n: 1, desde: Date.now() });
 }
-export function totpUnaVez(usuarioId: string, secreto: string, codigo: string): boolean {
+export function totpUnaVez(id: string, secreto: string, codigo: string): boolean {
+  const usuarioId = llaveMfa(id);
   const limpio = codigo.replace(/\D/g, '');
   if (limpio.length !== 6) return false;
   const ahora = Math.floor(Date.now() / 1000 / 30);
@@ -158,7 +164,7 @@ export function totpUnaVez(usuarioId: string, secreto: string, codigo: string): 
   return false;
 }
 
-export function urlOtpauth(secreto: string, cuenta: string, emisor = 'Tanta'): string {
+export function urlOtpauth(secreto: string, cuenta: string, emisor = 'Dermofarm'): string {
   const etiqueta = encodeURIComponent(`${emisor}:${cuenta}`);
   return `otpauth://totp/${etiqueta}?secret=${secreto}&issuer=${encodeURIComponent(emisor)}&algorithm=SHA1&digits=6&period=30`;
 }
@@ -195,8 +201,8 @@ if (process.env.NODE_ENV === 'production') {
   }
 }
 const SECRETO = new TextEncoder().encode(process.env.JWT_SECRET!);
-const EMISOR = 'tanta-core';
-const AUDIENCIA = 'tanta-apps';
+const EMISOR = 'dermofarm-core';
+const AUDIENCIA = 'dermofarm-apps';
 export const ACCESO_MIN = 15;
 export const REFRESCO_DIAS = 30;
 
@@ -205,16 +211,20 @@ export interface CargaToken {
   nombre: string;
   rol: string;
   pv: number; // versión de permisos: invalidar sesiones al cambiar el rol
+  emp: string; // empresa: decide la base de datos de cada petición
+  ag: string;  // agencia activa: el rol vale para esta agencia
+  mfa?: boolean; // la sesión pasó el segundo factor
+  exp?: number;  // vencimiento (segundos): cambiar de agencia no lo extiende
 }
 
 export async function firmarAcceso(c: CargaToken): Promise<string> {
-  return new SignJWT({ nombre: c.nombre, rol: c.rol, pv: c.pv })
+  return new SignJWT({ nombre: c.nombre, rol: c.rol, pv: c.pv, emp: c.emp, ag: c.ag, mfa: c.mfa === true })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(c.sub)
     .setIssuer(EMISOR)
     .setAudience(AUDIENCIA)
     .setIssuedAt()
-    .setExpirationTime(`${ACCESO_MIN}m`)
+    .setExpirationTime(c.exp ?? `${ACCESO_MIN}m`)
     .sign(SECRETO);
 }
 
@@ -226,6 +236,10 @@ export async function verificarAcceso(token: string): Promise<CargaToken | null>
       nombre: String(payload.nombre ?? ''),
       rol: String(payload.rol ?? ''),
       pv: Number(payload.pv ?? 0),
+      emp: String(payload.emp ?? ''),
+      ag: String(payload.ag ?? ''),
+      mfa: payload.mfa === true,
+      exp: payload.exp,
     };
   } catch {
     return null;
@@ -238,9 +252,9 @@ export async function verificarAcceso(token: string): Promise<CargaToken | null>
  * así que este ticket nunca sirve como sesión (antes era un token de acceso completo
  * y permitía saltarse el MFA).
  */
-const AUDIENCIA_MFA = 'tanta-mfa';
+const AUDIENCIA_MFA = 'dermofarm-mfa';
 export async function firmarTicketMfa(c: Omit<CargaToken, 'pv'>): Promise<string> {
-  return new SignJWT({ nombre: c.nombre, rol: c.rol, typ: 'mfa' })
+  return new SignJWT({ nombre: c.nombre, rol: c.rol, typ: 'mfa', emp: c.emp, ag: c.ag })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(c.sub).setIssuer(EMISOR).setAudience(AUDIENCIA_MFA)
     .setIssuedAt().setExpirationTime('5m')
@@ -250,7 +264,7 @@ export async function verificarTicketMfa(ticket: string): Promise<CargaToken | n
   try {
     const { payload } = await jwtVerify(ticket, SECRETO, { issuer: EMISOR, audience: AUDIENCIA_MFA });
     if (payload.typ !== 'mfa') return null;
-    return { sub: String(payload.sub), nombre: String(payload.nombre ?? ''), rol: String(payload.rol ?? ''), pv: 0 };
+    return { sub: String(payload.sub), nombre: String(payload.nombre ?? ''), rol: String(payload.rol ?? ''), pv: 0, emp: String(payload.emp ?? ''), ag: String(payload.ag ?? '') };
   } catch {
     return null;
   }
@@ -275,6 +289,10 @@ export interface UsuarioActual {
   nombre: string;
   rol: string;
   permisos: Set<string>;
+  empresa: { id: string; nombre: string; baseDatos: string; matriz: boolean };
+  agenciaId: string;
+  mfa: boolean;
+  exp?: number;
 }
 
 const CAMPO_COSTO = /costo|cpp|valor|margen|utilidad|desglose|impacto/i;
@@ -320,13 +338,21 @@ export async function autenticar(req: FastifyRequest, reply: FastifyReply) {
     return reply.code(401).send(error(401, 'TOKEN_INVALIDO', 'El token expiró o no es válido.'));
   }
 
-  const vigente = await recordar(`sesion:${carga.sub}`, 10_000, async () => {
+  // La empresa del token decide la base. Suspendida o inexistente: la sesión deja de valer.
+  const empresa = carga.emp ? await empresaPorId(carga.emp) : null;
+  if (!empresa || empresa.estado !== 'ACTIVA') {
+    return reply.code(401).send(error(401, 'EMPRESA_NO_DISPONIBLE', 'La empresa no está disponible. Vuelve a ingresar.'));
+  }
+  fijarBase(empresa.base_datos);
+
+  const vigente = await recordar(`sesion:${carga.sub}:${carga.ag}`, 10_000, async () => {
+    // El rol vale para la agencia del token; si la agencia se desactivó o el usuario ya no está asignado, no hay rol.
     const fila = await uno<{ estado: string; rol_id: string | null; nombre: string }>(
       `SELECT u.estado, u.nombre,
-              (SELECT ur.rol_id FROM core.usuario_rol ur JOIN core.rol r ON r.id = ur.rol_id
-                WHERE ur.usuario_id = u.id ORDER BY r.orden LIMIT 1) AS rol_id
+              (SELECT ua.rol_id FROM core.usuario_agencia ua JOIN core.agencia a ON a.id = ua.agencia_id AND a.estado = 'ACTIVA'
+                WHERE ua.usuario_id = u.id AND ua.agencia_id::text = $2) AS rol_id
        FROM core.usuario u WHERE u.id = $1`,
-      [carga.sub],
+      [carga.sub, carga.ag],
     );
     return fila;
   });
@@ -344,6 +370,10 @@ export async function autenticar(req: FastifyRequest, reply: FastifyReply) {
     nombre: vigente.nombre,
     rol: carga.rol,
     permisos: new Set(await permisosDeRol(carga.rol)),
+    empresa: { id: empresa.id, nombre: empresa.nombre_comercial, baseDatos: empresa.base_datos, matriz: empresa.matriz },
+    agenciaId: carga.ag,
+    mfa: carga.mfa === true,
+    exp: carga.exp,
   };
 }
 

@@ -1,4 +1,4 @@
--- Informe «Modificaciones sistema Tanta 02»: voucher en cobranza, despacho con móvil y empaques, gastos,
+-- Informe «Modificaciones sistema Dermofarm 02»: voucher en cobranza, despacho con móvil y empaques, gastos,
 -- entrega según hora de corte, promociones con stock, hoja de producción por lote.
 -- Todo se suma a lo existente: roles, catálogos y parámetros siguen siendo administrables.
 

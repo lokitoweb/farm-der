@@ -1,6 +1,6 @@
 {
-    "name": "tanta_app",
-    "short_name": "tanta_app",
+    "name": "dermofarm_app",
+    "short_name": "dermofarm_app",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

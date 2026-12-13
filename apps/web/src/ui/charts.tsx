@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 
 // Colores de serie bien distintos entre sí (pedido del ing, 05/12/2026: tortas y líneas como en sus reportes de referencia).
-const SERIE = Array.from({ length: 8 }, (_, i) => `var(--tanta-serie-${i + 1})`);
+const SERIE = Array.from({ length: 8 }, (_, i) => `var(--dm-serie-${i + 1})`);
 
 /* ---------- Área / línea ---------- */
 
@@ -31,13 +31,13 @@ export function AreaSerie({ datos, alto = 240, etiquetaA = 'Ventas netas', etiqu
       <svg viewBox={`0 0 ${W} ${H}`} className="chart__svg" role="img" aria-label={`${etiquetaA} por día`}>
         <defs>
           <linearGradient id={`g${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--tanta-ink-800)" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="var(--tanta-ink-800)" stopOpacity="0.01" />
+            <stop offset="0%" stopColor="var(--dm-ink-800)" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="var(--dm-ink-800)" stopOpacity="0.01" />
           </linearGradient>
         </defs>
         {ticks.map((t, i) => (
           <g key={i}>
-            <line x1={PL} x2={W - PR} y1={y(t)} y2={y(t)} stroke="var(--tanta-border-subtle)" strokeWidth="1" strokeDasharray={i === 0 ? '0' : '3 5'} />
+            <line x1={PL} x2={W - PR} y1={y(t)} y2={y(t)} stroke="var(--dm-border-subtle)" strokeWidth="1" strokeDasharray={i === 0 ? '0' : '3 5'} />
             <text x={PL - 10} y={y(t) + 4} textAnchor="end" className="chart__axis">{fmt(t)}</text>
           </g>
         ))}
@@ -87,7 +87,7 @@ export function Dona({ partes, centro, sub }: { partes: Array<{ label: string; v
   return (
     <div className="dona">
       <svg viewBox="0 0 170 170" className="dona__svg">
-        <circle cx="85" cy="85" r={R} fill="none" stroke="var(--tanta-cream-200)" strokeWidth={STROKE} />
+        <circle cx="85" cy="85" r={R} fill="none" stroke="var(--dm-cream-200)" strokeWidth={STROKE} />
         {partes.map((p, i) => {
           const frac = p.valor / total;
           const dash = frac * C;
@@ -123,7 +123,7 @@ export function Sparkline({ valores, tono = 'ink' }: { valores: number[]; tono?:
   const max = Math.max(...valores), min = Math.min(...valores);
   const rango = max - min || 1;
   const pts = valores.map((v, i) => `${(i * W) / (valores.length - 1)},${H - ((v - min) / rango) * (H - 4) - 2}`).join(' ');
-  const color = tono === 'ok' ? 'var(--tanta-state-ok)' : tono === 'danger' ? 'var(--tanta-state-danger)' : 'var(--tanta-sand-500)';
+  const color = tono === 'ok' ? 'var(--dm-state-ok)' : tono === 'danger' ? 'var(--dm-state-danger)' : 'var(--dm-sand-500)';
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="spark" aria-hidden="true">
       <polyline points={pts} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
@@ -175,16 +175,16 @@ export function LineasMultiples({ series, etiquetas, formato, formatoEje = ejeFm
         <svg viewBox={`0 0 ${W} ${H}`} className="chart__svg" role="img" aria-label={titulo} onMouseLeave={() => setPunto(null)}>
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={PL} x2={W - PR} y1={y(t)} y2={y(t)} stroke="var(--tanta-border-subtle)" strokeDasharray={t === 0 ? '0' : '3 5'} />
+              <line x1={PL} x2={W - PR} y1={y(t)} y2={y(t)} stroke="var(--dm-border-subtle)" strokeDasharray={t === 0 ? '0' : '3 5'} />
               <text x={PL - 8} y={y(t) + 4} textAnchor="end" className="chart__axis">{formatoEje(t)}</text>
             </g>
           ))}
           {etiquetas.map((e, i) => <text key={e} x={x(i)} y={H - 8} textAnchor="middle" className="chart__axis">{e}</text>)}
-          {punto !== null && <line x1={x(punto)} x2={x(punto)} y1={PT} y2={PT + ih} stroke="var(--tanta-border-default)" />}
+          {punto !== null && <line x1={x(punto)} x2={x(punto)} y1={PT} y2={PT + ih} stroke="var(--dm-border-default)" />}
           {visibles.map((s) => (
             <g key={s.nombre}>
               <path d={s.valores.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} fill="none" stroke={s.color} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-              {s.valores.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r={punto === i ? 4.5 : 3} fill="var(--tanta-surface-card)" stroke={s.color} strokeWidth="2" />)}
+              {s.valores.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r={punto === i ? 4.5 : 3} fill="var(--dm-surface-card)" stroke={s.color} strokeWidth="2" />)}
             </g>
           ))}
           {/* Franjas invisibles por mes: el detalle sigue al cursor (o al toque en tablet). */}
@@ -225,7 +225,7 @@ export function BarrasV({ etiquetas, series, formato, formatoEje = ejeFmt, titul
       <svg viewBox={`0 0 ${W} ${H}`} className="chart__svg" role="img" aria-label={titulo}>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={PL} x2={W - PR} y1={y(t)} y2={y(t)} stroke="var(--tanta-border-subtle)" strokeDasharray={t === 0 ? '0' : '3 5'} />
+            <line x1={PL} x2={W - PR} y1={y(t)} y2={y(t)} stroke="var(--dm-border-subtle)" strokeDasharray={t === 0 ? '0' : '3 5'} />
             <text x={PL - 8} y={y(t) + 4} textAnchor="end" className="chart__axis">{formatoEje(t)}</text>
           </g>
         ))}
@@ -235,7 +235,7 @@ export function BarrasV({ etiquetas, series, formato, formatoEje = ejeFmt, titul
             <g key={e}>
               {series.map((s, k) => {
                 const v = s.valores[i], top = y(Math.max(v, 0)), alto = Math.abs(y(v) - y(0));
-                const color = rojo && v < 0 ? 'var(--tanta-state-danger)' : s.color;
+                const color = rojo && v < 0 ? 'var(--dm-state-danger)' : s.color;
                 return (
                   <g key={s.nombre}>
                     <rect x={x0 + k * ancho} y={top} width={ancho - 2} height={Math.max(alto, v ? 1 : 0)} rx="3" fill={color}><title>{`${s.nombre} · ${e}: ${formato(v)}`}</title></rect>

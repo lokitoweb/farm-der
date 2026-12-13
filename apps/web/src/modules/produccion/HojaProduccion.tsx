@@ -200,7 +200,7 @@ export function HojaProduccion() {
         </Tarjeta>
       )}
 
-      <Dialogo abierto={det !== null} titulo={`Hoja ${det?.codigo ?? ''} - Tanta`} descripcion={det ? `Entrega ${dma(det.fecha)}${det.turnoNombre ? ` · turno ${det.turnoNombre.toLowerCase()}` : ''} · ${det.estado === 'CERRADA' ? 'cerrada' : 'en producción'}` : ''} onCerrar={() => setDet(null)}
+      <Dialogo abierto={det !== null} titulo={`Hoja ${det?.codigo ?? ''} - Dermofarm`} descripcion={det ? `Entrega ${dma(det.fecha)}${det.turnoNombre ? ` · turno ${det.turnoNombre.toLowerCase()}` : ''} · ${det.estado === 'CERRADA' ? 'cerrada' : 'en producción'}` : ''} onCerrar={() => setDet(null)}
         acciones={<>
           <Boton icono="download" onClick={() => det && aExcel(`hoja-${det.codigo.replace(' ', '-')}`, det.clientes, det.filas)}>Excel</Boton>
           <Boton icono="report" onClick={() => det && imprimirSolo('hoja-detalle', `hoja-${det.codigo.replace(' ', '-')}`)}>PDF</Boton>

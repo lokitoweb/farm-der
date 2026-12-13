@@ -1,6 +1,6 @@
 -- =====================================================================
 --  059 · Merma de proceso por defecto administrable (audio del cliente, 09/11/2026)
---  Antes: la web y la API ponían 3 % fijo a todo producto nuevo; la regla de negocio de Tanta es sin merma.
+--  Antes: la web y la API ponían 3 % fijo a todo producto nuevo; la regla de negocio de Dermofarm es sin merma.
 --  Ahora: parámetro «merma_proceso_defecto» (Parámetros) con que nace un producto y su primera receta.
 --  Los productos que tenían el 3 % puesto por el código y aún no tienen receta pasan al valor del parámetro.
 -- =====================================================================

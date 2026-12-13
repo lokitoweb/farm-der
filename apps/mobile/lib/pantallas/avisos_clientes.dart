@@ -88,17 +88,17 @@ class _AvisosClientesState extends State<AvisosClientes> {
     try {
       final r = await Api.instancia.enviarAvisoClientes(_titulo.text.trim(), _cuerpo.text.trim(), _todos && _franja == null,
           _franja != null ? _faltan.map((c) => '${c['id']}').toList() : _elegidos.toList());
-      aviso.showSnackBar(SnackBar(content: Text('Aviso enviado a ${r['clientes']} cliente(s)'), backgroundColor: TantaColors.stateOk));
+      aviso.showSnackBar(SnackBar(content: Text('Aviso enviado a ${r['clientes']} cliente(s)'), backgroundColor: DmColors.stateOk));
       _titulo.clear();
       _cuerpo.clear();
       _elegidos.clear();
       _sinPedido = null;
       await _cargar();
     } on ApiException catch (e) {
-      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: DmColors.stateDanger));
     } catch (_) {
       // Sin cola offline a propósito: una promoción no debe salir horas después de escribirla.
-      aviso.showSnackBar(const SnackBar(content: Text('Sin conexión: el aviso no se envió'), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(const SnackBar(content: Text('Sin conexión: el aviso no se envió'), backgroundColor: DmColors.stateDanger));
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
@@ -154,7 +154,7 @@ class _AvisosClientesState extends State<AvisosClientes> {
                                   onSelected: (_) => setState(() => _sinPedido = '${f['codigo']}|${f['fecha']}')),
                           ]),
                           const SizedBox(height: 6),
-                          if (_faltan.isEmpty) const Text('Todos tus clientes con app ya pidieron para esa entrega.', style: TextStyle(fontSize: 12.5, color: TantaColors.textMuted))
+                          if (_faltan.isEmpty) const Text('Todos tus clientes con app ya pidieron para esa entrega.', style: TextStyle(fontSize: 12.5, color: DmColors.textMuted))
                           else for (final c in _faltan) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text('· ${c['nombre']}')),
                         ],
                         if (!_todos && _franja == null)
@@ -172,7 +172,7 @@ class _AvisosClientesState extends State<AvisosClientes> {
                         if (sinApp > 0) ...[
                           const SizedBox(height: 8),
                           Text('$sinApp de ${_clientes.length} clientes aún no tienen cuenta en la app: no recibirán el aviso.',
-                              style: const TextStyle(fontSize: 12, color: TantaColors.stateWarn)),
+                              style: const TextStyle(fontSize: 12, color: DmColors.stateWarn)),
                         ],
                         const SizedBox(height: 12),
                         FilledButton.icon(
@@ -196,7 +196,7 @@ class _AvisosClientesState extends State<AvisosClientes> {
                             Text('${a['cuerpo']}', style: const TextStyle(fontSize: 12.5)),
                             const SizedBox(height: 4),
                             Text('${fechaCorta('${a['fecha']}'.substring(0, 10))} · ${a['enviadoPor']} · ${a['clientes']} cliente(s)',
-                                style: const TextStyle(fontSize: 11.5, color: TantaColors.textMuted)),
+                                style: const TextStyle(fontSize: 11.5, color: DmColors.textMuted)),
                           ]),
                         ),
                       ),

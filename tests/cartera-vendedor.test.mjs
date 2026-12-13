@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sql } from './_sql.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
-const entrar = async (usuario, clave = 'tanta') => {
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
+const entrar = async (usuario, clave = 'dermofarm') => {
   for (let i = 0; i < 10; i++) {
     const r = await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario, clave }) });
     if (r.status !== 429) return (await r.json()).accessToken;

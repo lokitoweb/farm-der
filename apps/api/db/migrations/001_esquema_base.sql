@@ -1,5 +1,5 @@
 -- =====================================================================
---  001 · Esquema base del Sistema Integral de Gestión — Panadería Tanta
+--  001 · Esquema base del Sistema Integral de Gestión — Dermofarm
 --  PostgreSQL 17 · esquemas core (negocio) y audit (trazabilidad)
 --  Reglas: numeric exacto, sin float en dinero; borrado lógico; auditoría.
 -- =====================================================================

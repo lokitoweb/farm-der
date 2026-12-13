@@ -106,10 +106,10 @@ class _VentaStockState extends State<VentaStock> {
     try {
       await Api.instancia.pedirAprobacion(porcentaje: double.parse(_rebaja.clamp(0, 0.9).toStringAsFixed(4)), clienteId: _cliente, paraStock: true,
           motivo: 'Venta de stock a $_nombreCliente: ${_lineas.map((l) => '${l.cantidad} ${l.p['nombre']} a ${dinero(l.valor)}').join(', ')}'.characters.take(200).toString());
-      _aviso('Se pidió al Gerente aprobar ${(_rebaja * 100).ceil()} %. Cuando apruebe, actualiza y registra.', color: TantaColors.stateInfo);
+      _aviso('Se pidió al Gerente aprobar ${(_rebaja * 100).ceil()} %. Cuando apruebe, actualiza y registra.', color: DmColors.stateInfo);
       await _cargar();
     } catch (e) {
-      _aviso(_mensaje(e), color: TantaColors.stateDanger);
+      _aviso(_mensaje(e), color: DmColors.stateDanger);
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
@@ -127,10 +127,10 @@ class _VentaStockState extends State<VentaStock> {
         if (_comprobante != null) 'comprobanteTipo': _comprobante,
         if (_pideAprobacion && _aprobacion != null) 'aprobacionId': _aprobacion!['id'],
       });
-      aviso.showSnackBar(SnackBar(content: Text('Venta de stock ${r['codigo']} · ${dinero(_n(r['total']))} · lista para despacho'), backgroundColor: TantaColors.stateOk));
+      aviso.showSnackBar(SnackBar(content: Text('Venta de stock ${r['codigo']} · ${dinero(_n(r['total']))} · lista para despacho'), backgroundColor: DmColors.stateOk));
       nav.pop(true);
     } catch (e) {
-      aviso.showSnackBar(SnackBar(content: Text(_mensaje(e)), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(SnackBar(content: Text(_mensaje(e)), backgroundColor: DmColors.stateDanger));
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
@@ -149,7 +149,7 @@ class _VentaStockState extends State<VentaStock> {
           : stock == null
               ? const Esqueleto()
               : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 140), children: [
-                  const Text('Pan ya producido: se aparta ahora, no pasa por producción y va directo a Despacho.', style: TextStyle(color: TantaColors.textMuted)),
+                  const Text('Pan ya producido: se aparta ahora, no pasa por producción y va directo a Despacho.', style: TextStyle(color: DmColors.textMuted)),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: _cliente, isExpanded: true,
@@ -186,10 +186,10 @@ class _VentaStockState extends State<VentaStock> {
                   ),
                   const SizedBox(height: 12),
                   Text(_tope > 0 ? 'Puedes bajar el precio hasta ${(_tope * 100).round()} % sin aprobación; más que eso lo aprueba el Gerente.'
-                      : 'Bajar el precio de lista lo aprueba el Gerente.', style: const TextStyle(fontSize: 12.5, color: TantaColors.textMuted)),
+                      : 'Bajar el precio de lista lo aprueba el Gerente.', style: const TextStyle(fontSize: 12.5, color: DmColors.textMuted)),
                   if (_pideAprobacion) Padding(padding: const EdgeInsets.only(top: 6), child: Text(
                       _aprobacion != null ? 'Aprobado por el Gerente hasta ${(_n(_aprobacion!['porcentaje']) * 100).round()} %.' : 'Esta venta baja el precio ${(_rebaja * 100).ceil()} %: necesita aprobación.',
-                      style: TextStyle(fontWeight: FontWeight.w600, color: _aprobacion != null ? TantaColors.stateOk : TantaColors.stateWarn))),
+                      style: TextStyle(fontWeight: FontWeight.w600, color: _aprobacion != null ? DmColors.stateOk : DmColors.stateWarn))),
                 ]),
       bottomNavigationBar: SafeArea(child: Padding(
         padding: const EdgeInsets.all(16),
@@ -214,7 +214,7 @@ class _VentaStockState extends State<VentaStock> {
             IconButton(tooltip: 'Quitar', icon: const Icon(Icons.close), onPressed: () => setState(() { _lineas.remove(l); l.precio.dispose(); })),
           ]),
           Text('Quedan $libre${venceHoy > 0 ? ' · ${venceHoy.toStringAsFixed(0)} vencen hoy' : ''} · lista ${dinero(l.base)}${l.promocionId != null ? ' (oferta)' : ''}',
-              style: TextStyle(fontSize: 12, color: venceHoy > 0 ? TantaColors.stateWarn : TantaColors.textMuted)),
+              style: TextStyle(fontSize: 12, color: venceHoy > 0 ? DmColors.stateWarn : DmColors.textMuted)),
           const SizedBox(height: 8),
           Row(children: [
             SelectorCantidad(valor: l.cantidad, maximo: libre, compacto: true, onCambio: (n) => setState(() => l.cantidad = n)),
@@ -224,7 +224,7 @@ class _VentaStockState extends State<VentaStock> {
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(labelText: 'Precio c/u', prefixText: 'S/ ', isDense: true,
                   helperText: l.rebaja > 0.0001 ? '−${(l.rebaja * 100).toStringAsFixed(1)} %' : null,
-                  helperStyle: TextStyle(color: l.rebaja > _tope + 1e-6 ? TantaColors.stateWarn : TantaColors.textMuted)),
+                  helperStyle: TextStyle(color: l.rebaja > _tope + 1e-6 ? DmColors.stateWarn : DmColors.textMuted)),
             )),
           ]),
         ]),
@@ -282,10 +282,10 @@ class _AprobacionesState extends State<Aprobaciones> {
     final aviso = ScaffoldMessenger.of(context);
     try {
       await Api.instancia.resolverAprobacion('${a['id']}', aprobar);
-      aviso.showSnackBar(SnackBar(content: Text(aprobar ? 'Aprobado: el vendedor ya puede registrar la venta' : 'Rechazado'), backgroundColor: aprobar ? TantaColors.stateOk : null));
+      aviso.showSnackBar(SnackBar(content: Text(aprobar ? 'Aprobado: el vendedor ya puede registrar la venta' : 'Rechazado'), backgroundColor: aprobar ? DmColors.stateOk : null));
       await _cargar();
     } catch (e) {
-      aviso.showSnackBar(SnackBar(content: Text(_mensaje(e)), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(SnackBar(content: Text(_mensaje(e)), backgroundColor: DmColors.stateDanger));
     } finally {
       if (mounted) setState(() => _ocupado = null);
     }
@@ -311,7 +311,7 @@ class _AprobacionesState extends State<Aprobaciones> {
                   ]),
                   if (a['cliente'] != null) Text('Cliente: ${a['cliente']}', style: const TextStyle(fontSize: 12.5)),
                   const SizedBox(height: 4),
-                  Text('${a['motivo']}', style: const TextStyle(fontSize: 13, color: TantaColors.textMuted)),
+                  Text('${a['motivo']}', style: const TextStyle(fontSize: 13, color: DmColors.textMuted)),
                   if (a['estado'] == 'PENDIENTE' && Api.instancia.puede('descuentos.aprobar')) Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: AccionesDialogo(

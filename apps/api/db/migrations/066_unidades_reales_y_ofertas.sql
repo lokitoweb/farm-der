@@ -1,4 +1,4 @@
--- Informe «modificaciones sistema tanta» (13/11):
+-- Informe «modificaciones sistema dermofarm» (13/11):
 -- 1) Recetas: si el producto declara cuántos panes salen de verdad por lote (N.° de unidades por lote), ese número
 --    manda en el costo de insumos por pan y en la planificación; el cálculo por peso queda como referencia.
 -- 2) Ofertas: cantidad limitada por promoción, aviso de «agotada» y el pedido de oferta separado del regular

@@ -264,7 +264,7 @@ function FichaCosto({ producto, receta, igv }: { producto: Producto; receta: Rec
     ['Pérdida por cocción', crudo && final ? pct(1 - final / crudo) : '—', '1 − peso final ÷ peso de masa'],
     ['Peso final por unidad', final ? `${num(final)} g` : '—'],
     ['Masa total del lote', `${v('masaLoteKg').toFixed(3)} kg`, 'Suma de los insumos de la receta'],
-    ['Unidades reales por lote (según Tanta)', lote ? String(lote) : '—', lote ? 'Ficha del producto: mandan en el costo' : 'Sin dato: se usan las esperadas por peso'],
+    ['Unidades reales por lote (según Dermofarm)', lote ? String(lote) : '—', lote ? 'Ficha del producto: mandan en el costo' : 'Sin dato: se usan las esperadas por peso'],
     ['Unidades teóricas por lote', v('unidadesTeoricas').toFixed(2), 'Masa del lote ÷ peso de masa'],
     ['Unidades esperadas por lote', v('unidadesEsperadas').toFixed(2), 'Teóricas menos la merma de proceso'],
     ['Costo de insumos del lote', money(v('costoLote')), 'Cantidad de la receta × costo de cada insumo'],

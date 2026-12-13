@@ -21,7 +21,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     ('Almacén', 'jramos'), ('Compras', 'psalas'), ('Vendedor', 'cmedina'), ('Cliente', 'mfernandez')];
 
   final _usuario = TextEditingController(text: _esDemo ? 'osquilcate' : '');
-  final _clave = TextEditingController(text: _esDemo ? 'tanta' : '');
+  final _clave = TextEditingController(text: _esDemo ? 'dermofarm' : '');
   late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..forward();
   bool _cargando = false;
   bool _ver = false;
@@ -70,7 +70,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     final claim = '${(Api.instancia.config['negocio'] as Map?)?['claim'] ?? ''}';
     return Scaffold(
-      backgroundColor: TantaColors.surfacePage,
+      backgroundColor: DmColors.surfacePage,
       body: LayoutBuilder(builder: (context, c) {
         final alto = c.maxHeight;
         return SingleChildScrollView(
@@ -82,7 +82,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                 width: double.infinity,
                 height: alto * 0.36,
                 decoration: const BoxDecoration(
-                  gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [TantaColors.ink900, TantaColors.ink700]),
+                  gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [DmColors.ink900, DmColors.ink700]),
                   borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
                 ),
                 child: SafeArea(
@@ -97,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                             if (claim.isNotEmpty) ...[
                               const SizedBox(height: 14),
                               Text(claim.toUpperCase(), textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 10.5, letterSpacing: 3, fontWeight: FontWeight.w600, color: TantaColors.sand300.withValues(alpha: 0.9))),
+                                  style: TextStyle(fontSize: 10.5, letterSpacing: 3, fontWeight: FontWeight.w600, color: DmColors.sand300.withValues(alpha: 0.9))),
                             ],
                           ]),
                         ),
@@ -160,7 +160,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                         FilledButton(
                           onPressed: _cargando ? null : _entrar,
                           child: _cargando
-                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: TantaColors.cream50))
+                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: DmColors.cream50))
                               : const Text('Ingresar'),
                         ),
                         TextButton(
@@ -173,11 +173,11 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                         if (_esDemo) ...[
                           const SizedBox(height: 24),
                           const Text('ACCESO RÁPIDO DE DEMOSTRACIÓN', textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 10, letterSpacing: 1.2, fontWeight: FontWeight.w700, color: TantaColors.textMuted)),
+                              style: TextStyle(fontSize: 10, letterSpacing: 1.2, fontWeight: FontWeight.w700, color: DmColors.textMuted)),
                           const SizedBox(height: 10),
                           Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: _demo.map((d) => ActionChip(
                                 label: Text(d.$1, style: const TextStyle(fontSize: 12)),
-                                onPressed: () => setState(() { _usuario.text = d.$2; _clave.text = 'tanta'; _error = null; }),
+                                onPressed: () => setState(() { _usuario.text = d.$2; _clave.text = 'dermofarm'; _error = null; }),
                               )).toList()),
                         ],
                       ]),
@@ -201,11 +201,11 @@ class _Aviso extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: error ? TantaColors.stateDangerBg : TantaColors.stateOk.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
+        decoration: BoxDecoration(color: error ? DmColors.stateDangerBg : DmColors.stateOk.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
         child: Row(children: [
-          Icon(error ? Icons.error_outline : Icons.check_circle_outline, size: 18, color: error ? TantaColors.stateDanger : TantaColors.stateOk),
+          Icon(error ? Icons.error_outline : Icons.check_circle_outline, size: 18, color: error ? DmColors.stateDanger : DmColors.stateOk),
           const SizedBox(width: 8),
-          Expanded(child: Text(texto, style: TextStyle(fontSize: 13, color: error ? TantaColors.stateDanger : TantaColors.stateOk))),
+          Expanded(child: Text(texto, style: TextStyle(fontSize: 13, color: error ? DmColors.stateDanger : DmColors.stateOk))),
         ]),
       );
 }
@@ -248,7 +248,7 @@ class _RecuperarClaveState extends State<RecuperarClave> {
       appBar: AppBar(title: const Text('Recuperar contraseña')),
       body: ListView(padding: const EdgeInsets.all(24), children: [
         Text(_enviado ? 'Escribe el código que te enviamos y tu nueva contraseña.' : 'Te enviaremos un código de 6 dígitos a tu correo registrado.',
-            style: const TextStyle(color: TantaColors.textMuted)),
+            style: const TextStyle(color: DmColors.textMuted)),
         const SizedBox(height: 20),
         TextField(controller: _id, enabled: !_enviado, autocorrect: false, decoration: const InputDecoration(labelText: 'Usuario o correo', prefixIcon: Icon(Icons.person_outline))),
         if (_enviado) ...[
@@ -311,7 +311,7 @@ class _RegistroClienteState extends State<RegistroCliente> {
 
   Widget _enlaceLegal(String texto, String doc) => GestureDetector(
         onTap: () => abrirLegal(context, doc),
-        child: Text(texto, style: const TextStyle(fontSize: 12, color: TantaColors.ink800, fontWeight: FontWeight.w600, decoration: TextDecoration.underline)),
+        child: Text(texto, style: const TextStyle(fontSize: 12, color: DmColors.ink800, fontWeight: FontWeight.w600, decoration: TextDecoration.underline)),
       );
 
   Widget _campo(String k, String etiqueta, IconData icono, {TextInputType? teclado, bool oculto = false, String? ayuda}) => Padding(
@@ -343,11 +343,11 @@ class _RegistroClienteState extends State<RegistroCliente> {
           FilledButton(onPressed: _enviando ? null : _registrar, child: Text(_enviando ? 'Creando…' : 'Crear cuenta')),
           const SizedBox(height: 10),
           Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            const Text('Al registrarte aceptas la ', style: TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+            const Text('Al registrarte aceptas la ', style: TextStyle(fontSize: 12, color: DmColors.textMuted)),
             _enlaceLegal('política de privacidad', 'privacidad'),
-            const Text(' y los ', style: TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+            const Text(' y los ', style: TextStyle(fontSize: 12, color: DmColors.textMuted)),
             _enlaceLegal('términos', 'terminos'),
-            const Text('.', style: TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+            const Text('.', style: TextStyle(fontSize: 12, color: DmColors.textMuted)),
           ]),
         ]),
       ),

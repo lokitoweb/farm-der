@@ -29,44 +29,44 @@ const flat = flatten(tokens).filter(([, v]) => typeof v === 'string' && /^[#0-9]
 
 // ---------- CSS ----------
 const groups = {
-  color: '--tanta-',
-  surface: '--tanta-',
-  border: '--tanta-',
-  text: '--tanta-text-',
-  font: '--tanta-',
-  space: '--tanta-space-',
-  radius: '--tanta-radius-',
-  shadow: '--tanta-shadow-',
-  chart: '--tanta-chart-'
+  color: '--dm-',
+  surface: '--dm-',
+  border: '--dm-',
+  text: '--dm-text-',
+  font: '--dm-',
+  space: '--dm-space-',
+  radius: '--dm-radius-',
+  shadow: '--dm-shadow-',
+  chart: '--dm-chart-'
 };
 
 let css = `/* GENERADO por packages/tokens/build.mjs - no editar a mano. */\n:root {\n`;
 for (const [name, value] of flat) {
   let varName;
   if (name.startsWith('color-')) {
-    varName = '--tanta-' + name.slice(6);
+    varName = '--dm-' + name.slice(6);
   } else if (name.startsWith('surface-')) {
-    varName = '--tanta-surface-' + name.slice(8);
+    varName = '--dm-surface-' + name.slice(8);
   } else if (name.startsWith('border-')) {
-    varName = '--tanta-border-' + name.slice(7);
+    varName = '--dm-border-' + name.slice(7);
   } else if (name.startsWith('text-')) {
-    varName = '--tanta-text-' + name.slice(5);
+    varName = '--dm-text-' + name.slice(5);
   } else if (name.startsWith('state-')) {
-    varName = '--tanta-state-' + name.slice(6);
+    varName = '--dm-state-' + name.slice(6);
   } else if (name.startsWith('brand-')) {
-    varName = '--tanta-brand-' + name.slice(6);
+    varName = '--dm-brand-' + name.slice(6);
   } else if (name.startsWith('font-')) {
-    varName = '--tanta-' + name;
+    varName = '--dm-' + name;
   } else if (name.startsWith('space-')) {
-    varName = '--tanta-space-' + name.slice(6);
+    varName = '--dm-space-' + name.slice(6);
   } else if (name.startsWith('radius-')) {
-    varName = '--tanta-radius-' + name.slice(7);
+    varName = '--dm-radius-' + name.slice(7);
   } else if (name.startsWith('shadow-')) {
-    varName = '--tanta-shadow-' + name.slice(7);
+    varName = '--dm-shadow-' + name.slice(7);
   } else if (name.startsWith('chart-')) {
-    varName = '--tanta-chart-' + name.slice(6);
+    varName = '--dm-chart-' + name.slice(6);
   } else {
-    varName = '--tanta-' + name;
+    varName = '--dm-' + name;
   }
   css += `  ${varName}: ${value};\n`;
 }
@@ -83,13 +83,13 @@ const camel = (s) => s.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
 let dart = `// GENERADO por packages/tokens/build.mjs — no editar a mano.
 import 'package:flutter/material.dart';
 
-class TantaColors {
-  const TantaColors._();
+class DmColors {
+  const DmColors._();
 ${colorEntries.map(([n, v]) => `  static const ${camel(n)} = ${dartColor(v)};`).join('\n')}
 }
 
-class TantaChartSeries {
-  const TantaChartSeries._();
+class DermofarmChartSeries {
+  const DermofarmChartSeries._();
   static const List<Color> all = <Color>[
 ${(tokens.chart?.series ?? []).map((c) => `    ${dartColor(c)},`).join('\n')}
   ];

@@ -4,7 +4,7 @@
 
 -- Servidor de correo: lo configura el Superadmin (la clave se guarda cifrada por la API).
 INSERT INTO core.configuracion (clave, valor) VALUES
-  ('correo', '{"habilitado":false,"host":"","puerto":587,"seguro":false,"usuario":"","clave":"","remitente":"","nombreRemitente":"Tanta"}')
+  ('correo', '{"habilitado":false,"host":"","puerto":587,"seguro":false,"usuario":"","clave":"","remitente":"","nombreRemitente":"Dermofarm"}')
 ON CONFLICT (clave) DO NOTHING;
 
 -- Códigos de recuperación: se guarda solo el hash; vencen y tienen intentos limitados.

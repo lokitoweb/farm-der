@@ -41,7 +41,7 @@ class _PaginaLegalState extends State<PaginaLegal> {
           if (s.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
           if (s.hasError) {
             return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('No se pudo cargar el documento.', style: TextStyle(color: TantaColors.textMuted)),
+              const Text('No se pudo cargar el documento.', style: TextStyle(color: DmColors.textMuted)),
               const SizedBox(height: 12),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(160, 44)),
@@ -54,7 +54,7 @@ class _PaginaLegalState extends State<PaginaLegal> {
           return SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-              child: SelectableText('${d['texto'] ?? ''}', style: const TextStyle(fontSize: 14.5, height: 1.55, color: TantaColors.textPrimary)),
+              child: SelectableText('${d['texto'] ?? ''}', style: const TextStyle(fontSize: 14.5, height: 1.55, color: DmColors.textPrimary)),
             ),
           );
         },

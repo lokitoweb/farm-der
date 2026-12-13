@@ -1,5 +1,5 @@
 # Caddy: TLS automático (Let's Encrypt), cabeceras de seguridad y SPA.
-# Sustituye {$DOMINIO} por tantapanaderia.com en el .env.production.
+# Sustituye {$DOMINIO} por dermofarm.pe en el .env.production.
 
 # Detrás de otro proxy (Nginx del servidor con su propio TLS) confía en su X-Forwarded-For;
 # sin proxy, PROXY_CONFIABLE queda en 127.0.0.1/32 y nadie puede falsear su IP.

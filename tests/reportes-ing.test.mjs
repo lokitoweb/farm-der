@@ -4,11 +4,11 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
 let t;
 before(async () => {
   for (let i = 0; i < 10 && !t; i++) {
-    const r = await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: 'lbermudez', clave: 'tanta' }) });
+    const r = await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: 'lbermudez', clave: 'dermofarm' }) });
     if (r.status !== 429) t = (await r.json()).accessToken; else await new Promise((ok) => setTimeout(ok, 7000));
   }
 });

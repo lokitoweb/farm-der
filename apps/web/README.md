@@ -1,4 +1,4 @@
-# Tanta App Web
+# Dermofarm App Web
 
 Interfaz de administración del Sistema Integral de Gestión. React 19 + Vite 6 + TypeScript.
 Diseño derivado de la tarjeta de presentación de la panadería (crema + marrón tinta).
@@ -8,7 +8,7 @@ Diseño derivado de la tarjeta de presentación de la panadería (crema + marró
 ```bash
 # desde la raíz del repositorio
 pnpm install
-pnpm dev          # compila tokens y arranca la web en http://127.0.0.1:5180
+pnpm dev          # compila tokens y arranca la web en http://127.0.0.1:5190
 ```
 
 Primer arranque (instalación completa):

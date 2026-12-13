@@ -1,8 +1,8 @@
 // GENERADO por packages/tokens/build.mjs — no editar a mano.
 import 'package:flutter/material.dart';
 
-class TantaColors {
-  const TantaColors._();
+class DmColors {
+  const DmColors._();
   static const ink300 = Color(0xFF9C8679);
   static const ink400 = Color(0xFF7A655A);
   static const ink500 = Color(0xFF5C4638);
@@ -47,8 +47,8 @@ class TantaColors {
   static const textInverse = Color(0xFFFBF8F3);
 }
 
-class TantaChartSeries {
-  const TantaChartSeries._();
+class DermofarmChartSeries {
+  const DermofarmChartSeries._();
   static const List<Color> all = <Color>[
     Color(0xFF2E1F18),
     Color(0xFF8A6A54),

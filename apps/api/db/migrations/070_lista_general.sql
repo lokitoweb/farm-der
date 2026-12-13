@@ -1,5 +1,5 @@
 -- =====================================================================
---  070 · Tarifario General (Observaciones Tanta 03, OBS-03-03)
+--  070 · Tarifario General (Observaciones Dermofarm 03, OBS-03-03)
 --  Una lista «General» con el precio del catálogo: es la que recibe todo
 --  cliente nuevo (desde la web, la app o el registro) sin que nadie la elija.
 --  Los clientes que ya existen conservan su lista.

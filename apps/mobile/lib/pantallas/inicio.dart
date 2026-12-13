@@ -67,9 +67,9 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
     if (!v.disponible || _versionAvisada == v.url) return;
     _versionAvisada = v.url;
     showDialog<void>(context: context, builder: (ctx) => AlertDialog(
-      icon: const Icon(Icons.system_update_outlined, color: TantaColors.ink800),
+      icon: const Icon(Icons.system_update_outlined, color: DmColors.ink800),
       title: const Text('Nueva versión disponible'),
-      content: Text(v.mensaje.isEmpty ? 'Actualiza Tanta para tener las últimas mejoras.' : v.mensaje),
+      content: Text(v.mensaje.isEmpty ? 'Actualiza Dermofarm para tener las últimas mejoras.' : v.mensaje),
       actions: [
         AccionesDialogo(
           secundaria: OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Más tarde')),
@@ -162,7 +162,7 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(aviso),
-        backgroundColor: fallo ? TantaColors.stateDanger : TantaColors.stateOk,
+        backgroundColor: fallo ? DmColors.stateDanger : DmColors.stateOk,
       ),
     );
     ColaOffline.instancia.ultimoAviso.value = null;
@@ -285,7 +285,7 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
                   Text(pestanas[indice].titulo, style: estiloDisplay.copyWith(fontSize: 20)),
                   Text(
                     '${Api.instancia.nombre} · ${Api.instancia.rol}',
-                    style: const TextStyle(fontSize: 11, color: TantaColors.textMuted),
+                    style: const TextStyle(fontSize: 11, color: DmColors.textMuted),
                   ),
                 ],
               ),
@@ -396,31 +396,31 @@ class _AvisoColaState extends State<_AvisoCola> {
         return ValueListenableBuilder<bool>(
           valueListenable: ColaOffline.instancia.sincronizando,
           builder: (context, activo, __) => Material(
-            color: TantaColors.stateWarnBg,
+            color: DmColors.stateWarnBg,
             child: InkWell(
               onTap: activo ? null : () => ColaOffline.instancia.sincronizar(Api.instancia),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 9, 12, 9),
                 child: Row(
                   children: [
-                    const Icon(Icons.cloud_off_outlined, size: 16, color: TantaColors.stateWarn),
+                    const Icon(Icons.cloud_off_outlined, size: 16, color: DmColors.stateWarn),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         activo
                             ? 'Sincronizando $n ${n == 1 ? 'operación' : 'operaciones'}…'
                             : '$n ${n == 1 ? 'operación guardada' : 'operaciones guardadas'} sin conexión',
-                        style: const TextStyle(fontSize: 12, color: TantaColors.stateWarn, fontWeight: FontWeight.w600),
+                        style: const TextStyle(fontSize: 12, color: DmColors.stateWarn, fontWeight: FontWeight.w600),
                       ),
                     ),
                     if (activo)
                       const SizedBox(
                         width: 14, height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: TantaColors.stateWarn),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: DmColors.stateWarn),
                       )
                     else
                       const Text('Reintentar',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: TantaColors.stateWarn)),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: DmColors.stateWarn)),
                   ],
                 ),
               ),
@@ -453,7 +453,7 @@ class _PanelInicio extends StatelessWidget {
     var orden = 0; // entrada escalonada de las secciones
     Widget entra(Widget w) => Aparecer(orden: orden++, child: w);
     return RefreshIndicator(
-      color: TantaColors.ink800,
+      color: DmColors.ink800,
       onRefresh: onRecargar,
       child: ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -463,19 +463,19 @@ class _PanelInicio extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-                colors: [TantaColors.ink800, TantaColors.ink900]),
+                colors: [DmColors.ink800, DmColors.ink900]),
             borderRadius: BorderRadius.circular(8),
-            boxShadow: [BoxShadow(color: TantaColors.ink900.withValues(alpha: 0.18), blurRadius: 18, offset: const Offset(0, 8))],
+            boxShadow: [BoxShadow(color: DmColors.ink900.withValues(alpha: 0.18), blurRadius: 18, offset: const Offset(0, 8))],
           ),
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('$saludo, $nombre', style: estiloDisplay.copyWith(fontSize: 22, color: TantaColors.cream50)),
+                Text('$saludo, $nombre', style: estiloDisplay.copyWith(fontSize: 22, color: DmColors.cream50)),
                 const SizedBox(height: 4),
-                Text(api.rol, style: TextStyle(fontSize: 12.5, color: TantaColors.cream50.withValues(alpha: 0.75))),
+                Text(api.rol, style: TextStyle(fontSize: 12.5, color: DmColors.cream50.withValues(alpha: 0.75))),
                 const SizedBox(height: 10),
                 Text('${(datos['periodo'] as Map?)?['etiqueta'] ?? ''}',
-                    style: const TextStyle(fontSize: 11.5, color: TantaColors.sand300, fontWeight: FontWeight.w600)),
+                    style: const TextStyle(fontSize: 11.5, color: DmColors.sand300, fontWeight: FontWeight.w600)),
               ]),
             ),
             Avatar(nombre: api.nombre, fotoUrl: api.fotoUrl, radio: 26),
@@ -484,10 +484,10 @@ class _PanelInicio extends StatelessWidget {
         if (version.disponible && !version.obligatoria) ...[
           const SizedBox(height: 12),
           Material(
-            color: TantaColors.stateInfo.withValues(alpha: 0.10),
+            color: DmColors.stateInfo.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(8),
             child: ListTile(
-              leading: const Icon(Icons.system_update_outlined, color: TantaColors.stateInfo),
+              leading: const Icon(Icons.system_update_outlined, color: DmColors.stateInfo),
               title: const Text('Hay una nueva versión', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
               subtitle: Text(version.mensaje, style: const TextStyle(fontSize: 12)),
               trailing: TextButton(onPressed: () => abrirActualizacion(version.url), child: const Text('Actualizar')),
@@ -557,8 +557,8 @@ class _PanelInicio extends StatelessWidget {
   List<Widget> _accesos(BuildContext context, Api api) {
     Widget boton(String titulo, IconData icono, VoidCallback alPulsar) => OutlinedButton.icon(
           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: 12), backgroundColor: TantaColors.surfaceCard,
-              foregroundColor: TantaColors.textPrimary, side: const BorderSide(color: TantaColors.borderSubtle)),
+              padding: const EdgeInsets.symmetric(horizontal: 12), backgroundColor: DmColors.surfaceCard,
+              foregroundColor: DmColors.textPrimary, side: const BorderSide(color: DmColors.borderSubtle)),
           icon: Icon(icono, size: 19),
           label: Text(titulo, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
           onPressed: alPulsar,
@@ -657,7 +657,7 @@ class _PanelInicio extends StatelessWidget {
           etiqueta: 'Margen',
           valor: porcentaje(_n(k['margen'])),
           nota: 'objetivo ${porcentaje(_n(k['margenObjetivo']), 0)}',
-          tono: _n(k['margen']) >= _n(k['margenObjetivo']) ? TantaColors.stateOk : TantaColors.stateDanger,
+          tono: _n(k['margen']) >= _n(k['margenObjetivo']) ? DmColors.stateOk : DmColors.stateDanger,
         ),
         Kpi(etiqueta: 'Por cobrar', valor: dinero(_n(k['porCobrar'])), nota: '${dinero(_n(k['vencido']))} vencido'),
       ]);
@@ -677,7 +677,7 @@ class _PanelInicio extends StatelessWidget {
       final saldo = clientes.fold<double>(0, (s, c) => s + _n(c['saldo']).toDouble());
       final vencido = clientes.fold<double>(0, (s, c) => s + _n(c['vencido']).toDouble());
       lista.add(Kpi(etiqueta: 'Cartera', valor: dinero(saldo), nota: '${dinero(vencido)} vencido',
-          tono: vencido > 0 ? TantaColors.stateDanger : null));
+          tono: vencido > 0 ? DmColors.stateDanger : null));
     }
 
     if (api.puede('produccion.ver')) {
@@ -705,7 +705,7 @@ class _PanelInicio extends StatelessWidget {
       // «Mis deudas» (antes «Mi saldo»): lo que falta pagar; pagado por adelantado o después, queda en cero.
       lista.add(Pulsable(radio: 8, onTap: () => irA('Deudas'), child: Kpi(etiqueta: 'Mis deudas', valor: dinero(_n(datos['miSaldo'])),
           nota: deudas == 0 ? 'estás al día' : '$deudas ${deudas == 1 ? 'compra' : 'compras'} por pagar',
-          tono: deudas > 0 ? TantaColors.stateDanger : TantaColors.stateOk)));
+          tono: deudas > 0 ? DmColors.stateDanger : DmColors.stateOk)));
       lista.add(Pulsable(radio: 8, onTap: () => irA('Mis pedidos'), child: Kpi(etiqueta: 'Mis pedidos', valor: '$pedidos', nota: 'en total · toca para verlos')));
     }
 
@@ -749,7 +749,7 @@ class _HojasKpiState extends State<_HojasKpi> {
   Widget build(BuildContext context) {
     final activas = (_hojas ?? const []).where((h) => h['estado'] == 'EN_PRODUCCION').length;
     return Kpi(etiqueta: 'Hojas de producción', valor: _hojas == null ? '—' : '$activas',
-        nota: activas == 0 ? 'ninguna en producción' : 'en producción ahora', tono: activas > 0 ? TantaColors.stateWarn : null);
+        nota: activas == 0 ? 'ninguna en producción' : 'en producción ahora', tono: activas > 0 ? DmColors.stateWarn : null);
   }
 }
 
@@ -780,9 +780,9 @@ class _LotesPorGrabarState extends State<_LotesPorGrabar> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: TantaColors.stateWarnBg, borderRadius: BorderRadius.circular(8), border: Border.all(color: TantaColors.stateWarn.withValues(alpha: 0.35))),
+        decoration: BoxDecoration(color: DmColors.stateWarnBg, borderRadius: BorderRadius.circular(8), border: Border.all(color: DmColors.stateWarn.withValues(alpha: 0.35))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.warning_amber_rounded, color: TantaColors.stateWarn),
+          const Icon(Icons.warning_amber_rounded, color: DmColors.stateWarn),
           const SizedBox(width: 10),
           Expanded(child: Text('${l.length == 1 ? 'Hay 1 lote' : 'Hay ${l.length} lotes'} sin grabar. Cierra la producción del turno para que los panes entren al stock de Almacén.',
               style: const TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w600))),
@@ -795,10 +795,10 @@ class _LotesPorGrabarState extends State<_LotesPorGrabar> {
         for (final (i, h) in l.indexed) ...[
           if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
           ListTile(
-            leading: const Icon(Icons.local_fire_department_outlined, color: TantaColors.stateWarn),
+            leading: const Icon(Icons.local_fire_department_outlined, color: DmColors.stateWarn),
             title: Text('${h['codigo']}', style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text('Entrega ${dma('${h['fecha']}')}${h['turnoNombre'] == null ? '' : ' · turno ${'${h['turnoNombre']}'.toLowerCase()}'}'),
-            trailing: const Text('Grabar', style: TextStyle(fontWeight: FontWeight.w700, color: TantaColors.stateWarn)),
+            trailing: const Text('Grabar', style: TextStyle(fontWeight: FontWeight.w700, color: DmColors.stateWarn)),
             onTap: () async {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => DetalleHoja(codigo: '${h['codigo']}')));
               _cargar();

@@ -81,7 +81,7 @@ class _PromocionesState extends State<Promociones> {
                                     style: const TextStyle(fontSize: 12.5)),
                                 Text(soloHoy ? 'Solo el ${fechaCorta('${p['desde']}')}' : 'Del ${fechaCorta('${p['desde']}')} al ${fechaCorta('${p['hasta']}')}'
                                     '${p['cantidad'] == null ? '' : ' · ofrecidas ${p['cantidad']}'} · tomadas ${((p['vendidas'] as num?) ?? 0).toStringAsFixed(0)} · quedan ${((p['disponible'] as num?) ?? 0).toStringAsFixed(0)}',
-                                    style: const TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+                                    style: const TextStyle(fontSize: 12, color: DmColors.textMuted)),
                               ]),
                             ),
                           );
@@ -177,7 +177,7 @@ class _FormPromocionState extends State<_FormPromocion> {
           Expanded(child: TextButton.icon(onPressed: () => _fecha(true), icon: const Icon(Icons.event_outlined), label: Text('Desde ${fechaCorta(_desde)}'))),
           Expanded(child: TextButton.icon(onPressed: () => _fecha(false), icon: const Icon(Icons.event_outlined), label: Text('Hasta ${fechaCorta(_hasta)}'))),
         ]),
-        Text(soloHoy ? 'Vence sola a medianoche.' : 'Vence sola al terminar el ${fechaCorta(_hasta)}.', style: const TextStyle(fontSize: 12.5, color: TantaColors.textMuted)),
+        Text(soloHoy ? 'Vence sola a medianoche.' : 'Vence sola al terminar el ${fechaCorta(_hasta)}.', style: const TextStyle(fontSize: 12.5, color: DmColors.textMuted)),
         const SizedBox(height: 8),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: _activa, onChanged: (v) => setState(() => _activa = v), title: const Text('Activa')),
         SwitchListTile(contentPadding: EdgeInsets.zero, value: _avisar, onChanged: (v) => setState(() => _avisar = v),

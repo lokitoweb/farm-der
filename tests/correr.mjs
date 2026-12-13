@@ -1,15 +1,15 @@
 // node tests/correr.mjs [archivos…]  ·  pnpm pruebas
-// Corre las pruebas contra la base y la API de PRUEBAS (tanta_test, puerto 3002), nunca contra la que se usa
-// a diario (tanta, 3001). Antes: levantar la API de pruebas (configuración "api-pruebas" o
+// Corre las pruebas contra la base y la API de PRUEBAS (dermofarm_test, puerto 3022), nunca contra la que se usa
+// a diario (dermofarm, 3021). Antes: levantar la API de pruebas (configuración "api-pruebas" o
 // `node --env-file-if-exists=../../.env --env-file=pruebas.env dist/src/server.js` en apps/api).
 // En CI no se usa: allí la base ya es desechable y las variables vienen del workflow.
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 
-process.env.API ??= 'http://127.0.0.1:3002/api/v1';
-process.env.PGDATABASE ??= 'tanta_test';
-if (process.env.PGDATABASE === 'tanta') {
-  console.error('Las pruebas no se corren contra la base de uso diario (tanta). Usa tanta_test.');
+process.env.API ??= 'http://127.0.0.1:3022/api/v1';
+process.env.PGDATABASE ??= 'dermofarm_test';
+if (process.env.PGDATABASE === 'dermofarm') {
+  console.error('Las pruebas no se corren contra la base de uso diario (dermofarm). Usa dermofarm_test.');
   process.exit(1);
 }
 const salud = await fetch(process.env.API + '/health').then((r) => r.ok).catch(() => false);

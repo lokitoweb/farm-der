@@ -1,4 +1,4 @@
-// Consulta de solo lectura/limpieza para las pruebas. En local usa el contenedor tanta-pg;
+// Consulta de solo lectura/limpieza para las pruebas. En local usa el contenedor dermofarm-pg;
 // en CI (Postgres como servicio, sin ese contenedor) usa psql con las variables PG*.
 // Siempre en hora de Lima (PGTZ), como la sesión de la API: «hoy» y current_date son el mismo día que ve el sistema.
 import { execFileSync } from 'node:child_process';
@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 export function sql(consulta) {
   const args = ['-t', '-A', '-c', consulta];
   try {
-    return execFileSync('docker', ['exec', '-e', 'PGTZ=America/Lima', 'tanta-pg', 'psql', '-U', 'tanta', '-d', process.env.PGDATABASE ?? 'tanta', ...args],
+    return execFileSync('docker', ['exec', '-e', 'PGTZ=America/Lima', 'dermofarm-pg', 'psql', '-U', 'dermofarm', '-d', process.env.PGDATABASE ?? 'dermofarm', ...args],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   } catch (e) {
     // Igual que sqlScript: solo sin contenedor se usa psql directo; un error del SQL se muestra tal cual.
@@ -20,7 +20,7 @@ export function sql(consulta) {
 export function sqlScript(script) {
   const args = ['-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-c', script];
   try {
-    return execFileSync('docker', ['exec', '-e', 'PGTZ=America/Lima', 'tanta-pg', 'psql', '-U', 'tanta', '-d', process.env.PGDATABASE ?? 'tanta', ...args],
+    return execFileSync('docker', ['exec', '-e', 'PGTZ=America/Lima', 'dermofarm-pg', 'psql', '-U', 'dermofarm', '-d', process.env.PGDATABASE ?? 'dermofarm', ...args],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   } catch (e) {
     // Sin Docker o sin el contenedor (CI): psql directo. Un error del SQL se propaga con su mensaje.

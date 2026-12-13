@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Tanta — prueba de carga del API (Node puro, sin dependencias).
+ * Dermofarm — prueba de carga del API (Node puro, sin dependencias).
  * =================================================================
  *
  * Qué hace
@@ -28,8 +28,8 @@
  *   --concurrencia=N     usuarios virtuales en paralelo            (def. 20)
  *   --duracion=S         segundos de medición                      (def. 30)
  *   --calentamiento=S    segundos de precalentamiento (no se miden) (def. 5)
- *   --base=URL           raíz del API                (def. http://127.0.0.1:3001/api/v1)
- *   --clave=...          contraseña de los usuarios de prueba      (def. tanta)
+ *   --base=URL           raíz del API                (def. http://127.0.0.1:3021/api/v1)
+ *   --clave=...          contraseña de los usuarios de prueba      (def. dermofarm)
  *   --etiqueta=...       nombre de la corrida (para el informe)
  *   --salida=RUTA.json   archivo de resultados
  *   --solo=a,b           limitar la mezcla a esos endpoints
@@ -64,8 +64,8 @@ const cfg = {
   concurrencia: Number(args.get('concurrencia') ?? 20),
   duracion: Number(args.get('duracion') ?? 30),
   calentamiento: Number(args.get('calentamiento') ?? 5),
-  base: (args.get('base') ?? 'http://127.0.0.1:3001/api/v1').replace(/\/$/, ''),
-  clave: args.get('clave') ?? 'tanta',
+  base: (args.get('base') ?? 'http://127.0.0.1:3021/api/v1').replace(/\/$/, ''),
+  clave: args.get('clave') ?? 'dermofarm',
   etiqueta: args.get('etiqueta') ?? `${args.get('concurrencia') ?? 20}u`,
   salida: args.get('salida') ?? `tests/resultados-${args.get('etiqueta') ?? `${args.get('concurrencia') ?? 20}u`}.json`,
   xff: args.get('xff') ?? 'vu',
@@ -171,7 +171,7 @@ function cabeceraIp(ctx) {
 /*  Fixtures: catálogo de productos y CxC existentes                  */
 /* ------------------------------------------------------------------ */
 function psql(sql) {
-  const r = spawnSync('docker', ['exec', 'tanta-pg', 'psql', '-U', 'tanta', '-d', 'tanta', '-t', '-A', '-F', '|', '-c', sql], {
+  const r = spawnSync('docker', ['exec', 'dermofarm-pg', 'psql', '-U', 'dermofarm', '-d', 'dermofarm', '-t', '-A', '-F', '|', '-c', sql], {
     encoding: 'utf8',
     timeout: 15000,
   });
@@ -470,7 +470,7 @@ function resumir(duracionSeg) {
 function imprimir(resumen, duracionSeg, repartoReal) {
   const L = [];
   L.push('');
-  L.push(`=== CARGA TANTA · ${cfg.etiqueta} · ${cfg.concurrencia} VU · ${duracionSeg}s · xff=${cfg.xff} ===`);
+  L.push(`=== CARGA DERMOFARM · ${cfg.etiqueta} · ${cfg.concurrencia} VU · ${duracionSeg}s · xff=${cfg.xff} ===`);
   L.push(
     `usuarios: ${Object.entries(repartoReal.usuarios).map(([u, n]) => `${u}=${n}`).join('  ')}   ` +
       `mezcla real: ${Object.entries(repartoReal.ops).map(([o, n]) => `${o}=${n}`).join('  ')}`,

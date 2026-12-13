@@ -161,7 +161,7 @@ export async function publicarDominio(dominio: string): Promise<'publicado' | 's
   if (!m.repoGithub || !m.tokenGithub || !dominio.startsWith('https://')) return 'sin-configurar';
   const urlApi = `${dominio.replace(/\/+$/, '').replace(/\/api\/v1$/, '')}/api/v1`;
   const api = `https://api.github.com/repos/${m.repoGithub}/contents/servidor.json`;
-  const cab = { Authorization: `Bearer ${m.tokenGithub}`, Accept: 'application/vnd.github+json', 'User-Agent': 'tanta-api', 'X-GitHub-Api-Version': '2022-11-28' };
+  const cab = { Authorization: `Bearer ${m.tokenGithub}`, Accept: 'application/vnd.github+json', 'User-Agent': 'dermofarm-api', 'X-GitHub-Api-Version': '2022-11-28' };
   try {
     const actual = await fetch(`${api}?ref=servidor`, { headers: cab, signal: AbortSignal.timeout(8000) });
     const previo = actual.ok ? await actual.json() as { sha: string; content: string } : null;
@@ -186,7 +186,7 @@ export async function sincronizarRelease(): Promise<void> {
   if (!movil.repoGithub) return;
   try {
     const r = await fetch(`https://api.github.com/repos/${movil.repoGithub}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'tanta-api' }, signal: AbortSignal.timeout(5000),
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'dermofarm-api' }, signal: AbortSignal.timeout(5000),
     });
     if (!r.ok) return;
     const rel = await r.json() as { tag_name?: string; assets?: Array<{ name: string; browser_download_url: string }> };
@@ -257,7 +257,7 @@ export async function destinoPublico(url: string): Promise<boolean> {
   }
 }
 
-/** Notifica a un sistema externo. Firma HMAC-SHA256 del cuerpo en X-Tanta-Firma. Nunca bloquea la operación. */
+/** Notifica a un sistema externo. Firma HMAC-SHA256 del cuerpo en X-Dermofarm-Firma. Nunca bloquea la operación. */
 export async function emitirEvento(evento: string, datos: unknown): Promise<void> {
   try {
     const cfg = await leerConfig('webhook') as { habilitado?: boolean; url?: string; secreto?: string; eventos?: string[] };
@@ -267,16 +267,18 @@ export async function emitirEvento(evento: string, datos: unknown): Promise<void
     const firma = createHmac('sha256', cfg.secreto ?? '').update(cuerpo).digest('hex');
     await fetch(cfg.url, {
       method: 'POST', body: cuerpo, redirect: 'error', signal: AbortSignal.timeout(5000),
-      headers: { 'Content-Type': 'application/json', 'X-Tanta-Evento': evento, 'X-Tanta-Firma': `sha256=${firma}` },
+      headers: { 'Content-Type': 'application/json', 'X-Dermofarm-Evento': evento, 'X-Dermofarm-Firma': `sha256=${firma}` },
     });
   } catch { /* ponytail: sin reintentos; agregar cola persistente si el receptor es crítico */ }
 }
 
 /* ------------------------------------------------------------ push FCM */
-let tokenGoogle: { valor: string; expira: number } | null = null;
+// Un token por cuenta de servicio: cada empresa tiene su propio proyecto Firebase.
+const tokensGoogle = new Map<string, { valor: string; expira: number }>();
 
 async function accesoGoogle(cuenta: { client_email: string; private_key: string }): Promise<string> {
-  if (tokenGoogle && tokenGoogle.expira > Date.now() + 60_000) return tokenGoogle.valor;
+  const previo = tokensGoogle.get(cuenta.client_email);
+  if (previo && previo.expira > Date.now() + 60_000) return previo.valor;
   const llave = await importPKCS8(cuenta.private_key, 'RS256');
   const jwt = await new SignJWT({ scope: 'https://www.googleapis.com/auth/firebase.messaging' })
     .setProtectedHeader({ alg: 'RS256' }).setIssuer(cuenta.client_email).setAudience('https://oauth2.googleapis.com/token')
@@ -287,7 +289,7 @@ async function accesoGoogle(cuenta: { client_email: string; private_key: string 
   });
   if (!r.ok) throw new Error(`Google rechazó la cuenta de servicio (${r.status})`);
   const d = await r.json() as { access_token: string; expires_in: number };
-  tokenGoogle = { valor: d.access_token, expira: Date.now() + d.expires_in * 1000 };
+  tokensGoogle.set(cuenta.client_email, { valor: d.access_token, expira: Date.now() + d.expires_in * 1000 });
   return d.access_token;
 }
 
@@ -442,7 +444,7 @@ export async function rutasSistema(app: FastifyInstance) {
         const c = JSON.parse(p.data.cuentaServicio);
         if (!c.client_email || !c.private_key) throw new Error();
       } catch { return reply.code(422).send(error(422, 'CUENTA_SERVICIO_INVALIDA', 'Pega el JSON completo de la cuenta de servicio de Firebase.')); }
-      tokenGoogle = null;
+      tokensGoogle.clear(); // la cuenta cambió: el próximo push pide un token nuevo
     }
     const guardar: Config = { ...p.data };
     for (const k of SECRETOS[seccion] ?? []) guardar[k] = cifrar(String(guardar[k] ?? ''));
@@ -470,8 +472,8 @@ export async function rutasSistema(app: FastifyInstance) {
     const cuerpo = JSON.stringify({ evento: 'prueba', ocurridoEn: new Date().toISOString(), datos: {} });
     try {
       const r = await fetch(cfg.url, { method: 'POST', body: cuerpo, redirect: 'error', signal: AbortSignal.timeout(5000),
-        headers: { 'Content-Type': 'application/json', 'X-Tanta-Evento': 'prueba',
-          'X-Tanta-Firma': `sha256=${createHmac('sha256', cfg.secreto ?? '').update(cuerpo).digest('hex')}` } });
+        headers: { 'Content-Type': 'application/json', 'X-Dermofarm-Evento': 'prueba',
+          'X-Dermofarm-Firma': `sha256=${createHmac('sha256', cfg.secreto ?? '').update(cuerpo).digest('hex')}` } });
       return { ok: r.ok, status: r.status };
     } catch (e) { return { ok: false, status: 0, detalle: (e as Error).message }; }
   });
@@ -502,7 +504,7 @@ export async function rutasSistema(app: FastifyInstance) {
     if (!u) return reply.code(404).send(error(404, 'SIN_USUARIO', 'No existe un usuario con ese usuario o correo.'));
     const tel = await uno<{ n: string }>('SELECT count(*) n FROM core.dispositivo WHERE usuario_id = $1 AND token_push IS NOT NULL', [u.id]);
     if (!Number(tel?.n)) return reply.code(422).send(error(422, 'SIN_DISPOSITIVO', `${u.nombre} no tiene un teléfono con notificaciones activas: instala la app, inicia sesión y acepta el permiso de notificaciones.`));
-    try { return { enviados: await enviarPush(u.id, 'Tanta', 'Notificación de prueba'), destinatario: u.nombre }; }
+    try { return { enviados: await enviarPush(u.id, 'Dermofarm', 'Notificación de prueba'), destinatario: u.nombre }; }
     catch (e) { return reply.code(502).send(error(502, 'FIREBASE_ERROR', (e as Error).message)); }
   });
 
@@ -568,7 +570,7 @@ export async function rutasSistema(app: FastifyInstance) {
     if (!exigir(req, reply, 'roles.gestionar')) return;
     const { id } = req.params as { id: string };
     if (ROLES_BASE.has(id)) return reply.code(409).send(error(409, 'ROL_PROTEGIDO', 'Los roles base del sistema no se eliminan (sí se pueden editar sus permisos).'));
-    const usados = await uno<{ n: string }>('SELECT count(*) n FROM core.usuario_rol WHERE rol_id = $1', [id]);
+    const usados = await uno<{ n: string }>('SELECT count(DISTINCT usuario_id) n FROM (SELECT usuario_id FROM core.usuario_rol WHERE rol_id = $1 UNION ALL SELECT usuario_id FROM core.usuario_agencia WHERE rol_id = $1) x', [id]);
     if (Number(usados?.n) > 0) return reply.code(409).send(error(409, 'ROL_EN_USO', `Hay ${usados?.n} usuario(s) con este rol: cámbialos de rol antes de eliminarlo.`));
     const r = await q('DELETE FROM core.rol WHERE id = $1 RETURNING id', [id]);
     if (!r.length) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El rol no existe.'));

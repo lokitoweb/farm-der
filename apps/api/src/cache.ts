@@ -10,9 +10,15 @@ interface Entrada {
   expira: number;
 }
 
+import { baseActual } from './db.js';
+
 const store = new Map<string, Entrada>();
 
-export function recordar<T>(clave: string, ttlMs: number, calcular: () => Promise<T>): Promise<T> {
+// Cada empresa tiene su propia base: la clave lleva la base para que nunca se crucen datos.
+const conBase = (clave: string) => `${baseActual()}|${clave}`;
+
+export function recordar<T>(claveSinBase: string, ttlMs: number, calcular: () => Promise<T>): Promise<T> {
+  const clave = conBase(claveSinBase);
   const ahora = Date.now();
   const existente = store.get(clave);
   if (existente && existente.expira > ahora) {
@@ -33,7 +39,8 @@ export function invalidar(prefijo?: string): void {
     store.clear();
     return;
   }
+  const conPrefijo = conBase(prefijo);
   for (const clave of store.keys()) {
-    if (clave.startsWith(prefijo)) store.delete(clave);
+    if (clave.startsWith(conPrefijo)) store.delete(clave);
   }
 }

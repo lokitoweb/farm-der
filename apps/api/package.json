@@ -1,5 +1,5 @@
 {
-  "name": "@tanta/api",
+  "name": "@dermofarm/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,6 +9,7 @@
     "start": "node --env-file-if-exists=../../.env dist/src/server.js",
     "migrate": "node --env-file-if-exists=../../.env dist/db/migrate.js",
     "seed": "node --env-file-if-exists=../../.env dist/db/seed.js",
+    "seed:pruebas": "node --env-file-if-exists=../../.env --env-file=pruebas.env dist/db/seed-pruebas.js",
     "setup": "pnpm build && node dist/db/migrate.js && node dist/db/seed.js",
     "superadmin": "node --env-file-if-exists=../../.env dist/db/superadmin.js"
   },

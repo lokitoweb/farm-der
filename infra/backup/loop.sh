@@ -14,7 +14,7 @@ while true; do
   until pg_isready -q; do sleep 3; done
 
   FECHA=$(date +%Y%m%d-%H%M%S)
-  ARCHIVO="$DESTINO/tanta-$FECHA.sql.gz"
+  ARCHIVO="$DESTINO/dermofarm-$FECHA.sql.gz"
   echo "[backup] $ARCHIVO"
 
   # pg_dump escribe directo a un archivo (sin tubería): un fallo de pg_dump
@@ -36,8 +36,8 @@ while true; do
   fi
 
   # Retención por antigüedad
-  find "$DESTINO" -name 'tanta-*.sql.gz' -mtime +"$RETENCION" -delete
-  find "$DESTINO" -name 'tanta-*.sql.gz.sha256' -mtime +"$RETENCION" -delete
+  find "$DESTINO" -name 'dermofarm-*.sql.gz' -mtime +"$RETENCION" -delete
+  find "$DESTINO" -name 'dermofarm-*.sql.gz.sha256' -mtime +"$RETENCION" -delete
 
   sleep "$ESPERA"
 done

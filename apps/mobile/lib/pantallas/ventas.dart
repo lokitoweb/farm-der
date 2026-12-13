@@ -104,19 +104,19 @@ class _PedidosState extends State<Pedidos> {
     try {
       if (motivo.isNotEmpty) {
         await Api.instancia.cambiarEstadoPedido('${p['codigo']}', destino, motivo: motivo);
-        _aviso('${p['codigo']} → ${etiquetaPedido[destino]}', color: TantaColors.stateOk);
+        _aviso('${p['codigo']} → ${etiquetaPedido[destino]}', color: DmColors.stateOk);
       } else {
         await ColaOffline.instancia.encolar('pedido', {'codigo': '${p['codigo']}', 'estado': destino}, descripcion: '${p['codigo']} → ${etiquetaPedido[destino]}');
         final enviadas = await ColaOffline.instancia.sincronizar(Api.instancia);
         // Una oferta confirmada queda lista (el servidor la pasa a Listo: es stock, no se produce).
         final real = p['esOferta'] == true && destino == 'CONFIRMADO' ? 'LISTO' : destino;
         _aviso(enviadas > 0 ? '${p['codigo']} → ${etiquetaPedido[real]}' : 'Sin conexión · guardado, se enviará al volver la red',
-            color: enviadas > 0 ? TantaColors.stateOk : TantaColors.stateWarn);
+            color: enviadas > 0 ? DmColors.stateOk : DmColors.stateWarn);
         if (enviadas == 0) setState(() { p['estado'] = destino; p['pendiente'] = true; });
       }
       await _cargar();
     } on ApiException catch (e) {
-      _aviso(e.mensaje, color: TantaColors.stateDanger);
+      _aviso(e.mensaje, color: DmColors.stateDanger);
     } catch (_) {
       _aviso('Sin conexión: intenta de nuevo');
     } finally {
@@ -130,10 +130,10 @@ class _PedidosState extends State<Pedidos> {
     setState(() => _ocupado = '${p['codigo']}');
     try {
       await Api.instancia.observarPedido('${p['codigo']}', m);
-      _aviso('Observación enviada a ${p['cliente']}', color: TantaColors.stateOk);
+      _aviso('Observación enviada a ${p['cliente']}', color: DmColors.stateOk);
       await _cargar();
     } on ApiException catch (e) {
-      _aviso(e.mensaje, color: TantaColors.stateDanger);
+      _aviso(e.mensaje, color: DmColors.stateDanger);
     } catch (_) {
       _aviso('Sin conexión: intenta de nuevo');
     } finally {
@@ -169,13 +169,13 @@ class _PedidosState extends State<Pedidos> {
       await _cargar();
       final alerta = '${v['alertaCredito'] ?? ''}';
       _aviso(alerta.isEmpty ? '${p['codigo']} despachado · por cobrar ${dinero(_n(p['total']))}' : '${p['codigo']} despachado · $alerta',
-          color: alerta.isEmpty ? TantaColors.stateOk : TantaColors.stateWarn,
+          color: alerta.isEmpty ? DmColors.stateOk : DmColors.stateWarn,
           accion: SnackBarAction(label: 'Guía PDF', textColor: Colors.white, onPressed: () => compartirComprobante(
             titulo: 'Guía de despacho', numero: '${(v['comprobante'] as Map?)?['numero'] ?? v['codigo']}', cliente: '${p['cliente'] ?? '-'}',
             vendedor: Api.instancia.nombre, total: dinero(_n(p['total'])),
             lineas: [for (final i in items) ('${_cantidad(i)} · ${i['producto']}', dinero(_n(i['precio']) * _n(i['cantidad'])))])));
     } on ApiException catch (e) {
-      _aviso(e.mensaje, color: TantaColors.stateDanger);
+      _aviso(e.mensaje, color: DmColors.stateDanger);
     } catch (_) {
       _aviso('Sin conexión: el despacho necesita internet');
     } finally {
@@ -198,13 +198,13 @@ class _PedidosState extends State<Pedidos> {
       final r = await Api.instancia.entregarPedido('${p['codigo']}', pagos: cobro.pagos, observaciones: cobro.nota, voucher: cobro.pagos.isEmpty ? null : cobro.voucher, pagaEl: cobro.pagaEl);
       await _cargar();
       final recibo = (r['recibo'] as Map?)?.cast<String, dynamic>();
-      _aviso('${p['codigo']} entregado · $resumen', color: TantaColors.stateOk,
+      _aviso('${p['codigo']} entregado · $resumen', color: DmColors.stateOk,
           accion: recibo == null ? null : SnackBarAction(label: 'Recibo PDF', textColor: Colors.white, onPressed: () => compartirComprobante(
             titulo: 'Recibo de cobro', numero: '${recibo['numero']}', cliente: '${p['cliente']}',
             lineas: lineasRecibo(cobro.pagos, queda), total: dinero(cobro.monto), vendedor: Api.instancia.nombre)));
     } on ApiException catch (e) {
       if (e.esDefinitivo) {
-        _aviso(e.mensaje, color: TantaColors.stateDanger);
+        _aviso(e.mensaje, color: DmColors.stateDanger);
       } else {
         await _entregaSinRed(p, cobro, resumen);
       }
@@ -226,15 +226,15 @@ class _PedidosState extends State<Pedidos> {
           IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close), tooltip: 'Cerrar'),
         ]),
         Text('${p['cliente']}', style: const TextStyle(fontWeight: FontWeight.w600)),
-        Text('${p['codigo']}', style: const TextStyle(fontSize: 12.5, color: TantaColors.textMuted)),
+        Text('${p['codigo']}', style: const TextStyle(fontSize: 12.5, color: DmColors.textMuted)),
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: TantaColors.stateOk.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(color: DmColors.stateOk.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
           child: const Row(children: [
-            Icon(Icons.check_circle, color: TantaColors.stateOk),
+            Icon(Icons.check_circle, color: DmColors.stateOk),
             SizedBox(width: 8),
-            Expanded(child: Text('Pedido pagado · Saldo S/ 0.00', style: TextStyle(fontWeight: FontWeight.w700, color: TantaColors.stateOk))),
+            Expanded(child: Text('Pedido pagado · Saldo S/ 0.00', style: TextStyle(fontWeight: FontWeight.w700, color: DmColors.stateOk))),
           ]),
         ),
         const SizedBox(height: 12),
@@ -255,12 +255,12 @@ class _PedidosState extends State<Pedidos> {
       final r = await Api.instancia.pagarPedido('${p['codigo']}', cobro.pagos, voucher: cobro.voucher);
       await _cargar();
       final falta = _n(r['falta']);
-      _aviso('${p['codigo']} · cobrado ${dinero(cobro.monto)}${falta > 0.009 ? ' · falta ${dinero(falta)}' : ' · Pagado'}', color: TantaColors.stateOk,
+      _aviso('${p['codigo']} · cobrado ${dinero(cobro.monto)}${falta > 0.009 ? ' · falta ${dinero(falta)}' : ' · Pagado'}', color: DmColors.stateOk,
           accion: SnackBarAction(label: 'Recibo PDF', textColor: Colors.white, onPressed: () => compartirComprobante(
             titulo: 'Recibo de cobro', numero: '${r['numero']}', cliente: '${p['cliente']}',
             lineas: lineasRecibo(cobro.pagos, falta), total: dinero(cobro.monto), vendedor: Api.instancia.nombre)));
     } on ApiException catch (e) {
-      _aviso(e.mensaje, color: TantaColors.stateDanger);
+      _aviso(e.mensaje, color: DmColors.stateDanger);
     } catch (_) {
       _aviso('Sin conexión: el cobro necesita internet');
     } finally {
@@ -274,7 +274,7 @@ class _PedidosState extends State<Pedidos> {
         descripcion: 'Entrega ${p['codigo']} · $resumen');
     if (!mounted) return;
     setState(() { p['estado'] = 'ENTREGADO'; p['pendiente'] = true; });
-    _aviso('Sin conexión · entrega guardada ($resumen), se enviará al volver la red', color: TantaColors.stateWarn);
+    _aviso('Sin conexión · entrega guardada ($resumen), se enviará al volver la red', color: DmColors.stateWarn);
   }
 
   /// El vendedor corrige lo pedido antes de producción; el servidor recalcula el total y avisa al cliente.
@@ -304,14 +304,14 @@ class _PedidosState extends State<Pedidos> {
     ];
     for (final c in cantidades) { c.dispose(); }
     if (ok != true || !mounted) return;
-    if (nuevos.isEmpty) return _aviso('El pedido debe tener al menos un producto', color: TantaColors.stateDanger);
+    if (nuevos.isEmpty) return _aviso('El pedido debe tener al menos un producto', color: DmColors.stateDanger);
     setState(() => _ocupado = '${p['codigo']}');
     try {
       final r = await Api.instancia.corregirPedido('${p['codigo']}', nuevos);
       await _cargar();
-      _aviso('${p['codigo']} corregido · total ${dinero(_n(r['total']))}', color: TantaColors.stateOk);
+      _aviso('${p['codigo']} corregido · total ${dinero(_n(r['total']))}', color: DmColors.stateOk);
     } on ApiException catch (e) {
-      _aviso(e.mensaje, color: TantaColors.stateDanger);
+      _aviso(e.mensaje, color: DmColors.stateDanger);
     } catch (_) {
       _aviso('Sin conexión: la corrección necesita internet');
     } finally {
@@ -336,7 +336,7 @@ class _PedidosState extends State<Pedidos> {
       final b = await Api.instancia.facturaPedido('${p['codigo']}');
       await Printing.sharePdf(bytes: b, filename: 'factura-${f['numero']}.pdf');
     } catch (e) {
-      _aviso(e is ApiException ? e.mensaje : 'Sin conexión: no se pudo descargar la factura', color: TantaColors.stateDanger);
+      _aviso(e is ApiException ? e.mensaje : 'Sin conexión: no se pudo descargar la factura', color: DmColors.stateDanger);
     }
   }
 
@@ -354,7 +354,7 @@ class _PedidosState extends State<Pedidos> {
       return principal
           ? FilledButton(onPressed: tocar, child: Text(texto))
           : OutlinedButton(
-              style: peligro ? OutlinedButton.styleFrom(foregroundColor: TantaColors.stateDanger, side: const BorderSide(color: TantaColors.stateDanger)) : null,
+              style: peligro ? OutlinedButton.styleFrom(foregroundColor: DmColors.stateDanger, side: const BorderSide(color: DmColors.stateDanger)) : null,
               onPressed: tocar, child: Text(texto));
     }
 
@@ -369,10 +369,10 @@ class _PedidosState extends State<Pedidos> {
         const SizedBox(height: 6),
         Text('Entrega ${fechaCorta('${p['fecha_entrega']}')}${'${p['hora_entrega'] ?? ''}'.isEmpty ? '' : ' · ${p['hora_entrega']}'}'
             '${p['turnoEntrega'] == null ? '' : ' en la ${'${p['turnoEntrega']}'.toLowerCase()} (turno ${'${p['turnoNombre']}'.toLowerCase()})'} · '
-            '${p['tipoEntrega'] == 'DELIVERY' ? 'entrega en ${p['direccion']}' : 'recojo en tienda'}${p['vehiculo'] == null ? '' : ' · móvil ${p['vehiculo']}'}', style: const TextStyle(color: TantaColors.textMuted)),
+            '${p['tipoEntrega'] == 'DELIVERY' ? 'entrega en ${p['direccion']}' : 'recojo en tienda'}${p['vehiculo'] == null ? '' : ' · móvil ${p['vehiculo']}'}', style: const TextStyle(color: DmColors.textMuted)),
         if ('${p['observaciones'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Nota del cliente: ${p['observaciones']}')),
         if (obs.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6),
-            child: Text('Tu observación: $obs', style: const TextStyle(color: TantaColors.stateWarn))),
+            child: Text('Tu observación: $obs', style: const TextStyle(color: DmColors.stateWarn))),
         if ('${p['motivo'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Motivo: ${p['motivo']}')),
         if ('${p['entregaObs'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Entrega: ${p['entregaObs']}')),
         const Divider(height: 24),
@@ -381,7 +381,7 @@ class _PedidosState extends State<Pedidos> {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${i['producto']}', style: const TextStyle(fontWeight: FontWeight.w600)),
               Text('${_cantidad(i)} · ${dinero(_n(i['precio']))} c/u${i['precioLista'] != null && (_n(i['precioLista']) - _n(i['precio'])).abs() > 0.0001 ? ' (lista ${dinero(_n(i['precioLista']))})' : ''}',
-                  style: const TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+                  style: const TextStyle(fontSize: 12, color: DmColors.textMuted)),
             ])),
             Text(dinero(_n(i['precio']) * _n(i['cantidad']))),
           ])),
@@ -391,9 +391,9 @@ class _PedidosState extends State<Pedidos> {
           Text(dinero(_n(p['total'])), style: estiloDisplay.copyWith(fontSize: 18)),
         ]),
         if (p['esOferta'] == true) const Padding(padding: EdgeInsets.only(top: 6),
-            child: Text('Venta de stock: pan ya producido y apartado; no pasa por producción.', style: TextStyle(fontSize: 12.5, color: TantaColors.textMuted))),
+            child: Text('Venta de stock: pan ya producido y apartado; no pasa por producción.', style: TextStyle(fontSize: 12.5, color: DmColors.textMuted))),
         if ((estado == 'CONFIRMADO' || estado == 'EN_PRODUCCION') && p['esOferta'] != true) const Padding(padding: EdgeInsets.only(top: 6),
-            child: Text('Pasa a Listo al grabar la producción en la Hoja de producción.', style: TextStyle(fontSize: 12.5, color: TantaColors.textMuted))),
+            child: Text('Pasa a Listo al grabar la producción en la Hoja de producción.', style: TextStyle(fontSize: 12.5, color: DmColors.textMuted))),
         if (p['factura'] is Map) Padding(padding: const EdgeInsets.only(top: 8), child: OutlinedButton.icon(
             icon: const Icon(Icons.picture_as_pdf_outlined), label: Text('Factura SUNAT ${(p['factura'] as Map)['numero']}'), onPressed: () => _factura(p))),
         // El cliente pidió nota de pedido y luego quiere factura (o al revés): solo cambia el tipo de comprobante.
@@ -408,20 +408,20 @@ class _PedidosState extends State<Pedidos> {
                   _aviso('${p['codigo']} ahora es ${'${t['nombre']}'.toLowerCase()}${t['requiereRuc'] == true && p['factura'] is! Map ? ': queda en «Factura · por subir»' : ''}');
                   _cargar();
                 } on ApiException catch (e) {
-                  _aviso(e.mensaje, color: TantaColors.stateDanger);
+                  _aviso(e.mensaje, color: DmColors.stateDanger);
                 } catch (_) {
-                  _aviso('Sin conexión: el comprobante no se cambió', color: TantaColors.stateDanger);
+                  _aviso('Sin conexión: el comprobante no se cambió', color: DmColors.stateDanger);
                 }
               })),
         if (porCobrar == null && _n(p['pagado']) > 0.009) Padding(padding: const EdgeInsets.only(top: 4), child: Row(children: [
-          const Expanded(child: Text('Pagado por adelantado', style: TextStyle(color: TantaColors.textMuted))),
+          const Expanded(child: Text('Pagado por adelantado', style: TextStyle(color: DmColors.textMuted))),
           Text(_n(p['pagado']) >= _n(p['total']) - 0.009 ? 'Pagado' : '${dinero(_n(p['pagado']))} · falta ${dinero(_n(p['total']) - _n(p['pagado']))}',
-              style: const TextStyle(fontWeight: FontWeight.w600, color: TantaColors.stateOk)),
+              style: const TextStyle(fontWeight: FontWeight.w600, color: DmColors.stateOk)),
         ])),
         if (porCobrar != null) Padding(padding: const EdgeInsets.only(top: 4), child: Row(children: [
-          const Expanded(child: Text('Por cobrar', style: TextStyle(color: TantaColors.textMuted))),
+          const Expanded(child: Text('Por cobrar', style: TextStyle(color: DmColors.textMuted))),
           Text(porCobrar > 0.009 ? dinero(porCobrar) : 'Pagado', style: TextStyle(fontWeight: FontWeight.w600,
-              color: porCobrar > 0.009 ? TantaColors.stateWarn : TantaColors.stateOk)),
+              color: porCobrar > 0.009 ? DmColors.stateWarn : DmColors.stateOk)),
         ])),
         const SizedBox(height: 16),
         if (gestiona && p['pendiente'] != true) Wrap(spacing: 8, runSpacing: 8, children: [
@@ -492,11 +492,11 @@ class _PedidosState extends State<Pedidos> {
       final r = await Api.instancia.cancelarVarios(_marcados.toList(), m);
       final no = ((r['rechazados'] as List?) ?? const []).cast<Map>();
       _aviso('${(r['cancelados'] as List).length} cancelado(s)${no.isEmpty ? '' : ' · no se cancelaron: ${no.map((x) => '${x['codigo']} (${x['motivo']})').join(', ')}'}',
-          color: no.isEmpty ? TantaColors.stateOk : TantaColors.stateWarn);
+          color: no.isEmpty ? DmColors.stateOk : DmColors.stateWarn);
       setState(() { _marcados.clear(); _seleccionando = false; });
       await _cargar();
     } on ApiException catch (e) {
-      _aviso(e.mensaje, color: TantaColors.stateDanger);
+      _aviso(e.mensaje, color: DmColors.stateDanger);
     } catch (_) {
       _aviso('Sin conexión: intenta de nuevo');
     } finally {
@@ -520,7 +520,7 @@ class _PedidosState extends State<Pedidos> {
             child: Text(_marcados.length == cancelables.length && cancelables.isNotEmpty ? 'Quitar todos' : 'Marcar todos')),
           const Spacer(),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: TantaColors.stateDanger, minimumSize: const Size(0, 40)),
+            style: FilledButton.styleFrom(backgroundColor: DmColors.stateDanger, minimumSize: const Size(0, 40)),
             onPressed: _marcados.isEmpty || _ocupado != null ? null : _cancelarMarcados,
             child: Text(_marcados.isEmpty ? 'Cancelar' : 'Cancelar ${_marcados.length}')),
         ]),
@@ -561,7 +561,7 @@ class _PedidosState extends State<Pedidos> {
             Row(children: [
               if (_seleccionando) Padding(padding: const EdgeInsets.only(right: 8), child: Icon(
                   !_cancelable(p) ? Icons.block : marcado ? Icons.check_box : Icons.check_box_outline_blank,
-                  size: 22, color: !_cancelable(p) ? TantaColors.textMuted : marcado ? TantaColors.stateDanger : TantaColors.ink800,
+                  size: 22, color: !_cancelable(p) ? DmColors.textMuted : marcado ? DmColors.stateDanger : DmColors.ink800,
                   semanticLabel: _cancelable(p) ? (marcado ? 'Seleccionado' : 'Sin seleccionar') : 'No se puede cancelar')),
               Expanded(child: Text('${p['cliente']}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
               if (p['esOferta'] == true) const Padding(padding: EdgeInsets.only(right: 6), child: Insignia('Stock', tono: Tono.ok)),
@@ -572,7 +572,7 @@ class _PedidosState extends State<Pedidos> {
             const SizedBox(height: 2),
             Text('${p['codigo']} · entrega ${fechaCorta('${p['fecha_entrega']}')}${'${p['hora_entrega'] ?? ''}'.isEmpty ? '' : ' ${p['hora_entrega']}'}'
                 '${p['turnoEntrega'] == null ? '' : ' · ${'${p['turnoEntrega']}'.toLowerCase()}'}'
-                '${p['tipoEntrega'] == 'DELIVERY' ? ' · delivery' : ''}', style: const TextStyle(fontSize: 12, color: TantaColors.textMuted)),
+                '${p['tipoEntrega'] == 'DELIVERY' ? ' · delivery' : ''}', style: const TextStyle(fontSize: 12, color: DmColors.textMuted)),
             if (items.isNotEmpty)
               Text('${items.take(2).map((i) => '${_cantidad(i)} ${i['producto']}').join(', ')}${items.length > 2 ? ' +${items.length - 2}' : ''}',
                   maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
@@ -584,7 +584,7 @@ class _PedidosState extends State<Pedidos> {
               if (observado) const Insignia('Observado', tono: Tono.warn),
               if (estado != 'ENTREGADO' && _n(p['pagado']) >= _n(p['total']) - 0.009 && _n(p['total']) > 0) const Insignia('Pagado', tono: Tono.ok),
               if (estado == 'ENTREGADO' && porCobrar > 0.009) Insignia('Por cobrar ${dinero(porCobrar)}', tono: Tono.danger),
-              const Icon(Icons.chevron_right, color: TantaColors.textMuted),
+              const Icon(Icons.chevron_right, color: DmColors.textMuted),
             ]),
           ]),
         ),

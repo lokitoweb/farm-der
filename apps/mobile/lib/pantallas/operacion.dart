@@ -66,16 +66,16 @@ class _TarjetaOp extends StatelessWidget {
     final puedeEjecutar = Api.instancia.puede('produccion.ejecutar');
     return Container(
       decoration: BoxDecoration(
-        color: TantaColors.surfaceCard,
+        color: DmColors.surfaceCard,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: TantaColors.borderSubtle),
+        border: Border.all(color: DmColors.borderSubtle),
       ),
       child: Column(
         children: [
           Container(
             height: 3,
             decoration: BoxDecoration(
-              color: esTerminada ? TantaColors.stateOk : TantaColors.sand300,
+              color: esTerminada ? DmColors.stateOk : DmColors.sand300,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
             ),
           ),
@@ -89,24 +89,24 @@ class _TarjetaOp extends StatelessWidget {
                   children: [
                     Text('${op['codigo']}',
                         style: const TextStyle(
-                            fontSize: 11, color: TantaColors.textMuted, letterSpacing: 0.2)),
+                            fontSize: 11, color: DmColors.textMuted, letterSpacing: 0.2)),
                     Text('entrega ${op['entrega']}',
-                        style: const TextStyle(fontSize: 11, color: TantaColors.textMuted)),
+                        style: const TextStyle(fontSize: 11, color: DmColors.textMuted)),
                   ],
                 ),
                 const SizedBox(height: 6),
                 Text('${op['producto']}', style: estiloDisplay.copyWith(fontSize: 17)),
                 const SizedBox(height: 2),
                 Text('${op['cantidad']} unidades · ${op['responsable']}',
-                    style: const TextStyle(fontSize: 12.5, color: TantaColors.textMuted)),
+                    style: const TextStyle(fontSize: 12.5, color: DmColors.textMuted)),
                 const SizedBox(height: 12),
                 Progreso(
                   valor: avance,
                   color: esTerminada
-                      ? TantaColors.stateOk
+                      ? DmColors.stateOk
                       : avance > 0
-                          ? TantaColors.stateWarn
-                          : TantaColors.ink300,
+                          ? DmColors.stateWarn
+                          : DmColors.ink300,
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -114,7 +114,7 @@ class _TarjetaOp extends StatelessWidget {
                     Expanded(
                       child: Text(
                         esTerminada ? 'Producto en stock' : 'Avance ${porcentaje(avance, 0)}',
-                        style: const TextStyle(fontSize: 11.5, color: TantaColors.textMuted),
+                        style: const TextStyle(fontSize: 11.5, color: DmColors.textMuted),
                       ),
                     ),
                     if (!esTerminada && puedeEjecutar)
@@ -122,7 +122,7 @@ class _TarjetaOp extends StatelessWidget {
                         height: 40,
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: TantaColors.ink800,
+                            backgroundColor: DmColors.ink800,
                             padding: const EdgeInsets.symmetric(horizontal: 18),
                             minimumSize: const Size(0, 40),
                             textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -154,11 +154,11 @@ class _TarjetaOp extends StatelessWidget {
       final c = await showDialog<_Cierre>(context: context, builder: (_) => _DialogoCierre(op: op));
       if (c == null) return;
       await Api.instancia.cerrarOrden(codigo, c.buenas, c.merma, c.motivoTipo, c.motivo, horasHombre: c.horasHombre, horasHorno: c.horasHorno);
-      aviso.showSnackBar(SnackBar(content: Text('Orden $codigo cerrada · inventario actualizado'), backgroundColor: TantaColors.stateOk));
+      aviso.showSnackBar(SnackBar(content: Text('Orden $codigo cerrada · inventario actualizado'), backgroundColor: DmColors.stateOk));
     } on ApiException catch (e) {
-      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: DmColors.stateDanger));
     } catch (_) {
-      aviso.showSnackBar(const SnackBar(content: Text('Sin conexión: intenta de nuevo'), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(const SnackBar(content: Text('Sin conexión: intenta de nuevo'), backgroundColor: DmColors.stateDanger));
     }
   }
 }
@@ -217,7 +217,7 @@ class _DialogoCierreState extends State<_DialogoCierre> {
           TextField(controller: _hh, keyboardType: teclado, decoration: const InputDecoration(labelText: 'Horas hombre reales', helperText: 'Vacío = estándar del pan')),
           const SizedBox(height: 12),
           TextField(controller: _hn, keyboardType: teclado, decoration: const InputDecoration(labelText: 'Horas de horno reales', helperText: 'Vacío = estándar del pan')),
-          if (_error != null) Text(_error!, style: const TextStyle(color: TantaColors.stateDanger)),
+          if (_error != null) Text(_error!, style: const TextStyle(color: DmColors.stateDanger)),
         ]),
       ),
       actions: [
@@ -308,7 +308,7 @@ class _AlmacenState extends State<Almacen> {
             const SizedBox(height: 6),
             Text(
               'Stock ${_cant(stock)} $u · apartado para pedidos ${_cant(reservado)} · libre ${_cant(libre)}$extraVencido',
-              style: const TextStyle(fontSize: 12, color: TantaColors.textMuted),
+              style: const TextStyle(fontSize: 12, color: DmColors.textMuted),
             ),
           ],
         ),
@@ -340,12 +340,12 @@ class _AlmacenState extends State<Almacen> {
             const SizedBox(height: 6),
             Text(
               '${cantidad4(stock)} ${i['unidad']} · mínimo ${cantidad4(minimo)}',
-              style: const TextStyle(fontSize: 12, color: TantaColors.textMuted),
+              style: const TextStyle(fontSize: 12, color: DmColors.textMuted),
             ),
             const SizedBox(height: 8),
             Progreso(
               valor: minimo > 0 ? stock / (minimo * 3) : 1,
-              color: critico ? TantaColors.stateDanger : TantaColors.stateOk,
+              color: critico ? DmColors.stateDanger : DmColors.stateOk,
             ),
           ],
         ),

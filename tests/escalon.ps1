@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Ejecuta un escalón de la prueba de carga de Tanta y guarda la evidencia.
+  Ejecuta un escalón de la prueba de carga de Dermofarm y guarda la evidencia.
 
 .DESCRIPTION
   1. Repone los datos de prueba (stock y saldos) con preparar-datos.sql.
@@ -34,7 +34,7 @@ $node = 'C:\Users\jloyo\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\
 
 function Psql {
   param([string]$sql)
-  docker exec tanta-pg psql -U tanta -d tanta -t -A -F '|' -c $sql
+  docker exec dermofarm-pg psql -U dermofarm -d dermofarm -t -A -F '|' -c $sql
 }
 
 $logSqlActivo = $false
@@ -42,7 +42,7 @@ try {
   # --- 1. preparar datos ---------------------------------------------------
   Write-Host "[escalon] preparando datos de prueba…"
   Get-Content (Join-Path $PSScriptRoot 'preparar-datos.sql') -Raw |
-    docker exec -i tanta-pg psql -U tanta -d tanta -q -f - |
+    docker exec -i dermofarm-pg psql -U dermofarm -d dermofarm -q -f - |
     Tee-Object -FilePath (Join-Path $evid "prep-$Etiqueta.log") | Out-Host
 
   $snapshotSql = @"
@@ -88,12 +88,12 @@ UNION ALL SELECT 'cobranza=' || count(*) FROM core.cobranza
   $limite = (Get-Date).AddSeconds($Duracion + $Calentamiento + 15)
   $sampleSql = @"
 SELECT
-  (SELECT count(*) FROM pg_stat_activity WHERE datname='tanta' AND state='active')      || '|' ||
-  (SELECT count(*) FROM pg_stat_activity WHERE datname='tanta' AND state='idle')        || '|' ||
-  (SELECT count(*) FROM pg_stat_activity WHERE datname='tanta' AND wait_event_type='Lock') || '|' ||
+  (SELECT count(*) FROM pg_stat_activity WHERE datname='dermofarm' AND state='active')      || '|' ||
+  (SELECT count(*) FROM pg_stat_activity WHERE datname='dermofarm' AND state='idle')        || '|' ||
+  (SELECT count(*) FROM pg_stat_activity WHERE datname='dermofarm' AND wait_event_type='Lock') || '|' ||
   (SELECT count(*) FROM pg_locks WHERE NOT granted)                                    || '|' ||
-  (SELECT count(*) FROM pg_stat_activity WHERE application_name='tanta-api')           || '|' ||
-  (SELECT count(*) FROM pg_stat_activity WHERE datname='tanta' AND wait_event_type='IO')
+  (SELECT count(*) FROM pg_stat_activity WHERE application_name='dermofarm-api')           || '|' ||
+  (SELECT count(*) FROM pg_stat_activity WHERE datname='dermofarm' AND wait_event_type='IO')
 "@
   while (-not $proc.HasExited -and (Get-Date) -lt $limite) {
     $hora = (Get-Date).ToString('HH:mm:ss')
@@ -110,7 +110,7 @@ SELECT
     $pref = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-      docker logs --since "$($Duracion + $Calentamiento + 30)s" tanta-pg 2>&1 |
+      docker logs --since "$($Duracion + $Calentamiento + 30)s" dermofarm-pg 2>&1 |
         Out-File (Join-Path $evid "pg-log-$Etiqueta.log") -Encoding utf8
     } finally {
       $ErrorActionPreference = $pref

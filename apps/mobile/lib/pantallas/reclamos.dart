@@ -132,10 +132,10 @@ class _NuevoReclamoState extends State<_NuevoReclamo> {
     setState(() => _enviando = true);
     try {
       final r = await Api.instancia.crearReclamo(tipo: _tipo!, descripcion: _texto.text.trim(), pedido: _pedido, foto: _foto);
-      aviso.showSnackBar(SnackBar(content: Text('Reclamo ${r['codigo']} registrado: te avisaremos cada respuesta'), backgroundColor: TantaColors.stateOk));
+      aviso.showSnackBar(SnackBar(content: Text('Reclamo ${r['codigo']} registrado: te avisaremos cada respuesta'), backgroundColor: DmColors.stateOk));
       nav.pop(true);
     } catch (e) {
-      aviso.showSnackBar(SnackBar(content: Text(_mensaje(e)), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(SnackBar(content: Text(_mensaje(e)), backgroundColor: DmColors.stateDanger));
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
@@ -171,7 +171,7 @@ class _NuevoReclamoState extends State<_NuevoReclamo> {
           OutlinedButton.icon(onPressed: _elegirFoto, icon: const Icon(Icons.photo_camera_outlined), label: Text(_foto == null ? 'Adjuntar foto' : 'Cambiar foto')),
           if (_foto != null) ...[
             const SizedBox(width: 8),
-            const Icon(Icons.check_circle, color: TantaColors.stateOk),
+            const Icon(Icons.check_circle, color: DmColors.stateOk),
             TextButton(onPressed: () => setState(() => _foto = null), child: const Text('Quitar')),
           ],
         ]),
@@ -219,7 +219,7 @@ class _DetalleReclamoState extends State<_DetalleReclamo> {
       _msg.clear();
       await _cargar();
     } catch (e) {
-      aviso.showSnackBar(SnackBar(content: Text(_mensaje(e)), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(SnackBar(content: Text(_mensaje(e)), backgroundColor: DmColors.stateDanger));
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
@@ -241,12 +241,12 @@ class _DetalleReclamoState extends State<_DetalleReclamo> {
                 Expanded(child: Text('${r['tipoNombre']}', style: Theme.of(context).textTheme.titleMedium)),
                 Insignia((_estados['${r['estado']}'] ?? ('${r['estado']}', Tono.neutral)).$1, tono: (_estados['${r['estado']}'] ?? ('', Tono.neutral)).$2, punto: true),
               ]),
-              Text('${widget.esCliente ? '' : '${r['cliente']} · '}${r['pedido'] == null ? '' : 'pedido ${r['pedido']} · '}${_cuando('${r['creadoEn']}')}', style: const TextStyle(color: TantaColors.textMuted)),
+              Text('${widget.esCliente ? '' : '${r['cliente']} · '}${r['pedido'] == null ? '' : 'pedido ${r['pedido']} · '}${_cuando('${r['creadoEn']}')}', style: const TextStyle(color: DmColors.textMuted)),
               const SizedBox(height: 10),
               Panel(padding: const EdgeInsets.all(12), child: Text('${r['descripcion']}')),
               if ('${r['resolucion'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Container(
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: TantaColors.stateOkBg, borderRadius: BorderRadius.circular(8)),
+                decoration: BoxDecoration(color: DmColors.stateOkBg, borderRadius: BorderRadius.circular(8)),
                 child: Text('Solución: ${r['resolucion']}'))),
               const SizedBox(height: 14),
               for (final p in ((r['seguimiento'] as List?) ?? const []).cast<Map>())
@@ -255,10 +255,10 @@ class _DetalleReclamoState extends State<_DetalleReclamo> {
                   child: Container(
                     margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(10),
                     constraints: const BoxConstraints(maxWidth: 320),
-                    decoration: BoxDecoration(color: p['deCliente'] == true ? TantaColors.surfaceCard : TantaColors.cream200, borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: TantaColors.borderSubtle)),
+                    decoration: BoxDecoration(color: p['deCliente'] == true ? DmColors.surfaceCard : DmColors.cream200, borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: DmColors.borderSubtle)),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${p['autor']} · ${_cuando('${p['creadoEn']}')}', style: const TextStyle(fontSize: 11, color: TantaColors.textMuted)),
+                      Text('${p['autor']} · ${_cuando('${p['creadoEn']}')}', style: const TextStyle(fontSize: 11, color: DmColors.textMuted)),
                       Text('${p['mensaje']}'),
                     ]),
                   ),

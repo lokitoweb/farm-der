@@ -19,7 +19,7 @@ Future<void> compartirComprobante({
   final fecha = DateFormat('dd/MM/yyyy HH:mm').format((emitido ?? DateTime.now()).toLocal());
   // Datos de la empresa y leyenda: los administra la web (Configuración y Parámetros → comprobante_leyenda).
   final negocio = (Api.instancia.config['negocio'] as Map?) ?? const {};
-  final empresa = '${negocio['nombre'] ?? ''}'.trim().isEmpty ? 'Panadería Tanta' : '${negocio['nombre']}';
+  final empresa = '${negocio['nombre'] ?? ''}'.trim().isEmpty ? 'Dermofarm' : '${negocio['nombre']}';
   final ruc = '${negocio['ruc'] ?? ''}'.trim();
   final direccion = '${negocio['direccion'] ?? ''}'.trim();
   final leyenda = '${(Api.instancia.config['comprobantes'] as Map?)?['leyenda'] ?? ''}'.trim();
@@ -79,7 +79,7 @@ Future<void> compartirLiquidacion({
   required List<String> firmas,
 }) async {
   final negocio = (Api.instancia.config['negocio'] as Map?) ?? const {};
-  final empresa = '${negocio['nombre'] ?? ''}'.trim().isEmpty ? 'Panadería Tanta' : '${negocio['nombre']}';
+  final empresa = '${negocio['nombre'] ?? ''}'.trim().isEmpty ? 'Dermofarm' : '${negocio['nombre']}';
   final ruc = '${negocio['ruc'] ?? ''}'.trim();
   String s(double v) => 'S/ ${v.toStringAsFixed(2)}';
   final doc = pw.Document(title: titulo, author: empresa);

@@ -1,4 +1,4 @@
-// node --test tests/sistema.test.mjs  (API en 127.0.0.1:3001 con la semilla)
+// node --test tests/sistema.test.mjs  (API en 127.0.0.1:3021 con la semilla)
 // Configuración central, perfil, versión móvil, roles y las barreras contra escalada de privilegios.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,8 +13,8 @@ after(() => {
   sql(`UPDATE core.configuracion c SET valor = x.valor FROM json_to_recordset('${configOriginal.replace(/'/g, "''")}') AS x(clave text, valor jsonb) WHERE c.clave = x.clave`);
 });
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
-const login = async (u, c = 'tanta') => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: c }) })).json()).accessToken;
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
+const login = async (u, c = 'dermofarm') => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: c }) })).json()).accessToken;
 const api = (t, m, ruta, body) => fetch(B + ruta, {
   method: m, headers: { ...(t ? { Authorization: 'Bearer ' + t } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
   body: body ? JSON.stringify(body) : undefined,
@@ -53,7 +53,7 @@ test('configuración: pública sin secretos, admin enmascarado, validación', as
 
 test('versión móvil: el sistema reconoce apps desactualizadas', async () => {
   const sa = await login('superadmin');
-  await api(sa, 'PUT', '/sistema/config/movil', { versionActual: '1.2.0', versionMinima: '1.1.0', urlAndroid: 'https://play.google.com/store/apps/details?id=pe.tanta', urlIos: '', mensajeActualizacion: 'Actualiza para continuar.' });
+  await api(sa, 'PUT', '/sistema/config/movil', { versionActual: '1.2.0', versionMinima: '1.1.0', urlAndroid: 'https://play.google.com/store/apps/details?id=pe.dermofarm', urlIos: '', mensajeActualizacion: 'Actualiza para continuar.' });
   const v = await login('cmedina');
   const vieja = await api(v, 'POST', '/dispositivo', { instalacion: randomUUID(), plataforma: 'android', versionApp: '1.0.5' });
   assert.equal(vieja.b.actualizacionObligatoria, true);
@@ -62,7 +62,7 @@ test('versión móvil: el sistema reconoce apps desactualizadas', async () => {
   assert.equal(nueva.b.actualizacionDisponible, false);
   const lista = await api(sa, 'GET', '/sistema/dispositivos');
   assert.ok(lista.b.some((d) => d.version_app === '1.0.5' && d.desactualizada));
-  await api(sa, 'PUT', '/sistema/config/movil', { versionActual: '1.0.0', versionMinima: '1.0.0', urlAndroid: '', urlIos: '', mensajeActualizacion: 'Hay una nueva versión de Tanta. Actualiza para continuar.' });
+  await api(sa, 'PUT', '/sistema/config/movil', { versionActual: '1.0.0', versionMinima: '1.0.0', urlAndroid: '', urlIos: '', mensajeActualizacion: 'Hay una nueva versión de Dermofarm. Actualiza para continuar.' });
 });
 
 test('perfil: datos, foto validada, cambio de clave y eliminación de cuenta', async () => {
@@ -72,11 +72,11 @@ test('perfil: datos, foto validada, cambio de clave y eliminación de cuenta', a
   assert.equal((await api(sa, 'POST', '/usuarios', { nombre: 'Temporal Prueba', usuario, clave: 'ClaveInicial1', rol: 'VENDEDOR' })).s, 201);
   const t = await login(usuario, 'ClaveInicial1');
 
-  assert.equal((await api(t, 'PATCH', '/perfil', { nombre: 'Temporal Prueba', email: `${usuario}@tanta.pe`, telefono: '+51 999 111 222' })).s, 403, 'cambiar el correo pide la contraseña');
-  assert.equal((await api(t, 'PATCH', '/perfil', { nombre: 'Temporal Prueba', email: `${usuario}@tanta.pe`, telefono: '+51 999 111 222', clave: 'ClaveInicial1' })).s, 200);
-  assert.equal((await api(t, 'PATCH', '/perfil', { nombre: 'Temporal Dos', email: `${usuario}@tanta.pe`, telefono: '' })).s, 200, 'sin cambiar el correo no pide contraseña');
+  assert.equal((await api(t, 'PATCH', '/perfil', { nombre: 'Temporal Prueba', email: `${usuario}@dermofarm.pe`, telefono: '+51 999 111 222' })).s, 403, 'cambiar el correo pide la contraseña');
+  assert.equal((await api(t, 'PATCH', '/perfil', { nombre: 'Temporal Prueba', email: `${usuario}@dermofarm.pe`, telefono: '+51 999 111 222', clave: 'ClaveInicial1' })).s, 200);
+  assert.equal((await api(t, 'PATCH', '/perfil', { nombre: 'Temporal Dos', email: `${usuario}@dermofarm.pe`, telefono: '' })).s, 200, 'sin cambiar el correo no pide contraseña');
   assert.equal((await api(t, 'POST', '/auth/mfa/recuperacion', {})).s, 403, 'regenerar códigos pide la contraseña');
-  assert.equal((await api(t, 'GET', '/perfil')).b.email, `${usuario}@tanta.pe`);
+  assert.equal((await api(t, 'GET', '/perfil')).b.email, `${usuario}@dermofarm.pe`);
   assert.equal((await api(t, 'PATCH', '/perfil', { nombre: 'J', email: 'x', telefono: '<script>' })).s, 422);
 
   const foto = await api(t, 'PUT', '/perfil/foto', { base64: PNG });
@@ -127,7 +127,7 @@ test('roles editables en caliente', async () => {
 
 test('si PostgreSQL corta las conexiones, la API sigue viva y se reconecta', async () => {
   assert.ok(await login('cmedina'), 'hay conexiones abiertas');
-  sql("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'tanta-api' AND datname = current_database()");
+  sql("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'dermofarm-api' AND datname = current_database()");
   await new Promise((ok) => setTimeout(ok, 500));
   assert.ok(await login('cmedina'), 'la API responde con conexiones nuevas');
 });

@@ -128,11 +128,11 @@ class _NotificacionesState extends State<Notificaciones> {
                         final leida = a['leida'] == true;
                         final fecha = DateTime.tryParse('${a['fecha']}')?.toLocal();
                         return ListTile(
-                          leading: Icon(_iconos[a['tipo']] ?? Icons.notifications_outlined, color: leida ? TantaColors.textMuted : TantaColors.ink800),
+                          leading: Icon(_iconos[a['tipo']] ?? Icons.notifications_outlined, color: leida ? DmColors.textMuted : DmColors.ink800),
                           title: Text('${a['titulo']}', style: TextStyle(fontWeight: leida ? FontWeight.w400 : FontWeight.w700)),
                           subtitle: Text('${a['cuerpo']}${fecha == null ? '' : '\n${fecha.day}/${fecha.month} ${fecha.hour.toString().padLeft(2, '0')}:${fecha.minute.toString().padLeft(2, '0')}'}'),
                           isThreeLine: true,
-                          trailing: leida ? null : const Icon(Icons.circle, size: 10, color: TantaColors.ink800),
+                          trailing: leida ? null : const Icon(Icons.circle, size: 10, color: DmColors.ink800),
                           onTap: () => _abrir(a),
                         );
                       },

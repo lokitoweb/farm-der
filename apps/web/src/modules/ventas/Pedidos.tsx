@@ -286,7 +286,7 @@ export function Pedidos() {
                   await api(`/pedidos/${sel.codigo}/comprobante`, { method: 'PATCH', body: { tipo: t.codigo } });
                   return `${sel.codigo} ahora es ${t.nombre.toLowerCase()}${t.requiereRuc && !sel.factura ? ': queda en «Factura · por subir»' : ''}`;
                 })}>Cambiar a {t.nombre.toLowerCase()}</button></>))}</p>
-            {sel.estado === 'REGISTRADO' && <p className="dialogo__nota t-warn">Este pedido se confirma desde la app Tanta.</p>}
+            {sel.estado === 'REGISTRADO' && <p className="dialogo__nota t-warn">Este pedido se confirma desde la app Dermofarm.</p>}
             {sel.esOferta && <p className="dialogo__nota">Venta de stock: pan ya producido y apartado; no pasa por producción.</p>}
             {COMPLETABLE.includes(sel.estado) && !sel.esOferta && <p className="dialogo__nota">Pasa a Listo solo al grabar la producción en la Hoja de producción.</p>}
             {!['CANCELADO', 'RECHAZADO'].includes(sel.estado) && (sel.factura || puede('comprobantes.subir')) && <FacturaPedido key={sel.codigo} codigo={sel.codigo} factura={sel.factura} puedeSubir={puede('comprobantes.subir')}

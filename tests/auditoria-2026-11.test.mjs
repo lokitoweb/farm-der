@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sql } from './_sql.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
 const sesiones = new Map();
-const login = (u, c = 'tanta') => {
+const login = (u, c = 'dermofarm') => {
   if (!sesiones.has(u + c)) sesiones.set(u + c, fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: c }) }).then((r) => r.json()).then((j) => j.accessToken));
   return sesiones.get(u + c);
 };
@@ -31,7 +31,7 @@ test('MFA: con el segundo factor activo, el ticket no sirve para enrolar otro au
   const id = sql(`UPDATE core.usuario SET mfa_activo = true, mfa_secreto = 'SECRETOORIGINAL' WHERE usuario = '${usuario}' RETURNING id`).split(/\r?\n/)[0]; // psql agrega «UPDATE 1»
   limpiar.push(`DELETE FROM core.usuario WHERE id = '${id}'`);
   const ticket = await new SignJWT({ nombre: 'Prueba MFA', rol: 'VENDEDOR', typ: 'mfa' }).setProtectedHeader({ alg: 'HS256' })
-    .setSubject(id).setIssuer('tanta-core').setAudience('tanta-mfa').setIssuedAt().setExpirationTime('5m').sign(new TextEncoder().encode(secreto));
+    .setSubject(id).setIssuer('dermofarm-core').setAudience('dermofarm-mfa').setIssuedAt().setExpirationTime('5m').sign(new TextEncoder().encode(secreto));
   const enr = await api(null, 'POST', '/auth/mfa/enrolar', { ticket });
   assert.equal(enr.s, 409, JSON.stringify(enr.b));
   assert.equal((await api(null, 'POST', '/auth/mfa/activar', { ticket, codigo: '000000' })).s, 409);

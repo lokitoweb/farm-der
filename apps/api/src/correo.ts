@@ -24,7 +24,7 @@ export async function enviarCorreo(para: string, asunto: string, parrafos: strin
     connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000,
     tls: { minVersion: 'TLSv1.2' },
   });
-  const marca = (await leerConfig('marca') as { nombreApp?: string }).nombreApp ?? 'Tanta';
+  const marca = (await leerConfig('marca') as { nombreApp?: string }).nombreApp ?? 'Dermofarm';
   const html = `<!doctype html><html><body style="margin:0;background:#F6F1EA;font-family:Arial,sans-serif;color:#241812">
     <div style="max-width:520px;margin:24px auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #E7DCCD">
       <div style="background:#2B1D16;color:#FBF7F1;padding:20px 24px;font-size:20px;letter-spacing:4px;font-weight:bold">${escapar(marca.toUpperCase())}</div>

@@ -1,16 +1,16 @@
-// node --test tests/permisos-excel.test.mjs  (API en 127.0.0.1:3001 con la semilla)
+// node --test tests/permisos-excel.test.mjs  (API en 127.0.0.1:3021 con la semilla)
 // Matriz de permisos del INF-TEC-001 (hoja Actores_Permisos): qué puede y qué no puede cada rol.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sql, sqlScript } from './_sql.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
 const sesiones = new Map();
 // Si el límite antiabuso de login responde 429 (suite completa en local), espera y reintenta.
 const entrar = async (u) => {
   for (let i = 0; i < 10; i++) {
-    const r = await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'tanta' }) });
+    const r = await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'dermofarm' }) });
     if (r.status !== 429) return (await r.json()).accessToken;
     await new Promise((ok) => setTimeout(ok, 7000));
   }

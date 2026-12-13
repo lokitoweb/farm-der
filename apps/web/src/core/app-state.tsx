@@ -1,14 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, ApiError, borrarAcceso, leerAcceso, logout as logoutApi, refrescar } from './api';
+import { api, ApiError, borrarAcceso, leerAcceso, logout as logoutApi, refrescar, cambiarAgencia as cambiarAgenciaApi, type AgenciaSesion } from './api';
 import type { Dataset, NavGrupo, Rol } from './types';
 import { Acceso } from '@/modules/auth/Acceso';
 import { Boton } from '@/ui/primitives';
+
+export interface EmpresaSesion { id: string; nombre: string; razonSocial: string; ruc: string; color: string; matriz: boolean }
 
 interface Yo {
   usuario: { id: string; nombre: string; fotoUrl?: string | null };
   rol: Rol;
   permisos: string[];
   navegacion: NavGrupo[];
+  empresa: EmpresaSesion;
+  agencia: AgenciaSesion | null;
+  agencias: AgenciaSesion[];
 }
 
 interface Estado {
@@ -23,6 +28,11 @@ interface Estado {
   refrescarDatos: () => Promise<void>;
   /** Vuelve a pedir /auth/yo (tras cambiar nombre, foto o permisos). */
   recargarSesion: () => Promise<void>;
+  empresa: EmpresaSesion;
+  agencia: AgenciaSesion | null;
+  agencias: AgenciaSesion[];
+  /** Trabaja en otra agencia: cambian el rol, los permisos, el menú y los datos. */
+  cambiarAgencia: (agenciaId: string) => Promise<void>;
 }
 
 const Ctx = createContext<Estado | null>(null);
@@ -82,8 +92,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { void cargar(); }, [cargar]);
   useEffect(() => {
     const expiro = () => setFase((f) => (f.tipo === 'listo' ? { tipo: 'sin-sesion' } : f));
-    window.addEventListener('tanta:sesion-expirada', expiro);
-    return () => window.removeEventListener('tanta:sesion-expirada', expiro);
+    window.addEventListener('dermofarm:sesion-expirada', expiro);
+    return () => window.removeEventListener('dermofarm:sesion-expirada', expiro);
   }, []);
 
   const cerrarSesion = useCallback(async () => {
@@ -103,6 +113,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setFase((f) => (f.tipo === 'listo' ? { ...f, yo } : f));
   }, []);
 
+  const cambiarAgencia = useCallback(async (agenciaId: string) => {
+    if (fase.tipo !== 'listo') return;
+    await cambiarAgenciaApi(fase.yo.empresa.id, agenciaId);
+    // Recarga completa: ningún dato ni pantalla de la agencia anterior queda en memoria.
+    window.location.replace('/panel');
+  }, [fase]);
+
   const valor = useMemo<Estado | null>(() => {
     if (fase.tipo !== 'listo') return null;
     const { yo, dataset } = fase;
@@ -119,15 +136,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       cerrarSesion,
       refrescarDatos,
       recargarSesion,
+      empresa: yo.empresa,
+      agencia: yo.agencia,
+      agencias: yo.agencias ?? [],
+      cambiarAgencia,
     };
-  }, [fase, cerrarSesion, refrescarDatos, recargarSesion]);
+  }, [fase, cerrarSesion, refrescarDatos, recargarSesion, cambiarAgencia]);
 
   if (fase.tipo === 'cargando') {
     return (
       <div className="arranque">
         <div className="arranque__marca">
-          <span className="brandmark__word">TANTA</span>
-          <span className="brandmark__pill">PAN DE CASA</span>
+          <span className="brandmark__word">DERMOFARM</span>
+          <span className="brandmark__pill">SOLUCIONES EN DERMATOLOGÍA</span>
         </div>
         <p>Conectando con el sistema…</p>
       </div>
@@ -138,8 +159,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return (
       <div className="arranque" role="alert">
         <div className="arranque__marca">
-          <span className="brandmark__word">TANTA</span>
-          <span className="brandmark__pill">PAN DE CASA</span>
+          <span className="brandmark__word">DERMOFARM</span>
+          <span className="brandmark__pill">SOLUCIONES EN DERMATOLOGÍA</span>
         </div>
         <p>No se pudo conectar con el sistema · {fase.mensaje}</p>
         <Boton variant="primary" onClick={() => void cargar()}>Reintentar</Boton>

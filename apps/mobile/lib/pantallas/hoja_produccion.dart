@@ -194,9 +194,9 @@ class _HojaProduccionState extends State<HojaProduccion> {
       _fecha = null;
       _conAtrasados = true;
       await _cargar();
-      aviso.showSnackBar(SnackBar(content: Text('${r['codigo']}: pedidos en producción'), backgroundColor: TantaColors.stateOk));
+      aviso.showSnackBar(SnackBar(content: Text('${r['codigo']}: pedidos en producción'), backgroundColor: DmColors.stateOk));
     } on ApiException catch (e) {
-      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: DmColors.stateDanger));
     } catch (_) {
       aviso.showSnackBar(const SnackBar(content: Text('Sin conexión: los pedidos no se cerraron')));
     } finally {
@@ -258,10 +258,10 @@ class _HojaProduccionState extends State<HojaProduccion> {
                           Text('Producción ${prod == hoy ? 'de hoy ' : 'del '}${_dma(prod)}${t == null ? '' : ' · turno ${'${t['nombre']}'.toLowerCase()}'}',
                               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                           Text('Entrega ${_dma(fecha)}${t?['entrega'] == null ? '' : ' en la ${'${t!['entrega']}'.toLowerCase()}'}',
-                              style: const TextStyle(fontSize: 12.5, color: TantaColors.textMuted)),
+                              style: const TextStyle(fontSize: 12.5, color: DmColors.textMuted)),
                         ]);
                       }),
-                      const Text('El código de lote se asigna al cerrar los pedidos', style: TextStyle(fontSize: 11.5, color: TantaColors.textMuted)),
+                      const Text('El código de lote se asigna al cerrar los pedidos', style: TextStyle(fontSize: 11.5, color: DmColors.textMuted)),
                       if (turnos.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Wrap(spacing: 6, children: [
@@ -279,7 +279,7 @@ class _HojaProduccionState extends State<HojaProduccion> {
                         contentPadding: EdgeInsets.zero, dense: true, controlAffinity: ListTileControlAffinity.leading,
                         value: _conAtrasados,
                         onChanged: _ocupado ? null : (v) { setState(() => _conAtrasados = v ?? true); _cargar(); },
-                        title: Text('Incluir pedidos atrasados (${atrasados.length})', style: const TextStyle(fontWeight: FontWeight.w700, color: TantaColors.stateDanger)),
+                        title: Text('Incluir pedidos atrasados (${atrasados.length})', style: const TextStyle(fontWeight: FontWeight.w700, color: DmColors.stateDanger)),
                         subtitle: Text('No se produjeron en su turno: ${atrasados.map((a) => '${a['codigo']}${a['cliente'] == null ? '' : ' ${a['cliente']}'} (${_dma('${a['fecha']}')})').join(', ')}. Al cerrar, pasan a la entrega de esta hoja.'),
                       ),
                       const SizedBox(height: 8),
@@ -287,13 +287,13 @@ class _HojaProduccionState extends State<HojaProduccion> {
                       else _Matriz(clientes: clientes, filas: filas),
                       if (sinReceta.isNotEmpty) Padding(
                         padding: const EdgeInsets.only(top: 8),
-                        child: Text('Sin receta vigente: ${sinReceta.join(', ')}', style: const TextStyle(fontSize: 12.5, color: TantaColors.stateDanger)),
+                        child: Text('Sin receta vigente: ${sinReceta.join(', ')}', style: const TextStyle(fontSize: 12.5, color: DmColors.stateDanger)),
                       ),
                       if (Api.instancia.puede('produccion.planificar')) ...[
                         const SizedBox(height: 10),
                         // Informe QA #02, caso 06: fuera de su horario el turno no se inicia (el servidor también lo valida).
                         if (h['disponible'] != null) Padding(padding: const EdgeInsets.only(bottom: 6),
-                            child: Text('${h['disponible']}', style: const TextStyle(fontSize: 12.5, color: TantaColors.stateWarn, fontWeight: FontWeight.w600))),
+                            child: Text('${h['disponible']}', style: const TextStyle(fontSize: 12.5, color: DmColors.stateWarn, fontWeight: FontWeight.w600))),
                         FilledButton(onPressed: filas.isEmpty || sinReceta.isNotEmpty || _ocupado || h['disponible'] != null ? null : _cerrarPedidos, child: const Text('Cerrar pedidos')),
                       ],
                     ])),
@@ -301,16 +301,16 @@ class _HojaProduccionState extends State<HojaProduccion> {
                       const SizedBox(height: 14),
                       Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         const Text('Kárdex de insumos', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                        const Text('Se descarga al cerrar la producción', style: TextStyle(fontSize: 11.5, color: TantaColors.textMuted)),
+                        const Text('Se descarga al cerrar la producción', style: TextStyle(fontSize: 11.5, color: DmColors.textMuted)),
                         const SizedBox(height: 8),
                         for (final i in insumos) Padding(
                           padding: const EdgeInsets.symmetric(vertical: 5),
                           child: Row(children: [
                             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Text('${i['insumo']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                              Text('Consumo ${_c(i['cantidad'] as num)} ${'${i['unidad']}'.toLowerCase()} · stock ${_c(_n(i['stock']))} · saldo ${_c(i['restante'] as num)}', style: const TextStyle(fontSize: 11.5, color: TantaColors.textMuted)),
+                              Text('Consumo ${_c(i['cantidad'] as num)} ${'${i['unidad']}'.toLowerCase()} · stock ${_c(_n(i['stock']))} · saldo ${_c(i['restante'] as num)}', style: const TextStyle(fontSize: 11.5, color: DmColors.textMuted)),
                               if (i['costoTotal'] != null)
-                                Text('Costo unitario ${dinero(_n(i['costoUnitario']))} · total ${dinero(_n(i['costoTotal']))}', style: const TextStyle(fontSize: 11.5, color: TantaColors.textMuted)),
+                                Text('Costo unitario ${dinero(_n(i['costoUnitario']))} · total ${dinero(_n(i['costoTotal']))}', style: const TextStyle(fontSize: 11.5, color: DmColors.textMuted)),
                             ])),
                             Insignia(i['estado'] == 'NORMAL' ? 'Normal' : i['estado'] == 'ALERTA' ? 'Alerta' : 'Falta',
                                 tono: i['estado'] == 'NORMAL' ? Tono.ok : i['estado'] == 'ALERTA' ? Tono.warn : Tono.danger, punto: true),
@@ -413,9 +413,9 @@ class _DetalleHojaState extends State<DetalleHoja> {
       ], confirmar: fuera.isNotEmpty);
       await _cargar();
       final falta = (r['sinStock'] as List? ?? const []);
-      aviso.showSnackBar(SnackBar(content: Text('Grabado: los panes entraron al almacén · ${r['listos']} pedido(s) listo(s)${falta.isEmpty ? '' : ' · no alcanzó para ${falta.join(', ')}: vuelve a pendientes y entra en la siguiente hoja'}'), backgroundColor: falta.isEmpty ? TantaColors.stateOk : TantaColors.stateWarn));
+      aviso.showSnackBar(SnackBar(content: Text('Grabado: los panes entraron al almacén · ${r['listos']} pedido(s) listo(s)${falta.isEmpty ? '' : ' · no alcanzó para ${falta.join(', ')}: vuelve a pendientes y entra en la siguiente hoja'}'), backgroundColor: falta.isEmpty ? DmColors.stateOk : DmColors.stateWarn));
     } on ApiException catch (e) {
-      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: DmColors.stateDanger));
     } catch (_) {
       aviso.showSnackBar(const SnackBar(content: Text('Sin conexión: la producción no se grabó')));
     } finally {
@@ -431,7 +431,7 @@ class _DetalleHojaState extends State<DetalleHoja> {
     final resumen = (d?['resumen'] as List? ?? const []).cast<Map<String, dynamic>>();
     final abierta = d?['estado'] == 'EN_PRODUCCION';
     return Scaffold(
-      appBar: AppBar(title: Text('${widget.codigo} - Tanta'), actions: [
+      appBar: AppBar(title: Text('${widget.codigo} - Dermofarm'), actions: [
         IconButton(tooltip: 'Exportar a Excel', icon: const Icon(Icons.grid_on_outlined), onPressed: filas.isEmpty ? null : () => compartirHoja('hoja-${widget.codigo.replaceAll(' ', '-')}', clientes, filas)),
         IconButton(tooltip: 'Exportar a PDF', icon: const Icon(Icons.picture_as_pdf_outlined), onPressed: filas.isEmpty ? null : () => compartirHojaPdf('hoja-${widget.codigo.replaceAll(' ', '-')}', 'Hoja ${widget.codigo} · entrega ${_dma('${d?['fecha'] ?? ''}')}', clientes, filas)),
       ]),
@@ -444,13 +444,13 @@ class _DetalleHojaState extends State<DetalleHoja> {
                   const SizedBox(height: 14),
                   Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     const Text('Resumen de lo producido', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                    if (abierta) const Text('Lo producido es lo que entra al almacén (si se hizo más de lo solicitado, entra todo)', style: TextStyle(fontSize: 11.5, color: TantaColors.textMuted)),
+                    if (abierta) const Text('Lo producido es lo que entra al almacén (si se hizo más de lo solicitado, entra todo)', style: TextStyle(fontSize: 11.5, color: DmColors.textMuted)),
                     const SizedBox(height: 8),
                     const Row(children: [
-                      Expanded(flex: 3, child: Text('Producto', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: TantaColors.textMuted))),
-                      Expanded(flex: 2, child: Text('Solicitado', textAlign: TextAlign.right, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: TantaColors.textMuted))),
+                      Expanded(flex: 3, child: Text('Producto', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: DmColors.textMuted))),
+                      Expanded(flex: 2, child: Text('Solicitado', textAlign: TextAlign.right, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: DmColors.textMuted))),
                       SizedBox(width: 12),
-                      Expanded(flex: 2, child: Text('Producido', textAlign: TextAlign.right, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: TantaColors.textMuted))),
+                      Expanded(flex: 2, child: Text('Producido', textAlign: TextAlign.right, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: DmColors.textMuted))),
                     ]),
                     const Divider(height: 14),
                     for (final r in resumen) Padding(
@@ -471,7 +471,7 @@ class _DetalleHojaState extends State<DetalleHoja> {
                       const Divider(height: 22),
                       const Text('Insumos por comprar', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                       for (final i in (d['insumosPorComprar'] as List).cast<Map<String, dynamic>>())
-                        Text('${i['insumo']}: faltan ${_c(_n(i['falta']))} ${'${i['unidad']}'.toLowerCase()}', style: const TextStyle(fontSize: 12.5, color: TantaColors.stateWarn)),
+                        Text('${i['insumo']}: faltan ${_c(_n(i['falta']))} ${'${i['unidad']}'.toLowerCase()}', style: const TextStyle(fontSize: 12.5, color: DmColors.stateWarn)),
                     ],
                   ])),
                 ]),
@@ -583,10 +583,10 @@ class _PedidosPendientesProduccionState extends State<PedidosPendientesProduccio
                   child: l.isEmpty
                       ? ListView(children: const [VacioMensaje('No hay pedidos pendientes', icono: Icons.event_available_outlined)])
                       : ListView(padding: const EdgeInsets.all(16), children: [
-                          const Text('Pedidos confirmados que aún no están en un lote.', style: TextStyle(fontSize: 12.5, color: TantaColors.textMuted)),
+                          const Text('Pedidos confirmados que aún no están en un lote.', style: TextStyle(fontSize: 12.5, color: DmColors.textMuted)),
                           for (final g in grupos.entries) ...[
                             const SizedBox(height: 14),
-                            Text(g.key, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: g.key.startsWith('Atrasados') ? TantaColors.stateDanger : null)),
+                            Text(g.key, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: g.key.startsWith('Atrasados') ? DmColors.stateDanger : null)),
                             for (final p in g.value)
                               ListTile(
                                 contentPadding: EdgeInsets.zero, dense: true,

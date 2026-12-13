@@ -5,13 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sql } from './_sql.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
 const post = (ruta, body, token) => fetch(B + ruta, {
   method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body),
 }).then(async (r) => ({ s: r.status, b: await r.json().catch(() => null) }));
 const entrar = async () => {
   for (let i = 0; i < 10; i++) {
-    const r = await post('/auth/login', { usuario: 'superadmin', clave: 'tanta', recordar: true });
+    const r = await post('/auth/login', { usuario: 'superadmin', clave: 'dermofarm', recordar: true });
     if (r.s !== 429) return r.b;
     await new Promise((ok) => setTimeout(ok, 7000));
   }

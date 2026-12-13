@@ -1,4 +1,4 @@
--- Informe «Modificaciones sistema Tanta 03»: tipo de comprobante elegido por el cliente, hasta N direcciones,
+-- Informe «Modificaciones sistema Dermofarm 03»: tipo de comprobante elegido por el cliente, hasta N direcciones,
 -- contraseña mínima administrable y permisos que el cliente no encontraba (verificar compras, confirmar pedidos).
 -- Todo sigue siendo administrable: parámetros, catálogo de comprobantes, series y roles.
 

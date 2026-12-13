@@ -110,15 +110,15 @@ function GraficoAnual({ codigo, res, medida, onMedida }: { codigo: string; res: 
   let cuerpo;
   if (codigo === 'V-05') {
     cuerpo = <BarrasV titulo={`${g.titulo} ${anio}`} etiquetas={MESES} formato={(n) => `${Math.round(n)} reclamo(s)`} formatoEje={(n) => String(Math.round(n))} colorNegativo={false}
-      series={[{ nombre: 'Reclamos', valores: res.filas.map((f) => Number(f.reclamos) || 0), color: 'var(--tanta-primario)' }]} />;
+      series={[{ nombre: 'Reclamos', valores: res.filas.map((f) => Number(f.reclamos) || 0), color: 'var(--dm-primario)' }]} />;
   } else if (codigo === 'G-16') {
     const col = (k: string) => res.filas.map((f) => Number(f[k]) || 0);
     cuerpo = actual === 'comparar'
       ? <BarrasV titulo={`${g.titulo} ${anio}`} etiquetas={MESES} formato={money} series={[
-          { nombre: 'Ventas netas', valores: col('ventas'), color: 'var(--tanta-ink-800)' },
-          { nombre: 'Costos totales', valores: col('costo'), color: 'var(--tanta-sand-400)' },
-          { nombre: 'Utilidad bruta', valores: col('utilidad'), color: 'var(--tanta-state-ok)' }]} />
-      : <BarrasV titulo={`${g.titulo} ${anio}`} etiquetas={MESES} formato={money} series={[{ nombre: 'Utilidad bruta', valores: col('utilidad'), color: 'var(--tanta-primario)' }]} />;
+          { nombre: 'Ventas netas', valores: col('ventas'), color: 'var(--dm-ink-800)' },
+          { nombre: 'Costos totales', valores: col('costo'), color: 'var(--dm-sand-400)' },
+          { nombre: 'Utilidad bruta', valores: col('utilidad'), color: 'var(--dm-state-ok)' }]} />
+      : <BarrasV titulo={`${g.titulo} ${anio}`} etiquetas={MESES} formato={money} series={[{ nombre: 'Utilidad bruta', valores: col('utilidad'), color: 'var(--dm-primario)' }]} />;
   } else {
     // Medida que pidió el API (la tabla ya viene en S/, % o unidades).
     const enPct = res.columnas.find((c) => c.key === 'm1')?.tipo === 'pct', enUnd = res.columnas.find((c) => c.key === 'm1')?.tipo === 'num';

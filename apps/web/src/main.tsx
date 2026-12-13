@@ -6,7 +6,7 @@ import { App } from '@/App';
 import { Legal } from '@/modules/auth/Legal';
 
 import './styles/fonts.css';
-import '@tanta/tokens/tokens.css';
+import '@dermofarm/tokens/tokens.css';
 import './styles/app.css';
 import { leerConfigPublica } from '@/core/api';
 

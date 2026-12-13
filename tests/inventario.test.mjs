@@ -1,11 +1,11 @@
-// node --test tests/inventario.test.mjs  (API en 127.0.0.1:3001 con la semilla)
+// node --test tests/inventario.test.mjs  (API en 127.0.0.1:3021 con la semilla)
 // Compra recalcula el CPP, la baja no deja stock negativo, el conteo genera ajuste, solo Almacén mueve.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
-const login = async (u) => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'tanta' }) })).json()).accessToken;
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
+const login = async (u) => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'dermofarm' }) })).json()).accessToken;
 const mover = (t, body, clave = randomUUID()) => fetch(B + '/inventario/movimientos', {
   method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t, 'Idempotency-Key': clave }, body: JSON.stringify(body),
 }).then(async (r) => ({ s: r.status, b: await r.json() }));

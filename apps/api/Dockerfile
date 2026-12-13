@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Imagen del API de Tanta. Multi-etapa: compila con devDependencies y corre solo con lo necesario.
+# Imagen del API de Dermofarm. Multi-etapa: compila con devDependencies y corre solo con lo necesario.
 
 FROM node:22-alpine AS build
 RUN corepack enable
@@ -8,10 +8,10 @@ WORKDIR /app
 # Se copian primero los manifiestos: la capa de dependencias se cachea mientras no cambien.
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY apps/api/package.json ./apps/api/
-RUN pnpm install --filter @tanta/api --frozen-lockfile
+RUN pnpm install --filter @dermofarm/api --frozen-lockfile
 
 COPY apps/api ./apps/api
-RUN pnpm --filter @tanta/api build
+RUN pnpm --filter @dermofarm/api build
 
 
 FROM node:22-alpine AS runtime
@@ -21,13 +21,13 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0
 
 # Usuario sin privilegios: si alguien entra al contenedor, no es root.
-RUN addgroup -S tanta && adduser -S tanta -G tanta
+RUN addgroup -S dermofarm && adduser -S dermofarm -G dermofarm
 
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/apps/api/dist ./dist
 COPY --from=build /app/apps/api/db ./db
 
-USER tanta
+USER dermofarm
 EXPOSE 3001
 
 HEALTHCHECK --interval=30s --timeout=4s --start-period=15s --retries=3 \

@@ -1,5 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#2E1F18"/>
-  <text x="32" y="45" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="600"
-        fill="#FBF8F3" text-anchor="middle" letter-spacing="1">T</text>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0F3A63"/>
+      <stop offset="1" stop-color="#2E86C1"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#g)"/>
+  <path d="M22 18h11.5C42.6 18 48 24 48 32s-5.4 14-14.5 14H22z" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M33 25v14M26 32h14" stroke="#7CC4F0" stroke-width="4" stroke-linecap="round"/>
 </svg>

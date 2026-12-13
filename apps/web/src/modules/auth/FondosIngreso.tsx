@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { leerConfigPublica, urlApi, type ConfigPublica } from '@/core/api';
 
-// Fondos incluidos: se usan mientras no se suban fotos en Configuración → Marca.
-const INCLUIDOS = ['/ingreso/horno.webp', '/ingreso/mesa.webp', '/ingreso/harina.webp'];
 
 /** Fondos del panel de ingreso que se reemplazan con un fundido. Con «reducir movimiento» no rotan solos. */
 export function FondosIngreso() {
@@ -11,7 +9,8 @@ export function FondosIngreso() {
   useEffect(() => { leerConfigPublica().then((c) => setMarca(c.marca)).catch(() => {}); }, []);
 
   const propios = marca?.fondosIngreso ?? [];
-  const fondos = propios.length ? propios.map((id) => urlApi(`/archivos/${id}`)) : INCLUIDOS;
+  // Sin fotos propias (Configuración → Marca) el panel muestra solo la ilustración de la marca.
+  const fondos = propios.map((id) => urlApi(`/archivos/${id}`));
   const segundos = marca?.fondoSegundos ?? 7;
 
   // Depende de `actual`: al elegir un fondo a mano, el tiempo vuelve a contar desde cero.
@@ -22,7 +21,7 @@ export function FondosIngreso() {
   }, [actual, fondos.length, segundos]);
 
   // Evita mostrar los incluidos un instante antes de las fotos propias.
-  if (!marca) return null;
+  if (!marca || !fondos.length) return null;
   return (
     <div className="fondos-ingreso">
       {fondos.map((src, i) => <img key={src} src={src} alt="" className={`fondos-ingreso__img ${i === actual ? 'is-activo' : ''}`} />)}

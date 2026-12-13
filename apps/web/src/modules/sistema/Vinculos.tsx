@@ -31,7 +31,7 @@ export async function leerArchivoFirebase(archivo: File, esperado: ArchivoFireba
   const tipo: ArchivoFirebase = 'cuentaServicio' in datos ? 'cuenta' : 'appIdIos' in datos ? 'ios' : 'android';
   if (tipo !== esperado) {
     throw new Error(esperado === 'cuenta'
-      ? `«${archivo.name}» es ${NOMBRE[tipo]}, no la cuenta de servicio. Descárgala en Firebase Console → ⚙ Configuración del proyecto → Cuentas de servicio → «Generar nueva clave privada» (se llama parecido a panaderia-tanta-firebase-adminsdk-xxxx.json).`
+      ? `«${archivo.name}» es ${NOMBRE[tipo]}, no la cuenta de servicio. Descárgala en Firebase Console → ⚙ Configuración del proyecto → Cuentas de servicio → «Generar nueva clave privada» (se llama parecido a panaderia-dermofarm-firebase-adminsdk-xxxx.json).`
       : `«${archivo.name}» es ${NOMBRE[tipo]}: súbelo con su botón.`);
   }
   return datos;
@@ -56,7 +56,7 @@ async function interpretar(texto: string, nombre: string): Promise<Record<string
     return { projectId: j.project_id ?? '', cuentaServicio: texto };
   }
   if (!j.project_info) throw new Error('No parece un google-services.json válido.');
-  const cliente = j.client?.find((c) => c.client_info?.android_client_info?.package_name?.startsWith('com.tantapanaderia')) ?? j.client?.[0];
+  const cliente = j.client?.find((c) => c.client_info?.android_client_info?.package_name?.startsWith('com.dermofarm')) ?? j.client?.[0];
   return {
     projectId: j.project_info.project_id ?? '', senderId: j.project_info.project_number ?? '',
     appIdAndroid: cliente?.client_info?.mobilesdk_app_id ?? '', apiKey: cliente?.api_key?.[0]?.current_key ?? '',

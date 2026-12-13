@@ -64,12 +64,12 @@ class _GastosState extends State<Gastos> {
         'monto': _valor, 'caja': 'CHICA', 'medio': _medio, 'nroOperacion': _operacion.text.trim(), 'tipoGasto': _tipo, 'docTipo': _documento, 'docSerie': _serie.text.trim(),
         'docNumero': _numero.text.trim(), 'autorizadoPor': _autorizado.text.trim(), 'comprobante': _imagen,
       });
-      aviso.showSnackBar(SnackBar(content: Text('Gasto ${r['codigo']} registrado'), backgroundColor: TantaColors.stateOk));
+      aviso.showSnackBar(SnackBar(content: Text('Gasto ${r['codigo']} registrado'), backgroundColor: DmColors.stateOk));
       for (final c in [_serie, _numero, _glosa, _monto, _autorizado, _operacion]) { c.clear(); }
       setState(() { _tipo = null; _documento = null; _imagen = null; _medio = null; });
       await _cargar();
     } on ApiException catch (e) {
-      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: TantaColors.stateDanger));
+      aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: DmColors.stateDanger));
     } catch (_) {
       aviso.showSnackBar(const SnackBar(content: Text('Sin conexión: el gasto no se registró')));
     } finally {

@@ -11,15 +11,15 @@ export function BrandMark({ variant = 'light', size = 'md' }: { variant?: 'light
   useEffect(() => {
     const leer = () => { leerConfigPublica().then(setCfg).catch(() => {}); };
     leer();
-    window.addEventListener('tanta:config', leer);
-    return () => window.removeEventListener('tanta:config', leer);
+    window.addEventListener('dermofarm:config', leer);
+    return () => window.removeEventListener('dermofarm:config', leer);
   }, []);
   if (cfg?.marca.logoId) {
     return <img className={`brandmark-img brandmark-img--${size} brandmark-img--${variant}`} src={urlApi(`/archivos/${cfg.marca.logoId}`)} alt={cfg.marca.nombreApp} />;
   }
   return (
     <div className={`brandmark brandmark--${variant} brandmark--${size}`}>
-      <span className="brandmark__word">{(cfg?.marca.nombreApp ?? 'Tanta').toUpperCase()}</span>
+      <span className="brandmark__word">{(cfg?.marca.nombreApp ?? 'Dermofarm').toUpperCase()}</span>
       {cfg?.negocio?.claim && <span className="brandmark__pill">{cfg.negocio.claim.toUpperCase()}</span>}
     </div>
   );

@@ -1,4 +1,4 @@
-// node --test tests/maestros.test.mjs  (API en 127.0.0.1:3001 con la semilla)
+// node --test tests/maestros.test.mjs  (API en 127.0.0.1:3021 con la semilla)
 // El motor de costeo responde a los maestros: CIF, recetas y compras cambian el costo real.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,8 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { sql, sqlScript } from './_sql.mjs';
 import { flujoCompras, hoyLima, nroUnico, ANULAR_COMPRAS_DE_PRUEBA } from './_compras.mjs';
 
-const B = process.env.API ?? 'http://127.0.0.1:3001/api/v1';
-const login = async (u) => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'tanta' }) })).json()).accessToken;
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
+const login = async (u) => (await (await fetch(B + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: u, clave: 'dermofarm' }) })).json()).accessToken;
 const api = (t, m, ruta, body) => fetch(B + ruta, {
   method: m, headers: { Authorization: 'Bearer ' + t, ...(body ? { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() } : {}) },
   body: body ? JSON.stringify(body) : undefined,
@@ -61,7 +61,7 @@ test('Clientes: alta con validación de documento y edición', async () => {
 test('Compra de insumo: en modo AUTOMATICO el nuevo CPP cambia el costo del producto; en MANUAL no', async () => {
   const ger = await login('osquilcate');
   const sa = await login('superadmin');
-  // Excel «INTERFACES TANTA»: por defecto el costo de las fórmulas se actualiza a mano; aquí se prueba el automático.
+  // Excel «INTERFACES DERMOFARM»: por defecto el costo de las fórmulas se actualiza a mano; aquí se prueba el automático.
   assert.equal((await api(sa, 'PATCH', '/parametros/costo_insumo_formulas', { valor: 'AUTOMATICO' })).s, 200);
   try {
   // Insumo y producto propios de la prueba: comprar más caro no infla la harina real de la base.

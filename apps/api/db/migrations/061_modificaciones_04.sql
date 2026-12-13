@@ -1,5 +1,5 @@
 -- =====================================================================
---  061 · Modificaciones del cliente 04 (Word + Excel BASE_DATOS-TANTA)
+--  061 · Modificaciones del cliente 04 (Word + Excel BASE_DATOS-DERMOFARM)
 --  1. «Debería haber un estado para considerar o no en la suma del peso»: tipo_insumo.suma_peso (Catálogos → Tipos de
 --     insumo). Antes dependía de «es empaque», que solo dice si Despacho puede usarlo.
 --  2. CIF como en la hoja «COSTO INDIRECTO»: tarifa por hora de horno = costos del mes ÷ (horas diarias de horno ×
