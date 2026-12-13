@@ -627,6 +627,21 @@ async function main() {
       ('VENDEDOR','pacientes.ver'), ('VENDEDOR','pacientes.gestionar'), ('VENDEDOR','medicos.ver'), ('VENDEDOR','medicos.gestionar'),
       ('PRODUCCION','pacientes.ver'), ('PRODUCCION','medicos.ver')
       ON CONFLICT DO NOTHING`);
+    // Recetas médicas y transferencias (migraciones 092 y 093).
+    await c.query(`INSERT INTO core.permiso (id, grupo, descripcion) VALUES
+      ('recetas_medicas.ver', 'Recetas médicas', 'Consultar recetas'), ('recetas_medicas.registrar', 'Recetas médicas', 'Registrar recetas'),
+      ('recetas_medicas.anular', 'Recetas médicas', 'Anular recetas'), ('transferencias.ver', 'Almacén', 'Ver transferencias'),
+      ('transferencias.enviar', 'Almacén', 'Enviar transferencias'), ('transferencias.recibir', 'Almacén', 'Recibir transferencias')
+      ON CONFLICT (id) DO NOTHING`);
+    await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id) SELECT r, p FROM (VALUES
+      ('SUPERADMIN','recetas_medicas.ver'), ('SUPERADMIN','recetas_medicas.registrar'), ('SUPERADMIN','recetas_medicas.anular'),
+      ('ADMINISTRADOR','recetas_medicas.ver'), ('ADMINISTRADOR','recetas_medicas.registrar'), ('ADMINISTRADOR','recetas_medicas.anular'),
+      ('GERENTE','recetas_medicas.ver'), ('GERENTE','recetas_medicas.anular'), ('VENDEDOR','recetas_medicas.ver'), ('VENDEDOR','recetas_medicas.registrar'),
+      ('PRODUCCION','recetas_medicas.ver'),
+      ('SUPERADMIN','transferencias.ver'), ('SUPERADMIN','transferencias.enviar'), ('SUPERADMIN','transferencias.recibir'),
+      ('ADMINISTRADOR','transferencias.ver'), ('ADMINISTRADOR','transferencias.enviar'), ('ADMINISTRADOR','transferencias.recibir'),
+      ('ALMACEN','transferencias.ver'), ('ALMACEN','transferencias.enviar'), ('ALMACEN','transferencias.recibir'), ('GERENTE','transferencias.ver')
+      ) AS x(r, p) ON CONFLICT DO NOTHING`);
     await c.query('COMMIT');
 
     const resumen = await c.query(`

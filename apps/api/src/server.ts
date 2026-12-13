@@ -9,6 +9,8 @@ import { listarEmpresas, entrarEmpresa, idEmpresaValido, COOKIE_EMPRESA } from '
 import { rutasEmpresas } from './routes/empresas.js';
 import { rutasClinica } from './routes/clinica.js';
 import { rutasFarmacia } from './routes/farmacia.js';
+import { rutasRecetas } from './routes/recetas.js';
+import { rutasTransferencias } from './routes/transferencias.js';
 import { invalidar } from './cache.js';
 import { rutasAuth } from './routes/auth.js';
 import { rutasDatos } from './routes/datos.js';
@@ -193,6 +195,8 @@ export async function construir() {
     await api.register(rutasEmpresas);
     await api.register(rutasClinica);
     await api.register(rutasFarmacia);
+    await api.register(rutasRecetas);
+    await api.register(rutasTransferencias);
   }, { prefix: '/api/v1' });
 
   return app;

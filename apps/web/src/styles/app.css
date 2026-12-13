@@ -2252,3 +2252,53 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .ficha__texto { font-size: .84rem; color: var(--dm-text-secondary); line-height: 1.5; }
 .ficha__texto + .ficha__texto { margin-top: 6px; }
 .ficha__nota { font-size: .75rem; color: var(--dm-text-muted); text-align: center; }
+
+/* ---------------- Atención (nueva receta) ---------------- */
+.atencion { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+@media (max-width: 1080px) { .atencion { grid-template-columns: 1fr; } }
+.atencion__paciente { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: var(--dm-primario-suave); }
+.atencion__paciente > div { flex: 1; display: grid; gap: 2px; }
+.atencion__paciente small { color: var(--dm-text-muted); font-size: .76rem; }
+.atencion__avatar { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; font-weight: 750; color: #fff; text-transform: uppercase;
+  background: linear-gradient(140deg, #0F3A63, #2E86C1); flex: none; }
+.atencion__resultados { display: grid; gap: 4px; margin-top: 8px; }
+.atencion__resultados button { display: grid; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--dm-border-subtle); }
+.atencion__resultados button:hover { border-color: var(--dm-primario); background: var(--dm-primario-suave); }
+.atencion__resultados small { color: var(--dm-text-muted); font-size: .74rem; }
+.atencion__previas { margin-top: 14px; display: grid; gap: 6px; }
+.atencion__previa { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--dm-border-subtle); font-size: .8rem; }
+.atencion__previa small { display: block; color: var(--dm-text-muted); font-size: .72rem; margin-top: 2px; }
+.atencion__items { display: grid; gap: 10px; }
+.atencion__item { display: grid; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid var(--dm-border-default); background: var(--dm-surface-raised); }
+.atencion__item-cab { display: flex; align-items: center; gap: 10px; }
+.atencion__item-campos { display: grid; grid-template-columns: 1fr 100px auto; gap: 8px; }
+.atencion__cant { text-align: right; }
+.atencion__unidad { width: 92px; }
+.atencion__quitar { margin-left: auto; color: var(--dm-text-muted); padding: 4px; border-radius: 6px; }
+.atencion__quitar:hover { color: var(--dm-state-danger); background: var(--dm-state-danger-bg); }
+.segmentado--sm button { padding: 4px 10px; }
+.segmentado button.is-activo { background: var(--dm-surface-card); color: var(--dm-primario-texto); box-shadow: var(--dm-shadow-xs); }
+.atencion__archivos { display: flex; align-items: center; gap: 8px; padding: 14px; border-radius: 12px; border: 1.5px dashed var(--dm-border-strong);
+  font-size: .8rem; color: var(--dm-text-secondary); cursor: pointer; }
+.atencion__archivos:hover { border-color: var(--dm-primario); background: var(--dm-primario-suave); }
+.atencion__archivos input { display: none; }
+.atencion__lista-archivos { display: grid; gap: 4px; margin: 8px 0; font-size: .78rem; }
+.atencion__lista-archivos li { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; border-radius: 6px; background: var(--dm-neutral-50); }
+.atencion__acciones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.atencion-ok { display: grid; justify-items: center; gap: 10px; padding: 30px 10px; text-align: center; }
+.atencion-ok__icono { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: #fff; background: var(--dm-state-ok); }
+.atencion-ok h2 { font-size: 1.3rem; }
+.atencion-ok p { color: var(--dm-text-muted); max-width: 460px; }
+
+/* ---------------- Receta e historial ---------------- */
+.receta-items { display: grid; gap: 6px; }
+.receta-items li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--dm-surface-card); border: 1px solid var(--dm-border-subtle); }
+.receta-items li > div { display: grid; gap: 2px; }
+.receta-items small { color: var(--dm-text-muted); font-size: .74rem; }
+.historial { display: grid; gap: 0; }
+.historial li { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 0 8px 18px; }
+.historial li::before { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; background: var(--dm-border-default); }
+.historial__punto { position: absolute; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--dm-surface-card); border: 2px solid var(--dm-primario); }
+.historial li.is-ultima .historial__punto { background: var(--dm-primario); }
+.historial__txt { flex: 1; display: grid; gap: 2px; font-size: .8rem; }
+.historial__txt small { color: var(--dm-text-muted); font-size: .72rem; }

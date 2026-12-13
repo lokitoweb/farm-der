@@ -32,11 +32,14 @@ export function AppShell() {
   const loc = useLocation();
 
   const { grupo, item } = useMemo(() => {
+    // La ruta más específica gana: /almacen/transferencias no es «Stock» (/almacen).
+    let mejor: { grupo: string; item: (typeof navegacionVisible)[number]['items'][number] | undefined } = { grupo: '', item: undefined };
     for (const g of navegacionVisible) {
-      const it = g.items.find((i) => loc.pathname === i.ruta || loc.pathname.startsWith(i.ruta + '/'));
-      if (it) return { grupo: g.titulo, item: it };
+      for (const i of g.items) {
+        if ((loc.pathname === i.ruta || loc.pathname.startsWith(i.ruta + '/')) && i.ruta.length > (mejor.item?.ruta.length ?? -1)) mejor = { grupo: g.titulo, item: i };
+      }
     }
-    return { grupo: '', item: undefined };
+    return mejor;
   }, [navegacionVisible, loc.pathname]);
 
   return (

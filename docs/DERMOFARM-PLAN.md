@@ -61,7 +61,25 @@ retira del menú y se reemplaza módulo por módulo.
 - **Proveedores** (RF-06): RUC con dígito verificador e historial de compras.
 - Catálogos iniciales de farmacia (tipos de insumo, unidades, categorías) en cada empresa nueva.
 
-## 6. Plan por fases
+## 6. Fase 2 · Recetas e inventario por agencia (hecho)
+
+- **Recetas médicas** (RF-13/14/15): se registran en la agencia de trabajo; cada ítem es un producto o una
+  fórmula magistral escrita como la indicó el médico. *Requiere preparación* lo decide el servidor
+  (fórmula o producto elaborado). Diagnóstico cifrado, vigencia por defecto de 30 días (Parámetros),
+  imagen o PDF de la receta hasta 10 MB **privados** (solo con permiso, sin caché). Sin consentimiento
+  del paciente no se registra la receta.
+- **Historial y repetir receta** (flujo E): línea de tiempo en la ficha del paciente; "Repetir" precarga
+  la atención con fecha de hoy y la nueva receta recuerda de cuál viene. Las recetas no se editan: se anulan
+  con motivo.
+- **Stock por almacén y agencia** (RF-11/12): cada lote pertenece a un almacén; las salidas consumen FEFO
+  dentro de su almacén. El stock global sigue igual para ventas, compras y producción.
+- **Transferencias** (RF-02): envío desde la agencia de origen (lotes FEFO, nunca vencidos) → en tránsito →
+  recepción en la agencia de destino con el mismo lote y vencimiento; las diferencias exigen observación;
+  anular un envío devuelve los lotes al origen. Dos asientos de kárdex por lote.
+- Pendiente para la fase 4: que la venta en una agencia descuente del almacén de esa agencia (hoy las
+  ventas y compras siguen en el almacén principal).
+
+## 7. Plan por fases
 
 | Fase | Contenido (RF del informe) | Base que se adapta |
 |---|---|---|
@@ -72,7 +90,7 @@ retira del menú y se reemplaza módulo por módulo.
 | F5 Integraciones y gestión | WhatsApp (wa.me en v1, Cloud API después) (RF-32), conciliación bancaria (RF-29), incentivos a médicos (RF-33), dashboards y 24 reportes (RF-34) | Reportes, caja grande (cuentas) |
 | F6 Salida | Migración de datos, UAT, capacitación, despliegue (RF-35) | Despliegue con Caddy y respaldos |
 
-## 7. Decisiones pendientes del cliente (informe §16)
+## 8. Decisiones pendientes del cliente (informe §16)
 
 Medida real de la etiqueta (80 mm u 8.1 cm) · significado de "RP" y "ABJ" · tratamiento tributario
 de la cortesía · proveedor OSE/PSE · proveedor de API RENIEC/SUNAT · bancos y pasarelas · sustancias

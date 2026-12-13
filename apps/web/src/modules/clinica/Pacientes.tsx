@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { fechaDia, ESTADO_RECETA } from '@/modules/atencion/comun';
 import { api } from '@/core/api';
 import { useApp } from '@/core/app-state';
 import { Boton, Buscador, Encabezado, Insignia, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
@@ -38,6 +40,8 @@ export function Pacientes() {
   const [ficha, setFicha] = useState<Ficha | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [errForm, setErrForm] = useState<string | null>(null);
+  const navegar = useNavigate();
+  const [historial, setHistorial] = useState<Array<{ id: string; codigo: string; estado: string; fechaReceta: string; medico: string | null; resumen: string | null; preparaciones: number }> | null>(null);
 
   // Búsqueda en el servidor (con índices): no se descargan todos los pacientes al navegador.
   useEffect(() => {
@@ -49,6 +53,8 @@ export function Pacientes() {
 
   const abrir = async (id: string) => {
     setErrForm(null);
+    setHistorial(null);
+    if (puede('recetas_medicas.ver')) api<NonNullable<typeof historial>>(`/pacientes/${id}/recetas`).then(setHistorial).catch(() => setHistorial([]));
     try { setFicha(await api<Ficha>(`/pacientes/${id}`)); } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo abrir la ficha.'); }
   };
   const editar = (f: Ficha) => { setFicha(null); setForm({ ...VACIO, ...f, fechaNac: f.fechaNac ?? '' }); };
@@ -128,7 +134,28 @@ export function Pacientes() {
                 ? `Registrado el ${fechaHora(ficha.consentimientoEn!)}${ficha.consentimientoPor ? ` por ${ficha.consentimientoPor}` : ''}.`
                 : 'Pendiente: sin consentimiento no se guardan datos de salud ni se envían avisos por WhatsApp.'}</p>
             </div>
-            <p className="ficha__nota">Las recetas, compras y preparaciones del paciente se verán aquí desde la fase 2.</p>
+            {historial !== null && (
+              <div className="ficha__bloque">
+                <p className="ficha__titulo"><Icon name="recipe" size={15} /> Historial de recetas</p>
+                {historial.length === 0 ? <p className="ficha__texto t-muted">Aún no tiene recetas.</p> : (
+                  <ul className="historial">
+                    {historial.slice(0, 8).map((r, i) => (
+                      <li key={r.id} className={i === 0 ? 'is-ultima' : ''}>
+                        <span className="historial__punto" aria-hidden />
+                        <div className="historial__txt">
+                          <b>{r.codigo} · {fechaDia(r.fechaReceta)}</b> <Insignia tono={ESTADO_RECETA[r.estado]?.tono ?? 'neutral'}>{ESTADO_RECETA[r.estado]?.texto ?? r.estado}</Insignia>
+                          <small>{r.medico ?? 'Sin médico'} · {r.resumen}</small>
+                        </div>
+                        <span className="acciones-fila">
+                          <Boton size="sm" variant="ghost" onClick={() => navegar(`/atencion/recetas?id=${r.id}`)}>Ver</Boton>
+                          {puede('recetas_medicas.registrar') && r.estado !== 'ANULADA' && <Boton size="sm" icono="sync" onClick={() => navegar(`/atencion?repetir=${r.id}`)}>Repetir</Boton>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Dialogo>

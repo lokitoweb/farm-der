@@ -12,6 +12,8 @@ export interface Producto {
   precioConIgv: number; precioNeto: number; costoUnitario: number;
   margen: number; margenObjetivo: number; vendidos30d: number; stock: number;
   mermaPct: number; estado: string; imagenUrl?: string | null;
+  /** Farmacia (fase 1): TERMINADO (de proveedor) o ELABORADO (se prepara con una fórmula). */
+  tipo?: 'TERMINADO' | 'ELABORADO'; marca?: string; laboratorio?: string; requiereReceta?: boolean;
   /** Sub-receta: insumo que produce (masa madre). No se vende. */
   insumoId?: string | null;
   /** SKU de la unidad y presentaciones de venta adicionales (paquete x 6) con su precio. */
