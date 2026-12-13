@@ -4,6 +4,7 @@ import { useApp } from '@/core/app-state';
 import { useCatalogos } from '@/core/catalogos';
 import { Boton, Encabezado, Insignia, Tarjeta, TablaEsqueleto, TarjetaTitulo, Vacio } from '@/ui/primitives';
 import { Icon } from '@/ui/icons';
+import { Dialogo } from '@/ui/Dialogo';
 
 interface Parametro { clave: string; valor: string; tipo: string; descripcion: string }
 
@@ -11,8 +12,6 @@ const ETIQUETAS: Record<string, string> = {
   igv: 'IGV vigente',
   moneda: 'Moneda',
   margen_objetivo_global: 'Margen objetivo global',
-  permitir_saldo_negativo: 'Permitir saldo negativo',
-  hora_corte_mismo_dia: 'Hora de corte para entrega el mismo día',
 };
 
 export function Parametros() {
@@ -66,14 +65,14 @@ export function Parametros() {
     return p.valor;
   };
 
+  const actual = filas.find((p) => p.clave === editando);
+
   return (
     <>
       <Encabezado
         titulo="Parámetros del sistema"
         descripcion="Lo que se cambia aquí afecta a todo el sistema de inmediato. Cada cambio queda registrado con su valor anterior."
       />
-
-      {error && <div className="aviso aviso--danger"><span className="aviso__icono">!</span><div><strong>No se pudo aplicar</strong><p>{error}</p></div></div>}
 
       <div className="grid grid--12">
         <Tarjeta className="col-8" padding="none">
@@ -110,29 +109,10 @@ export function Parametros() {
                       </td>
                       <td><span className="mono t-muted">{p.clave}</span></td>
                       <td className="t-right">
-                        {editando === p.clave ? (
-                          <input
-                            className="field__input field__input--mini"
-                            value={valor}
-                            onChange={(e) => setValor(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === 'Enter') void guardar(); }}
-                            autoFocus
-                          />
-                        ) : (
-                          <strong>{formatear(p)}</strong>
-                        )}
+                        <strong>{formatear(p)}</strong>
                       </td>
                       <td className="t-right">
-                        {editando === p.clave ? (
-                          <div className="acciones-fila">
-                            <Boton size="sm" variant="primary" onClick={() => void guardar()} disabled={guardando}>
-                              {guardando ? '…' : 'Guardar'}
-                            </Boton>
-                            <Boton size="sm" variant="ghost" onClick={() => setEditando(null)}>Cancelar</Boton>
-                          </div>
-                        ) : (
-                          <Boton size="sm" icono="settings" onClick={() => abrir(p)}>Editar</Boton>
-                        )}
+                        <Boton size="sm" icono="settings" onClick={() => abrir(p)}>Editar</Boton>
                       </td>
                     </tr>
                   ))}
@@ -172,6 +152,37 @@ export function Parametros() {
           </div>
         </Tarjeta>
       </div>
+      <Dialogo
+        abierto={!!actual}
+        titulo={actual ? (ETIQUETAS[actual.clave] ?? actual.clave) : ''}
+        descripcion={actual?.descripcion}
+        onCerrar={() => setEditando(null)}
+        acciones={<>
+          <Boton variant="ghost" onClick={() => setEditando(null)}>Cancelar</Boton>
+          <Boton variant="primary" onClick={() => void guardar()} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</Boton>
+        </>}
+      >
+        {actual && (
+          <div className="form">
+            <label className="field">
+              <span className="field__label">Valor{actual.tipo === 'porcentaje' ? ' (fracción: 0.18 = 18 %)' : ''}</span>
+              {actual.tipo === 'booleano' ? (
+                <select className="field__input" value={valor} onChange={(e) => setValor(e.target.value)}>
+                  <option value="true">Sí</option>
+                  <option value="false">No</option>
+                </select>
+              ) : actual.valor.length > 40 ? (
+                <textarea className="field__input" rows={4} value={valor} onChange={(e) => setValor(e.target.value)} autoFocus />
+              ) : (
+                <input className="field__input" value={valor} onChange={(e) => setValor(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') void guardar(); }} autoFocus />
+              )}
+            </label>
+            <p className="t-muted">Valor actual: <strong>{formatear(actual)}</strong> · clave <span className="mono">{actual.clave}</span></p>
+            {error && <div className="aviso aviso--danger"><span className="aviso__icono">!</span><div><strong>No se pudo aplicar</strong><p>{error}</p></div></div>}
+          </div>
+        )}
+      </Dialogo>
       <Series />
     </>
   );

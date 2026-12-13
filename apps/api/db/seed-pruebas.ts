@@ -311,7 +311,7 @@ async function main() {
       ['venta_stock_descuento_maximo', '0', 'porcentaje', 'Venta de stock: cuánto puede bajar el vendedor el precio de lista sin aprobación (0 = toda rebaja la aprueba el Gerente; 0.10 = hasta 10 % sin aprobación)'],
       ['excluir_pan_vencido', 'true', 'booleano', 'El pan vencido no se vende ni se aparta: deja de contar como disponible hasta que Almacén lo retira'],
       ['ofertas_pedido_cliente', 'false', 'booleano', 'El cliente puede tomar ofertas desde la app (false = solo ve el aviso con precio y unidades; la venta la registra el vendedor)'],
-      ['dias_alerta_vencimiento_pan', '1', 'numero', 'Días antes del vencimiento de un lote de pan para avisar a Almacén (0 = el mismo día)'],
+      ['dias_alerta_vencimiento_producto', '30', 'numero', 'Días antes del vencimiento de un lote de producto para avisar a Almacén (0 = el mismo día)'],
       ['factura_max_mb', '3', 'numero', 'Tamaño máximo del PDF de la factura de SUNAT que se sube a un pedido (MB)'],
       ['dias_pago_entrega', '2', 'numero', 'Al entregar sin pago completo: días que se proponen para la fecha en que el cliente paga (el vendedor la puede cambiar)'],
       ['dias_pago_entrega_max', '7', 'numero', 'Al entregar sin pago completo: días máximos para la fecha de pago que elige el vendedor (un cliente a crédito puede llegar hasta sus días de crédito)'],
@@ -671,7 +671,7 @@ async function main() {
       ('etiqueta_mostrar_telefono', 'false', 'booleano', 'Teléfono en la etiqueta'), ('etiqueta_ancho_mm', '80', 'numero', 'Ancho de etiqueta'),
       ('etiqueta_alto_mm', '45', 'numero', 'Alto de etiqueta'), ('preparacion_tolerancia_consumo', '0.10', 'porcentaje', 'Tolerancia de consumo'),
       ('boleta_monto_identificacion', '700', 'numero', 'Boleta con DNI desde'), ('factura_exigir_ruc_activo', 'true', 'booleano', 'Factura con RUC activo'),
-      ('pos_permitir_sin_stock', 'false', 'booleano', 'Vender sin stock'), ('cotizacion_dias_vigencia', '7', 'numero', 'Vigencia de cotización')
+      ('cotizacion_dias_vigencia', '7', 'numero', 'Vigencia de cotización')
       ON CONFLICT (clave) DO NOTHING`);
     await c.query('COMMIT');
 

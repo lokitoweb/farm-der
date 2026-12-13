@@ -11,8 +11,8 @@ const dma = (x: string | null) => (x ? x.split('-').reverse().join('/') : '—')
 const ESTADO = { VENCIDO: ['danger', 'Vencido'], VENCE_HOY: ['warn', 'Vence hoy'], VIGENTE: ['ok', 'Vigente'], SIN_VENCIMIENTO: ['neutral', 'Sin vencimiento'] } as const;
 
 /**
- * Pan por lote (respuesta del ingeniero): cada producción es un lote con su vencimiento (vida útil del producto).
- * El pan vencido ya no se vende ni se aparta; aquí Almacén lo retira (merma por vencimiento) y el stock queda al día.
+ * Lotes por vencer: cada ingreso de producto es un lote con su vencimiento.
+ * Lo vencido ya no se vende ni se aparta; aquí Almacén lo retira (merma por vencimiento) y el stock queda al día.
  */
 export function Vencimientos() {
   const { puede, refrescarDatos } = useApp();
@@ -41,9 +41,9 @@ export function Vencimientos() {
 
   return (
     <>
-      <Encabezado titulo="Pan por vencer" descripcion="Cada producción es un lote con su vencimiento · lo vencido no se vende: retíralo para que el stock quede al día"
+      <Encabezado titulo="Lotes por vencer" descripcion="Cada ingreso es un lote con su vencimiento · lo vencido no se vende: retíralo para que el stock quede al día"
         acciones={<>
-          <Boton icono="download" disabled={!filas.length} onClick={() => exportarExcel('pan-por-lote', filas.map((l) => ({ Producto: l.producto, Lote: l.lote, Ingreso: l.ingreso, 'Días en almacén': l.diasEnAlmacen, Vence: l.vence ?? '', Quedan: l.saldo, Estado: ESTADO[l.estado][1] })))}>Excel</Boton>
+          <Boton icono="download" disabled={!filas.length} onClick={() => exportarExcel('lotes-por-vencer', filas.map((l) => ({ Producto: l.producto, Lote: l.lote, Ingreso: l.ingreso, 'Días en almacén': l.diasEnAlmacen, Vence: l.vence ?? '', Quedan: l.saldo, Estado: ESTADO[l.estado][1] })))}>Excel</Boton>
           {puede('inventario.mover') && <Boton variant="danger" disabled={ocupado || !vencidos.length} onClick={() => void retirar()}>Retirar todo lo vencido ({num(total(vencidos))})</Boton>}
         </>} />
       {aviso && <div className={`aviso aviso--${aviso.tono}`} role="status"><span className="aviso__icono">{aviso.tono === 'ok' ? '✓' : '!'}</span><div><p>{aviso.texto}</p></div></div>}
@@ -66,7 +66,7 @@ export function Vencimientos() {
         <div className="toolbar"><Segmentado valor={vista} onChange={setVista} opciones={[{ id: 'atencion', etiqueta: 'Vencido y por vencer' }, { id: 'todos', etiqueta: 'Todos los lotes' }]} /></div>
         {error ? <Vacio titulo="No se pudo cargar" detalle={error} onReintentar={() => void cargar()} />
           : lotes === null ? <TablaEsqueleto columnas={7} />
-          : !filas.length ? <Vacio titulo={vista === 'atencion' ? 'Nada vencido ni por vencer' : 'No hay pan en el almacén'} icono="box" />
+          : !filas.length ? <Vacio titulo={vista === 'atencion' ? 'Nada vencido ni por vencer' : 'No hay lotes en el almacén'} icono="box" />
           : <div className="table-wrap"><table className="table">
               <thead><tr><th>Producto</th><th>Lote</th><th>Ingreso</th><th className="t-right">Días en almacén</th><th>Vence</th><th className="t-right">Quedan</th><th className="t-right">Estado</th></tr></thead>
               <tbody>{filas.map((l) => <tr key={l.id}><td><strong>{l.producto}</strong><div className="t-muted mono">{l.codigo}</div></td><td className="mono">{l.lote}</td>

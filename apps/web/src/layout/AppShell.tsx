@@ -98,7 +98,7 @@ export function AppShell() {
             </button>
             <nav className="crumbs" aria-label="Ruta">
               {grupo && <span className="crumbs__item">{grupo}</span>}
-              {item && <><Icon name="chevron" size={12} /><span className="crumbs__item crumbs__item--actual">{item.etiqueta}</span></>}
+              {item && <>{grupo && <Icon name="chevron" size={12} />}<span className="crumbs__item crumbs__item--actual">{item.etiqueta}</span></>}
             </nav>
           </div>
 

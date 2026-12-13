@@ -1993,7 +1993,7 @@ html[data-menu="claro"] :is(.perfil:hover, .perfil__btn:hover, .sidebar__fijar:h
 html[data-menu="claro"] .brandmark--dark .brandmark__word { color: #2B1D16; }
 html[data-menu="claro"] .brandmark--dark .brandmark__pill { background: #2B1D16; color: #FBF7F0; }
 
-/* Cifras de estado (Pan por vencer): Vencido, Vence hoy y Vigente cada una en su color, siempre distinguibles. */
+/* Cifras de estado (Lotes por vencer): Vencido, Vence hoy y Vigente cada una en su color, siempre distinguibles. */
 :is(.t-estado--danger, .mini-stat b.t-estado--danger) { color: var(--dm-state-danger); }
 :is(.t-estado--warn, .mini-stat b.t-estado--warn) { color: var(--dm-state-warn); }
 :is(.t-estado--ok, .mini-stat b.t-estado--ok) { color: var(--dm-state-ok); }

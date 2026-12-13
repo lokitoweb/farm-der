@@ -392,17 +392,17 @@ export async function rutasLotesProducto(app: FastifyInstance) {
   });
 }
 
-/** Pan: avisa una vez por lote que vence (o venció) y sigue en el almacén, para que Almacén lo retire a tiempo. */
+/** Productos: avisa una vez por lote que vence (o venció) y sigue en el almacén, para que Almacén lo retire a tiempo. */
 async function alertasVencimientoPan(): Promise<number> {
   const lotes = await tx(async (c) => (await c.query<{ producto: string; lote: string; vence: string; saldo: string; dias: number }>(`
     UPDATE core.lote_producto l SET alerta_en = now() FROM core.producto p
     WHERE l.id IN (SELECT id FROM core.lote_producto WHERE alerta_en IS NULL AND saldo > 0 AND vence_en IS NOT NULL
-                     AND vence_en <= core.hoy_lima() + coalesce((SELECT valor::int FROM core.parametro WHERE clave = 'dias_alerta_vencimiento_pan'), 1)
+                     AND vence_en <= core.hoy_lima() + coalesce((SELECT valor::int FROM core.parametro WHERE clave = 'dias_alerta_vencimiento_producto'), 30)
                    ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED) AND p.id = l.producto_id
     RETURNING p.nombre producto, l.lote, l.vence_en::text vence, l.saldo, (l.vence_en - core.hoy_lima()) dias`)).rows);
   for (const l of lotes) {
     const cuando = l.dias < 0 ? `venció hace ${-l.dias} día(s): retíralo` : l.dias === 0 ? 'vence hoy' : `vence en ${l.dias} día(s)`;
-    await notificar([{ permiso: 'alertas.stock' }, { permiso: 'ventas.stock' }], { tipo: 'stock', titulo: 'Pan por vencer', ruta: '/almacen/vencimientos',
+    await notificar([{ permiso: 'alertas.stock' }, { permiso: 'ventas.stock' }], { tipo: 'stock', titulo: 'Producto por vencer', ruta: '/almacen/vencimientos',
       cuerpo: `${l.producto} · lote ${l.lote}: ${cuando} (${l.vence}); quedan ${Math.floor(num(l.saldo))} unidades` });
   }
   return lotes.length;
