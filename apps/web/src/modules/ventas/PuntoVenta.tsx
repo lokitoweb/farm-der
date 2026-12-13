@@ -1,0 +1,282 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, urlApi } from '@/core/api';
+import { useApp } from '@/core/app-state';
+import { Boton, Insignia, Segmentado } from '@/ui/primitives';
+import { Dialogo } from '@/ui/Dialogo';
+import { Icon } from '@/ui/icons';
+import { money } from '@/core/format';
+import { imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
+
+interface Prod { id: string; codigo: string; sku: string | null; nombre: string; marca: string; laboratorio: string; tipo: string; afectacionIgv: string; requiereReceta: boolean; precio: number; stock: number; imagenUrl: string | null; categoria: string | null }
+interface Prep { id: string; codigo: string; cantidadTotal: string; unidad: string; formula: string; pacienteId: string | null; paciente: string | null; recetaId: string | null; receta: string | null; medicoId: string | null; precioSugerido: string | null; afectacionIgv: string }
+interface Linea { clave: string; productoId?: string; preparacionId?: string; nombre: string; detalle: string; precio: number; precioEditable: boolean; cantidad: number; max: number; descuento: number; afectacion: string; recetaId?: string | null; pacienteId?: string | null; medicoId?: string | null; requiereReceta?: boolean; imagenUrl?: string | null }
+interface Pago { medio: string; monto: string; referencia: string }
+interface Turno { id: string; codigo: string; montoInicial: number; ventas: number; esperado: Record<string, number> }
+type Comp = 'BOLETA' | 'FACTURA' | 'NOTA_PEDIDO' | 'CORTESIA';
+
+const MEDIOS = [{ id: 'EFECTIVO', txt: 'Efectivo', ref: false }, { id: 'YAPE', txt: 'Yape', ref: true }, { id: 'PLIN', txt: 'Plin', ref: true },
+  { id: 'TARJETA', txt: 'Tarjeta', ref: true }, { id: 'TRANSFERENCIA', txt: 'Transferencia', ref: true }];
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Punto de venta (RF-23): búsqueda por nombre, código o lector de barras, tarjetas con imagen, carrito a la derecha,
+ * venta de receta y mixta (productos + preparaciones), pago mixto y comprobante. Atajos: F4 buscar · F2 cobrar.
+ */
+export function PuntoVenta() {
+  const { puede, agencia } = useApp();
+  const [turno, setTurno] = useState<Turno | null | undefined>(undefined);
+  const [inicial, setInicial] = useState('0');
+  const [q, setQ] = useState('');
+  const [vista, setVista] = useState<'productos' | 'preparaciones'>('productos');
+  const [prods, setProds] = useState<Prod[]>([]);
+  const [preps, setPreps] = useState<Prep[]>([]);
+  const [lineas, setLineas] = useState<Linea[]>([]);
+  const [comp, setComp] = useState<Comp>('BOLETA');
+  const [cli, setCli] = useState({ tipoDoc: '-', numero: '', nombre: '', direccion: '' });
+  const [consultando, setConsultando] = useState(false);
+  const [pagos, setPagos] = useState<Pago[]>([{ medio: 'EFECTIVO', monto: '', referencia: '' }]);
+  const [error, setError] = useState<string | null>(null);
+  const [cobrando, setCobrando] = useState(false);
+  const [hecho, setHecho] = useState<{ comprobante: DatosComprobante; vuelto: number } | null>(null);
+  const buscar = useRef<HTMLInputElement>(null);
+
+  const cargarTurno = () => api<Turno | null>('/caja/turno').then(setTurno).catch(() => setTurno(null));
+  useEffect(() => { void cargarTurno(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => { api<Prod[]>(`/pos/catalogo?q=${encodeURIComponent(q.trim())}`).then(setProds).catch((e: Error) => setError(e.message)); }, 200);
+    return () => clearTimeout(t);
+  }, [q]);
+  const cargarPreps = () => api<Prep[]>('/pos/preparaciones').then(setPreps).catch(() => {});
+  useEffect(() => { void cargarPreps(); }, []);
+
+  // Atajos de teclado del mostrador.
+  const cobrarRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'F4') { e.preventDefault(); buscar.current?.focus(); }
+      if (e.key === 'F2') { e.preventDefault(); cobrarRef.current(); }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+
+  const agregar = useCallback((p: Prod) => {
+    setError(null);
+    if (p.stock <= 0) { setError(`${p.nombre} no tiene stock vigente en ${agencia?.nombre ?? 'tu agencia'}.`); return; }
+    setLineas((l) => {
+      const ya = l.find((x) => x.productoId === p.id);
+      if (ya) return l.map((x) => (x === ya ? { ...x, cantidad: Math.min(x.max, x.cantidad + 1) } : x));
+      return [...l, { clave: p.id, productoId: p.id, nombre: p.nombre, detalle: [p.marca, p.laboratorio].filter(Boolean).join(' · '), precio: p.precio, precioEditable: false,
+        cantidad: 1, max: p.stock, descuento: 0, afectacion: p.afectacionIgv, requiereReceta: p.requiereReceta, imagenUrl: p.imagenUrl }];
+    });
+  }, [agencia]);
+  const agregarPrep = (p: Prep) => {
+    setError(null);
+    if (lineas.some((x) => x.preparacionId === p.id)) return;
+    if (lineas.some((x) => x.pacienteId && p.pacienteId && x.pacienteId !== p.pacienteId)) { setError('Esa preparación es de otro paciente: véndela en otra venta.'); return; }
+    setLineas((l) => [...l, { clave: p.id, preparacionId: p.id, nombre: p.formula, detalle: `${p.codigo} · ${p.paciente ?? ''} · ${p.receta ?? ''}`, precio: p.precioSugerido ? Number(p.precioSugerido) : 0,
+      precioEditable: !p.precioSugerido, cantidad: 1, max: 1, descuento: 0, afectacion: p.afectacionIgv, recetaId: p.recetaId, pacienteId: p.pacienteId, medicoId: p.medicoId }]);
+  };
+  // Lector de código de barras: escribe el código y Enter.
+  const alEnter = () => {
+    const t = q.trim().toLowerCase();
+    const exacto = prods.find((p) => (p.sku ?? '').toLowerCase() === t || p.codigo.toLowerCase() === t);
+    if (exacto) { agregar(exacto); setQ(''); } else if (prods.length === 1) { agregar(prods[0]); setQ(''); }
+  };
+
+  const total = r2(lineas.reduce((s, l) => s + l.precio * l.cantidad - l.descuento, 0));
+  const igv = r2(lineas.filter((l) => l.afectacion === '10').reduce((s, l) => { const b = l.precio * l.cantidad - l.descuento; return s + b - b / 1.18; }, 0));
+  const cortesia = comp === 'CORTESIA';
+  const pagado = r2(pagos.reduce((s, p) => s + (Number(p.monto) || 0), 0));
+  const vuelto = r2(pagado - total);
+  const receta = lineas.find((l) => l.recetaId)?.recetaId ?? null;
+  const pacienteId = lineas.find((l) => l.pacienteId)?.pacienteId ?? null;
+  const medicoId = lineas.find((l) => l.medicoId)?.medicoId ?? null;
+  const faltaReceta = lineas.some((l) => l.requiereReceta) && !receta;
+  const listo = Boolean(turno) && lineas.length > 0 && !faltaReceta && (cortesia || pagado >= total - 0.001) && lineas.every((l) => !l.precioEditable || l.precio > 0 || cortesia)
+    && (comp !== 'FACTURA' || (cli.tipoDoc === 'RUC' && cli.numero.length === 11 && cli.nombre && cli.direccion));
+
+  const consultar = async () => {
+    if (cli.tipoDoc !== 'DNI' && cli.tipoDoc !== 'RUC') return;
+    setConsultando(true); setError(null);
+    try {
+      const d = await api<{ nombre: string; direccion: string; estado: string; condicion: string; simulado?: boolean }>(`/consultas/${cli.tipoDoc.toLowerCase()}/${cli.numero}`);
+      setCli((c) => ({ ...c, nombre: d.nombre, direccion: d.direccion || c.direccion }));
+      if (cli.tipoDoc === 'RUC' && d.estado && (d.estado !== 'ACTIVO' || (d.condicion && d.condicion !== 'HABIDO'))) setError(`RUC ${d.estado} / ${d.condicion}: no se podrá facturar.`);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Sin datos: escríbelos a mano.'); }
+    finally { setConsultando(false); }
+  };
+
+  const cobrar = async () => {
+    if (!listo || cobrando) return;
+    setCobrando(true); setError(null);
+    try {
+      const r = await api<{ id: string; comprobanteId: string; vuelto: number; estadoSunat: string; mensajeSunat: string }>('/pos/ventas', {
+        method: 'POST', conIdempotencia: true, body: {
+          comprobante: comp, cliente: cli, pacienteId, medicoId, recetaId: receta,
+          lineas: lineas.map((l) => ({ ...(l.productoId && !l.preparacionId ? { productoId: l.productoId } : { preparacionId: l.preparacionId }), cantidad: l.cantidad, descuento: l.descuento,
+            ...(l.precioEditable ? { precio: l.precio } : {}) })),
+          pagos: cortesia ? [] : pagos.filter((p) => Number(p.monto) > 0).map((p) => ({ medio: p.medio, monto: Number(p.monto), referencia: p.referencia })),
+        },
+      });
+      const c = await api<DatosComprobante>(`/facturacion/comprobantes/${r.comprobanteId}`);
+      setHecho({ comprobante: c, vuelto: r.vuelto });
+      setLineas([]); setPagos([{ medio: 'EFECTIVO', monto: '', referencia: '' }]); setCli({ tipoDoc: '-', numero: '', nombre: '', direccion: '' }); setComp('BOLETA');
+      void cargarTurno(); void cargarPreps();
+      api<Prod[]>(`/pos/catalogo?q=${encodeURIComponent(q.trim())}`).then(setProds).catch(() => {});
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo registrar la venta.'); }
+    finally { setCobrando(false); }
+  };
+  cobrarRef.current = () => void cobrar();
+
+  const prepsVisibles = useMemo(() => preps.filter((p) => !q.trim() || `${p.codigo} ${p.formula} ${p.paciente ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())), [preps, q]);
+
+  if (turno === undefined) return <p className="t-muted">Cargando…</p>;
+  if (!turno) {
+    return (
+      <div className="pos-sin-turno">
+        <span className="pos-sin-turno__icono"><Icon name="wallet" size={30} /></span>
+        <h2>Abre tu turno de caja</h2>
+        <p>Cada venta queda en tu turno de {agencia?.nombre}. Indica el sencillo con el que empiezas.</p>
+        <div className="acciones-fila" style={{ justifyContent: 'center' }}>
+          <input className="field__input" style={{ width: 140, textAlign: 'right' }} type="number" min="0" step="0.1" value={inicial} onChange={(e) => setInicial(e.target.value)} aria-label="Monto inicial" />
+          <Boton variant="primary" icono="check" disabled={!puede('caja.turno')} onClick={() => void api('/caja/turno/abrir', { method: 'POST', body: { montoInicial: Number(inicial) || 0 } }).then(cargarTurno).catch((e: Error) => setError(e.message))}>Abrir turno</Boton>
+        </div>
+        {error && <p className="form__error">{error}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="pos">
+      <section className="pos__catalogo">
+        <div className="pos__barra">
+          <div className="pos__buscar">
+            <Icon name="search" size={18} />
+            <input ref={buscar} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && alEnter()}
+              placeholder="Nombre, marca, código o escanea el código de barras (F4)" aria-label="Buscar producto" />
+          </div>
+          <Segmentado valor={vista} onChange={setVista} opciones={[{ id: 'productos', etiqueta: 'Productos' }, { id: 'preparaciones', etiqueta: `Preparaciones listas${preps.length ? ` (${preps.length})` : ''}` }]} />
+        </div>
+        {vista === 'productos' ? (
+          <div className="pos__grilla">
+            {prods.map((p) => (
+              <button key={p.id} type="button" className={`pos-prod ${p.stock <= 0 ? 'is-agotado' : ''}`} onClick={() => agregar(p)}>
+                <span className="pos-prod__img">{p.imagenUrl ? <img src={urlApi(p.imagenUrl)} alt="" loading="lazy" /> : <Icon name={p.tipo === 'ELABORADO' ? 'flask' : 'capsule'} size={30} />}</span>
+                <span className="pos-prod__nombre">{p.nombre}</span>
+                <span className="pos-prod__marca">{p.marca || p.categoria || ' '}</span>
+                <span className="pos-prod__pie"><b>{money(p.precio)}</b>{p.stock > 0 ? <small>{p.stock} en stock</small> : <small className="t-neg">Agotado</small>}</span>
+                {p.requiereReceta && <span className="pos-prod__rx" title="Requiere receta">Rx</span>}
+              </button>
+            ))}
+            {prods.length === 0 && <p className="t-muted">Sin productos para esa búsqueda.</p>}
+          </div>
+        ) : (
+          <div className="pos__preps">
+            {prepsVisibles.map((p) => (
+              <button key={p.id} type="button" className="pos-prep" onClick={() => agregarPrep(p)}>
+                <span className="pos-prep__icono"><Icon name="flask" size={20} /></span>
+                <span><b>{p.formula}</b><small>{p.codigo} · {Number(p.cantidadTotal)} {p.unidad.toLowerCase()} · {p.paciente}{p.receta ? ` · ${p.receta}` : ''}</small></span>
+                <span>{p.precioSugerido ? money(Number(p.precioSugerido)) : <small className="t-muted">precio a indicar</small>}</span>
+              </button>
+            ))}
+            {prepsVisibles.length === 0 && <p className="t-muted">No hay preparaciones verificadas por entregar en tu agencia.</p>}
+          </div>
+        )}
+      </section>
+
+      <aside className="pos__carrito">
+        <div className="pos__turno"><Icon name="clock" size={14} /> {turno.codigo} · {turno.ventas} venta(s) · {agencia?.nombre}</div>
+        <div className="pos__lineas">
+          {lineas.length === 0 ? <p className="pos__vacio"><Icon name="tag" size={22} /> Agrega productos o preparaciones</p> : lineas.map((l) => (
+            <div key={l.clave} className="pos-linea">
+              <div className="pos-linea__txt"><b>{l.nombre}</b><small>{l.detalle}</small>{l.requiereReceta && !receta && <small className="t-neg">Requiere receta</small>}</div>
+              <div className="pos-linea__cant">
+                {!l.preparacionId && <><button type="button" aria-label="Menos" onClick={() => setLineas((x) => x.map((y) => (y === l ? { ...y, cantidad: Math.max(1, y.cantidad - 1) } : y)))}>−</button>
+                  <span>{l.cantidad}</span>
+                  <button type="button" aria-label="Más" onClick={() => setLineas((x) => x.map((y) => (y === l ? { ...y, cantidad: Math.min(y.max, y.cantidad + 1) } : y)))}>+</button></>}
+              </div>
+              <div className="pos-linea__precio">
+                {l.precioEditable ? <input className="field__input" type="number" min="0" step="0.1" value={l.precio || ''} placeholder="Precio" onChange={(e) => setLineas((x) => x.map((y) => (y === l ? { ...y, precio: Number(e.target.value) } : y)))} aria-label="Precio" />
+                  : <b>{money(l.precio * l.cantidad - l.descuento)}</b>}
+                <input className="pos-linea__desc" type="number" min="0" step="0.1" value={l.descuento || ''} placeholder="Desc." title="Descuento en S/"
+                  onChange={(e) => setLineas((x) => x.map((y) => (y === l ? { ...y, descuento: Number(e.target.value) || 0 } : y)))} aria-label="Descuento" />
+              </div>
+              <button type="button" className="pos-linea__quitar" aria-label="Quitar" onClick={() => setLineas((x) => x.filter((y) => y !== l))}><Icon name="close" size={14} /></button>
+            </div>
+          ))}
+        </div>
+
+        <div className="pos__comprobante">
+          <div className="segmentado segmentado--sm pos__tipos" role="group" aria-label="Comprobante">
+            {(['BOLETA', 'FACTURA', 'NOTA_PEDIDO', ...(puede('pos.cortesia') ? ['CORTESIA'] : [])] as Comp[]).map((t) => (
+              <button key={t} type="button" className={comp === t ? 'is-activo' : ''} aria-pressed={comp === t}
+                onClick={() => { setComp(t); if (t === 'FACTURA') setCli((c) => ({ ...c, tipoDoc: 'RUC' })); }}>
+                {t === 'NOTA_PEDIDO' ? 'Nota de pedido' : t === 'CORTESIA' ? 'Cortesía' : t === 'BOLETA' ? 'Boleta' : 'Factura'}</button>))}
+          </div>
+          <div className="pos__cliente">
+            <select className="field__input" value={cli.tipoDoc} onChange={(e) => setCli({ ...cli, tipoDoc: e.target.value })} aria-label="Tipo de documento" disabled={comp === 'FACTURA'}>
+              <option value="-">Sin documento</option><option value="DNI">DNI</option><option value="CE">CE</option><option value="RUC">RUC</option></select>
+            {cli.tipoDoc !== '-' && <>
+              <input className="field__input" inputMode="numeric" maxLength={cli.tipoDoc === 'RUC' ? 11 : cli.tipoDoc === 'DNI' ? 8 : 12} value={cli.numero}
+                onChange={(e) => setCli({ ...cli, numero: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '') })} onKeyDown={(e) => e.key === 'Enter' && void consultar()} placeholder="Número" aria-label="Número de documento" />
+              {puede('consultas.documento') && (cli.tipoDoc === 'DNI' || cli.tipoDoc === 'RUC') && <Boton size="sm" icono="search" disabled={consultando} onClick={() => void consultar()}>{consultando ? '…' : 'Buscar'}</Boton>}
+            </>}
+          </div>
+          {cli.tipoDoc !== '-' && <input className="field__input" value={cli.nombre} onChange={(e) => setCli({ ...cli, nombre: e.target.value })} placeholder={cli.tipoDoc === 'RUC' ? 'Razón social' : 'Nombre'} aria-label="Nombre o razón social" />}
+          {comp === 'FACTURA' && <input className="field__input" value={cli.direccion} onChange={(e) => setCli({ ...cli, direccion: e.target.value })} placeholder="Dirección fiscal" aria-label="Dirección" />}
+        </div>
+
+        <div className="pos__totales">
+          {igv > 0 && <div><span>IGV incluido</span><span>{money(igv)}</span></div>}
+          <div className="pos__total"><span>Total</span><b>{money(cortesia ? 0 : total)}</b></div>
+          {cortesia && <small className="t-muted">Cortesía: valor {money(total)} sin cobro</small>}
+        </div>
+
+        {!cortesia && (
+          <div className="pos__pagos">
+            {pagos.map((p, i) => {
+              const m = MEDIOS.find((x) => x.id === p.medio);
+              return (
+                <div key={i} className="pos-pago">
+                  <select className="field__input" value={p.medio} onChange={(e) => setPagos((l) => l.map((x, k) => (k === i ? { ...x, medio: e.target.value } : x)))} aria-label="Medio de pago">
+                    {MEDIOS.map((x) => <option key={x.id} value={x.id}>{x.txt}</option>)}</select>
+                  <input className="field__input" type="number" min="0" step="0.1" value={p.monto} placeholder={money(Math.max(0, total - pagado + (Number(p.monto) || 0)))}
+                    onChange={(e) => setPagos((l) => l.map((x, k) => (k === i ? { ...x, monto: e.target.value } : x)))} aria-label="Monto" />
+                  {m?.ref && <input className="field__input" value={p.referencia} placeholder="N.° operación" onChange={(e) => setPagos((l) => l.map((x, k) => (k === i ? { ...x, referencia: e.target.value } : x)))} aria-label="Número de operación" />}
+                  {pagos.length > 1 && <button type="button" className="pos-linea__quitar" aria-label="Quitar pago" onClick={() => setPagos((l) => l.filter((_, k) => k !== i))}><Icon name="close" size={14} /></button>}
+                </div>
+              );
+            })}
+            <div className="acciones-fila" style={{ justifyContent: 'space-between' }}>
+              <Boton size="sm" onClick={() => setPagos((l) => [...l, { medio: 'YAPE', monto: '', referencia: '' }])}>+ Otro medio</Boton>
+              <Boton size="sm" onClick={() => setPagos([{ medio: 'EFECTIVO', monto: String(total), referencia: '' }])}>Efectivo exacto</Boton>
+            </div>
+            {pagado > 0 && <div className={`pos__vuelto ${vuelto < -0.001 ? 'is-falta' : ''}`}>{vuelto < -0.001 ? `Falta ${money(-vuelto)}` : `Vuelto ${money(vuelto)}`}</div>}
+          </div>
+        )}
+        {faltaReceta && <p className="form__error"><Icon name="alert" size={14} /> Un producto requiere receta: agrega la preparación de la receta o véndelo desde Recetas médicas.</p>}
+        {error && <p className="form__error" role="alert"><Icon name="alert" size={14} /> {error}</p>}
+        <button type="button" className="pos__cobrar" disabled={!listo || cobrando} onClick={() => void cobrar()}>
+          {cobrando ? 'Registrando…' : <>Cobrar {money(cortesia ? 0 : total)} <small>F2</small></>}
+        </button>
+      </aside>
+
+      {hecho && (
+        <Dialogo abierto titulo={`${NOMBRE_TIPO[hecho.comprobante.tipo] ?? hecho.comprobante.tipo} ${hecho.comprobante.serie}-${hecho.comprobante.numero}`}
+          descripcion={hecho.comprobante.codigoSunat ? `SUNAT: ${hecho.comprobante.estadoSunat === 'ACEPTADO' ? 'aceptado' : hecho.comprobante.estadoSunat.toLowerCase()} · ${hecho.comprobante.sunatMensaje}` : 'Documento interno'}
+          onCerrar={() => { setHecho(null); buscar.current?.focus(); }}
+          acciones={<><Boton icono="download" onClick={() => { try { imprimirTicket(hecho.comprobante); } catch (e) { setError((e as Error).message); } }}>Imprimir ticket</Boton>
+            <Boton variant="primary" icono="plus" onClick={() => { setHecho(null); buscar.current?.focus(); }}>Nueva venta</Boton></>}>
+          <div className="pos-ok">
+            <span className="pos-ok__icono"><Icon name="check" size={26} /></span>
+            <b>{money(hecho.comprobante.totales.total)}</b>
+            {hecho.vuelto > 0 && <p className="pos-ok__vuelto">Vuelto: {money(hecho.vuelto)}</p>}
+            {hecho.comprobante.estadoSunat === 'PENDIENTE' && <Insignia tono="warn">Se reenviará a SUNAT automáticamente</Insignia>}
+            {hecho.comprobante.estadoSunat === 'RECHAZADO' && <Insignia tono="danger">Rechazado: revísalo en Comprobantes</Insignia>}
+          </div>
+        </Dialogo>
+      )}
+    </div>
+  );
+}

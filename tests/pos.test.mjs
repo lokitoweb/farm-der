@@ -1,0 +1,219 @@
+// node tests/correr.mjs tests/pos.test.mjs
+// Fase 4 · Punto de venta: turno de caja, stock FEFO por agencia, pago mixto, comprobantes (boleta, factura, nota de pedido,
+// cortesía), facturación simulada, nota de crédito al anular, correlativos sin saltos, consulta DNI/RUC y cierre con arqueo.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomInt, randomUUID } from 'node:crypto';
+import { sql, sqlScript } from './_sql.mjs';
+
+const B = process.env.API ?? 'http://127.0.0.1:3021/api/v1';
+const pedir = (t, m, ruta, body, extra = {}) => fetch(B + ruta, {
+  method: m, headers: { ...(t ? { Authorization: 'Bearer ' + t } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), ...extra },
+  body: body ? JSON.stringify(body) : undefined,
+}).then(async (r) => ({ s: r.status, b: await r.json().catch(() => null) }));
+async function token(u) {
+  for (let i = 0; i < 10; i++) {
+    const r = await pedir(null, 'POST', '/auth/login', { usuario: u, clave: 'dermofarm' });
+    if (r.s !== 429) return r.b.accessToken;
+    await new Promise((ok) => setTimeout(ok, 7000));
+  }
+  throw new Error('login bloqueado');
+}
+const suf = String(randomInt(1e6));
+const almProd = () => sql("SELECT core.almacen_principal('PRODUCTOS')");
+const lote = (prod, l) => Number(sql(`SELECT coalesce(sum(saldo),0) FROM core.lote_producto WHERE producto_id = '${prod}' AND lote = '${l}'`));
+/** Producto terminado con lotes en el almacén de productos de la agencia principal. */
+async function producto(adm, nombre, precio, lotes, extra = {}) {
+  const cat = sql('SELECT id FROM core.categoria ORDER BY orden LIMIT 1');
+  const id = (await pedir(adm, 'POST', '/productos', { nombre: `${nombre} ${suf}`, categoriaId: cat, unidad: 'UNIDAD', precioConIgv: precio, tipo: 'TERMINADO', ...extra })).b.id;
+  let stock = 0;
+  for (const l of lotes) {
+    stock += l.cantidad;
+    sqlScript(`INSERT INTO core.movimiento_inventario (tipo,item_tipo,producto_id,documento,cantidad,costo_unitario,valor,saldo_cantidad,saldo_valor,cpp,almacen_id,lote,vence_en)
+      VALUES ('APERTURA','PRODUCTO','${id}','prueba',${l.cantidad},${precio / 3},${l.cantidad * precio / 3},${stock},${stock * precio / 3},${precio / 3},'${almProd()}','${l.lote}', core.hoy_lima() + ${l.dias});`);
+  }
+  sql(`UPDATE core.producto SET stock = ${stock}, costo_unitario = ${precio / 3} WHERE id = '${id}'`);
+  return id;
+}
+const rucValido = () => {
+  const b = '20' + String(randomInt(1e8)).padStart(8, '0');
+  const r = 11 - ([...b].reduce((s, d, i) => s + Number(d) * [5, 4, 3, 2, 7, 6, 5, 4, 3, 2][i], 0) % 11);
+  return b + String(r === 10 ? 0 : r === 11 ? 1 : r);
+};
+
+let ven, adm, crema, exonerado, conReceta;
+before(async () => {
+  [ven, adm] = await Promise.all(['cmedina', 'lbermudez'].map(token));
+  // Cierra turnos que hayan quedado de corridas anteriores.
+  sql(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now() WHERE estado = 'ABIERTO'`);
+  crema = await producto(adm, 'Crema hidratante', 20, [{ lote: 'CR-VENCIDO', cantidad: 50, dias: -1 }, { lote: 'CR-CERCA', cantidad: 3, dias: 30 }, { lote: 'CR-LEJOS', cantidad: 20, dias: 300 }]);
+  exonerado = await producto(adm, 'Producto exonerado', 10, [{ lote: 'EX-1', cantidad: 10, dias: 300 }], { afectacionIgv: '20' });
+  conReceta = await producto(adm, 'Producto con receta', 15, [{ lote: 'RX-1', cantidad: 10, dias: 300 }], { requiereReceta: true });
+  sql(`UPDATE core.configuracion SET valor = valor || '{"proveedor":"SIMULADO"}' WHERE clave IN ('facturacion','consultas')`);
+});
+after(() => { sql(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now() WHERE estado = 'ABIERTO'`); });
+
+const boleta = (lineas, pagos, extra = {}) => ({ comprobante: 'BOLETA', lineas, pagos, ...extra });
+
+test('sin turno abierto no se vende; un turno por cajero', async () => {
+  const r = await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: crema, cantidad: 1 }], [{ medio: 'EFECTIVO', monto: 20 }]));
+  assert.equal(r.s, 409);
+  assert.equal(r.b.codigo, 'SIN_TURNO');
+  assert.equal((await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 100 })).s, 201);
+  assert.equal((await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 100 })).s, 409);
+});
+
+test('boleta en efectivo: vuelto, stock FEFO vigente del almacén de la agencia y aceptación (simulada)', async () => {
+  const r = await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: crema, cantidad: 4 }], [{ medio: 'EFECTIVO', monto: 100 }]));
+  assert.equal(r.s, 201, JSON.stringify(r.b));
+  assert.equal(r.b.total, 80);
+  assert.equal(r.b.vuelto, 20);
+  assert.match(r.b.serie, /^B\d{3}$/);
+  assert.equal(r.b.estadoSunat, 'ACEPTADO');
+  assert.equal(lote(crema, 'CR-CERCA'), 0, 'sale primero el que vence antes');
+  assert.equal(lote(crema, 'CR-LEJOS'), 19);
+  assert.equal(lote(crema, 'CR-VENCIDO'), 50, 'nunca se vende un vencido');
+  assert.equal(sql(`SELECT sum(monto) FROM core.venta_pago WHERE venta_id = '${r.b.id}'`), '80.00', 'en caja queda lo cobrado, no lo entregado');
+  const c = await pedir(ven, 'GET', `/facturacion/comprobantes/${r.b.comprobanteId}`);
+  assert.equal(c.b.totales.igv, 12.2);
+  assert.equal(c.b.totales.gravada, 67.8);
+  assert.ok(c.b.qr.startsWith('data:image/png'), 'representación impresa con QR');
+});
+
+test('pago mixto con número de operación; pagos incompletos o sin referencia se rechazan', async () => {
+  const lineas = [{ productoId: crema, cantidad: 2 }];
+  assert.equal((await pedir(ven, 'POST', '/pos/ventas', boleta(lineas, [{ medio: 'EFECTIVO', monto: 10 }, { medio: 'YAPE', monto: 30 }]))).s, 422, 'Yape sin operación');
+  assert.equal((await pedir(ven, 'POST', '/pos/ventas', boleta(lineas, [{ medio: 'EFECTIVO', monto: 10 }]))).s, 422, 'incompleto');
+  assert.equal((await pedir(ven, 'POST', '/pos/ventas', boleta(lineas, [{ medio: 'YAPE', monto: 50, referencia: '123' }]))).s, 422, 'solo el efectivo da vuelto');
+  const ok = await pedir(ven, 'POST', '/pos/ventas', boleta(lineas, [{ medio: 'EFECTIVO', monto: 10 }, { medio: 'YAPE', monto: 30, referencia: 'OP-998877' }]));
+  assert.equal(ok.s, 201, JSON.stringify(ok.b));
+  assert.equal(sql(`SELECT forma_pago FROM core.venta WHERE id = '${ok.b.id}'`), 'MIXTO');
+});
+
+test('reglas: stock vigente, receta obligatoria, descuento máximo y boleta con DNI desde el umbral', async () => {
+  const s = await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: crema, cantidad: 30 }], [{ medio: 'EFECTIVO', monto: 600 }]));
+  assert.equal(s.s, 409, 'los vencidos no cuentan como stock');
+  assert.equal((await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: conReceta, cantidad: 1 }], [{ medio: 'EFECTIVO', monto: 15 }]))).b.codigo, 'REQUIERE_RECETA');
+  assert.equal((await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: crema, cantidad: 1, descuento: 5 }], [{ medio: 'EFECTIVO', monto: 15 }]))).s, 403, '25 % sin permiso');
+  sql(`UPDATE core.parametro SET valor = '50' WHERE clave = 'boleta_monto_identificacion'`);
+  const sinDni = await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: crema, cantidad: 3 }], [{ medio: 'EFECTIVO', monto: 60 }]));
+  assert.equal(sinDni.b.codigo, 'BOLETA_SIN_DOCUMENTO');
+  const conDni = await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: crema, cantidad: 3 }], [{ medio: 'EFECTIVO', monto: 60 }], { cliente: { tipoDoc: 'DNI', numero: '45678912', nombre: 'María Pérez' } }));
+  assert.equal(conDni.s, 201, JSON.stringify(conDni.b));
+  sql(`UPDATE core.parametro SET valor = '700' WHERE clave = 'boleta_monto_identificacion'`);
+});
+
+test('factura: RUC válido, razón social y dirección; IGV por afectación (gravado y exonerado)', async () => {
+  const lineas = [{ productoId: crema, cantidad: 1 }, { productoId: exonerado, cantidad: 2 }];
+  assert.equal((await pedir(ven, 'POST', '/pos/ventas', { comprobante: 'FACTURA', lineas, pagos: [{ medio: 'EFECTIVO', monto: 40 }], cliente: { tipoDoc: 'RUC', numero: '20123456780', nombre: 'X', direccion: 'Y' } })).s, 422);
+  const ruc = rucValido();
+  const f = await pedir(ven, 'POST', '/pos/ventas', { comprobante: 'FACTURA', lineas, pagos: [{ medio: 'TRANSFERENCIA', monto: 40, referencia: 'TRF-1' }],
+    cliente: { tipoDoc: 'RUC', numero: ruc, nombre: 'Clínica Dermatológica SAC', direccion: 'Av. Siempre Viva 123' } });
+  assert.equal(f.s, 201, JSON.stringify(f.b));
+  assert.match(f.b.serie, /^F\d{3}$/);
+  const c = (await pedir(ven, 'GET', `/facturacion/comprobantes/${f.b.comprobanteId}`)).b;
+  assert.equal(c.totales.exonerada, 20);
+  assert.equal(c.totales.gravada, 16.95);
+  assert.equal(c.totales.igv, 3.05);
+  assert.equal(c.totales.total, 40);
+  assert.equal(c.cliente.tipoDoc, '6');
+  assert.equal(sql(`SELECT count(*) FROM core.cliente WHERE doc_tipo = 'RUC' AND doc_numero = '${ruc}'`), '1', 'el cliente queda registrado');
+});
+
+test('cortesía: con permiso, sin pagos ni ingreso en caja, operación gratuita y descuenta stock', async () => {
+  assert.equal((await pedir(ven, 'POST', '/pos/ventas', { comprobante: 'CORTESIA', lineas: [{ productoId: crema, cantidad: 1 }] })).s, 403);
+  assert.equal((await pedir(adm, 'POST', '/caja/turno/abrir', { montoInicial: 0 })).s, 201);
+  const antes = lote(crema, 'CR-LEJOS');
+  const r = await pedir(adm, 'POST', '/pos/ventas', { comprobante: 'CORTESIA', lineas: [{ productoId: crema, cantidad: 1 }] });
+  assert.equal(r.s, 201, JSON.stringify(r.b));
+  assert.equal(r.b.total, 0);
+  assert.equal(sql(`SELECT op_gratuita FROM core.comprobante WHERE id = '${r.b.comprobanteId}'`), '20.00');
+  assert.equal(sql(`SELECT count(*) FROM core.venta_pago WHERE venta_id = '${r.b.id}'`), '0');
+  assert.equal(lote(crema, 'CR-LEJOS'), antes - 1);
+});
+
+test('nota de pedido → factura sin volver a registrar la venta', async () => {
+  const np = await pedir(ven, 'POST', '/pos/ventas', { comprobante: 'NOTA_PEDIDO', lineas: [{ productoId: exonerado, cantidad: 1 }], pagos: [{ medio: 'EFECTIVO', monto: 10 }] });
+  assert.equal(np.s, 201);
+  assert.equal(np.b.estadoSunat, 'NO_APLICA');
+  const conv = await pedir(ven, 'POST', `/facturacion/comprobantes/${np.b.comprobanteId}/convertir`, { tipo: 'FACTURA', cliente: { tipoDoc: 'RUC', numero: rucValido(), nombre: 'Empresa SAC', direccion: 'Lima' } });
+  assert.equal(conv.s, 201, JSON.stringify(conv.b));
+  assert.equal(sql(`SELECT estado FROM core.comprobante WHERE id = '${np.b.comprobanteId}'`), 'CONVERTIDO');
+  assert.equal((await pedir(ven, 'POST', `/facturacion/comprobantes/${np.b.comprobanteId}/convertir`, { tipo: 'BOLETA', cliente: {} })).s, 409, 'una sola vez');
+});
+
+test('anular: nota de crédito electrónica, el stock vuelve a su lote y el dinero sale del turno de quien anula', async () => {
+  const v = await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: crema, cantidad: 2 }], [{ medio: 'EFECTIVO', monto: 40 }]));
+  const antes = lote(crema, 'CR-LEJOS');
+  assert.equal((await pedir(ven, 'POST', `/pos/ventas/${v.b.id}/anular`, { motivo: 'Cliente se arrepintió' })).s, 403, 'el cajero no anula');
+  const a = await pedir(adm, 'POST', `/pos/ventas/${v.b.id}/anular`, { motivo: 'Cliente se arrepintió' });
+  assert.equal(a.s, 200, JSON.stringify(a.b));
+  assert.equal(lote(crema, 'CR-LEJOS'), antes + 2);
+  const nc = sql(`SELECT tipo || '|' || codigo_sunat || '|' || estado_sunat FROM core.comprobante WHERE id = '${a.b.notaCreditoId}'`);
+  assert.equal(nc, 'NC_BOLETA|07|ACEPTADO');
+  assert.equal(sql(`SELECT sum(monto) FROM core.venta_pago WHERE venta_id = '${v.b.id}'`), '0.00', 'cobro y devolución se compensan');
+  assert.equal((await pedir(adm, 'POST', `/pos/ventas/${v.b.id}/anular`, { motivo: 'otra vez' })).s, 409);
+});
+
+test('idempotencia y correlativos sin saltos con ventas simultáneas', async () => {
+  const clave = randomUUID();
+  const cuerpo = boleta([{ productoId: exonerado, cantidad: 1 }], [{ medio: 'EFECTIVO', monto: 10 }]);
+  const a = await pedir(ven, 'POST', '/pos/ventas', cuerpo, { 'Idempotency-Key': clave });
+  const b = await pedir(ven, 'POST', '/pos/ventas', cuerpo, { 'Idempotency-Key': clave });
+  assert.equal(a.b.id, b.b.id, 'un reintento no duplica la venta');
+  const r = await Promise.all(Array.from({ length: 4 }, () => pedir(ven, 'POST', '/pos/ventas', cuerpo)));
+  r.forEach((x) => assert.equal(x.s, 201, JSON.stringify(x.b)));
+  const nums = r.map((x) => x.b.numero).sort((m, n) => m - n);
+  assert.equal(new Set(nums).size, 4);
+  assert.equal(nums[3] - nums[0], 3, 'consecutivos, sin saltos');
+});
+
+test('consulta DNI/RUC: validación, proveedor simulado y caché', async () => {
+  assert.equal((await pedir(ven, 'GET', '/consultas/dni/123')).s, 422);
+  const dni = String(randomInt(1e7, 1e8 - 1));
+  const r = await pedir(ven, 'GET', `/consultas/dni/${dni}`);
+  assert.equal(r.s, 200, JSON.stringify(r.b));
+  assert.equal(r.b.simulado, true);
+  assert.equal(sql(`SELECT count(*) FROM core.consulta_documento WHERE tipo = 'DNI' AND numero = '${dni}'`), '1');
+  assert.match((await pedir(ven, 'GET', `/consultas/dni/${dni}`)).b.fuente, /caché/);
+});
+
+test('cierre de turno con arqueo por medio de pago', async () => {
+  const t = (await pedir(ven, 'GET', '/caja/turno')).b;
+  assert.ok(t.esperado.EFECTIVO > 100);
+  const malo = await pedir(ven, 'POST', '/caja/turno/cerrar', { contado: { ...t.esperado, EFECTIVO: t.esperado.EFECTIVO - 5 } });
+  assert.equal(malo.s, 422, 'una diferencia exige observación');
+  const ok = await pedir(ven, 'POST', '/caja/turno/cerrar', { contado: t.esperado });
+  assert.equal(ok.s, 200, JSON.stringify(ok.b));
+  assert.equal(ok.b.diferencia, 0);
+  assert.equal((await pedir(ven, 'GET', '/caja/turno')).b, null);
+  assert.ok((await pedir(adm, 'GET', '/caja/turnos')).b.some((x) => x.id === t.id));
+});
+
+test('venta mixta: producto + preparación verificada de la receta; la preparación queda entregada y la receta atendida', async () => {
+  assert.equal((await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 0 })).s, 201);
+  const pac = (await pedir(ven, 'POST', '/pacientes', { tipoDoc: 'DNI', nroDoc: String(randomInt(1e7, 1e8 - 1)), nombres: 'Ana', apellidos: 'Mixta ' + suf, consentimientoDatos: true })).b.id;
+  const rec = (await pedir(ven, 'POST', '/recetas-medicas', { pacienteId: pac, fechaReceta: sql('SELECT core.hoy_lima()::text'),
+    items: [{ tipo: 'FORMULA', descripcion: 'Crema urea 10% csp 50 g', cantidad: 50, unidad: 'G' }] })).b;
+  const item = sql(`SELECT id FROM core.receta_medica_item WHERE receta_id = '${rec.id}'`);
+  const usuario = sql("SELECT id FROM core.usuario WHERE usuario = 'superadmin'");
+  const formula = sql(`WITH f AS (INSERT INTO core.formula_maestra (codigo, nombre, forma_farmaceutica, unidad_total, creado_por)
+    VALUES ('FM-T${suf}', 'Crema de urea ${suf}', 'CREMA', 'G', '${usuario}') RETURNING id) SELECT id FROM f`);
+  const prep = sql(`WITH o AS (INSERT INTO core.orden_preparacion (codigo, numero, tipo, receta_item_id, paciente_id, formula_id, agencia_id, almacen_insumos_id,
+      cantidad_total, unidad, estado, qf_id, verificado_en, fecha_elaboracion, fecha_vencimiento, costo_total, creado_por)
+    VALUES ('PRE-T${suf}', ${900000 + randomInt(99999)}, 'DEMANDA', ${item}, '${pac}', '${formula}', (SELECT id FROM core.agencia WHERE principal),
+      core.almacen_principal('INSUMOS'), 50, 'G', 'VERIFICADA', '${usuario}', now(), core.hoy_lima(), core.hoy_lima() + 90, 12, '${usuario}') RETURNING id) SELECT id FROM o`);
+  const lista = await pedir(ven, 'GET', `/pos/preparaciones?pacienteId=${pac}`);
+  assert.ok(lista.b.some((p) => p.id === prep), 'aparece en el POS para ese paciente');
+  const sinPrecio = await pedir(ven, 'POST', '/pos/ventas', boleta([{ preparacionId: prep, cantidad: 1 }], [{ medio: 'EFECTIVO', monto: 50 }], { recetaId: rec.id }));
+  assert.equal(sinPrecio.b.codigo, 'SIN_PRECIO', 'una fórmula sin producto pide precio');
+  const v = await pedir(ven, 'POST', '/pos/ventas', boleta([{ preparacionId: prep, cantidad: 1, precio: 45 }, { productoId: crema, cantidad: 1 }],
+    [{ medio: 'EFECTIVO', monto: 65 }], { recetaId: rec.id }));
+  assert.equal(v.s, 201, JSON.stringify(v.b));
+  assert.equal(v.b.total, 65);
+  assert.equal(sql(`SELECT estado FROM core.orden_preparacion WHERE id = '${prep}'`), 'ENTREGADA');
+  assert.equal(sql(`SELECT estado FROM core.receta_medica WHERE id = '${rec.id}'`), 'ATENDIDA');
+  assert.equal(sql(`SELECT paciente_id FROM core.venta WHERE id = '${v.b.id}'`), pac, 'el paciente que recibe queda en la venta');
+  const otra = await pedir(ven, 'POST', '/pos/ventas', boleta([{ preparacionId: prep, cantidad: 1, precio: 45 }], [{ medio: 'EFECTIVO', monto: 45 }]));
+  assert.equal(otra.s, 409, 'no se entrega dos veces');
+});

@@ -42,12 +42,13 @@ const LINEAS = `
   WITH l AS (
     SELECT v.id AS venta_id, v.codigo, v.creado_en, v.cliente_id, coalesce(c.nombre, 'Público general') AS cliente,
            coalesce(nullif(v.vendedor, ''), '—') AS vendedor, v.canal, d.producto_id, d.producto,
-           p.categoria_id, cat.nombre AS categoria, cat.margen_objetivo,
+           p.categoria_id, coalesce(cat.nombre, 'Preparaciones magistrales') AS categoria, coalesce(cat.margen_objetivo, 0) AS margen_objetivo,
            d.cantidad, d.precio_neto * d.cantidad AS neto, d.costo_unitario * d.cantidad AS costo
     FROM core.venta v
     JOIN core.venta_detalle d ON d.venta_id = v.id
-    JOIN core.producto p ON p.id = d.producto_id
-    JOIN core.categoria cat ON cat.id = p.categoria_id
+    -- Una preparación sin producto de catálogo también es venta (Dermofarm): entra con su propia categoría.
+    LEFT JOIN core.producto p ON p.id = d.producto_id
+    LEFT JOIN core.categoria cat ON cat.id = p.categoria_id
     LEFT JOIN core.cliente c ON c.id = v.cliente_id
     WHERE v.estado = 'CONFIRMADA' AND v.creado_en >= $1::date AND v.creado_en < $2::date + 1
       AND ($3::text IS NULL OR p.categoria_id = $3) AND ($4::uuid IS NULL OR d.producto_id = $4)

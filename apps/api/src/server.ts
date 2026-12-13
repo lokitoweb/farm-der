@@ -12,6 +12,8 @@ import { rutasFarmacia } from './routes/farmacia.js';
 import { rutasRecetas } from './routes/recetas.js';
 import { rutasTransferencias } from './routes/transferencias.js';
 import { rutasPreparaciones } from './routes/preparaciones.js';
+import { rutasPos } from './routes/pos.js';
+import { reintentarPendientes } from './sunat.js';
 import { invalidar } from './cache.js';
 import { rutasAuth } from './routes/auth.js';
 import { rutasDatos } from './routes/datos.js';
@@ -199,6 +201,7 @@ export async function construir() {
     await api.register(rutasRecetas);
     await api.register(rutasTransferencias);
     await api.register(rutasPreparaciones);
+    await api.register(rutasPos);
   }, { prefix: '/api/v1' });
 
   return app;
@@ -221,6 +224,8 @@ try {
     await despacharAvisosPago().catch((e) => app.log.error(e, 'avisos de pago'));
     await despacharAlertasCobranza().catch((e) => app.log.error(e, 'alertas de cobranza'));
     await despacharAvisosTurno().catch((e) => app.log.error(e, 'aviso de turno'));
+    // Contingencia de facturación electrónica: reintenta los comprobantes pendientes (RF-26).
+    await reintentarPendientes().catch((e) => app.log.error(e, 'reintento SUNAT'));
   }), 15_000).unref();
   // COS-09: el motor crea el período del mes en curso y actualiza tarifas aunque nadie edite nada (cambio de mes).
   const motor = enCadaEmpresa('motor de costos', async () => { await q('SELECT core.recalcular_costos()'); invalidar('cat:'); });

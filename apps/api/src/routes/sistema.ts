@@ -17,10 +17,10 @@ import { enviarCorreo } from '../correo.js';
  */
 
 type Config = Record<string, unknown>;
-const SECCIONES = ['marca', 'movil', 'legal', 'firebase', 'webhook', 'correo'] as const;
+const SECCIONES = ['marca', 'movil', 'legal', 'firebase', 'webhook', 'correo', 'facturacion', 'consultas'] as const;
 type Seccion = (typeof SECCIONES)[number];
 // Campos que nunca salen del servidor: se devuelven como "••••" si tienen valor.
-export const SECRETOS: Partial<Record<Seccion, string[]>> = { firebase: ['cuentaServicio'], webhook: ['secreto'], correo: ['clave'], movil: ['tokenGithub'] };
+export const SECRETOS: Partial<Record<Seccion, string[]>> = { firebase: ['cuentaServicio'], webhook: ['secreto'], correo: ['clave'], movil: ['tokenGithub'], facturacion: ['token'], consultas: ['token'] };
 const MASCARA = '••••••••';
 
 /**
@@ -69,7 +69,7 @@ const ESQUEMAS: Record<Seccion, z.ZodTypeAny> = {
     // Relleno de las tarjetas de la web (vacío = el de la paleta).
     colorTarjeta: color.optional(),
     // Tema de la web (menú lateral y fondo): solo la web lo usa, la app móvil no.
-    tema: z.enum(['terracota', 'petroleo', 'oliva', 'marino', 'grafito', 'nube', 'noche', 'carbon', 'dorado', 'corporativo', 'vibrante', 'neobrutal', 'neon', 'vino', 'tropical',
+    tema: z.enum(['dermofarm', 'magistral', 'clinico', 'terracota', 'petroleo', 'oliva', 'marino', 'grafito', 'nube', 'noche', 'carbon', 'dorado', 'corporativo', 'vibrante', 'neobrutal', 'neon', 'vino', 'tropical',
       'masa', 'olivo', 'harina', 'medianoche', 'ciruela', 'cafe', 'campo', 'pizarra', 'informe', 'banco', 'word']).optional(),
     // Estilo de la web (forma: letra, esquinas, tarjetas, botones); solo la web.
     estilo: z.enum(['clasico', 'corporativo', 'premium', 'vibrante', 'neobrutal', 'neon', 'ejecutivo', 'tropical', 'informe']).optional(),
@@ -95,6 +95,10 @@ const ESQUEMAS: Record<Seccion, z.ZodTypeAny> = {
   correo: z.object({ habilitado: z.boolean(), host: z.string().trim().max(200).regex(/^[A-Za-z0-9.-]*$/, 'Host inválido'),
     puerto: z.number().int().min(1).max(65535), seguro: z.boolean(), usuario: z.string().trim().max(200), clave: z.string().max(500),
     remitente: z.union([z.literal(''), z.string().trim().email()]), nombreRemitente: z.string().trim().max(80) }),
+  // Facturación electrónica: proveedor OSE/PSE detrás de un adaptador (src/sunat.ts). SIMULADO solo para pruebas.
+  facturacion: z.object({ proveedor: z.enum(['SIMULADO', 'NUBEFACT']), url: urlHttps, token: z.string().max(500), ambiente: z.enum(['PRUEBAS', 'PRODUCCION']) }),
+  // Consulta de DNI (RENIEC) y RUC (SUNAT) para autocompletar; NINGUNO = solo caché y digitación manual.
+  consultas: z.object({ proveedor: z.enum(['NINGUNO', 'SIMULADO', 'HTTP']), url: urlHttps, token: z.string().max(500), diasCache: z.number().int().min(1).max(365) }),
   webhook: z.object({ habilitado: z.boolean(), url: urlHttps, secreto: z.string().max(200),
     eventos: z.array(z.enum(['venta.creada', 'cobro.registrado', 'pedido.estado', 'inventario.movimiento', 'usuario.eliminado'])) }),
 };

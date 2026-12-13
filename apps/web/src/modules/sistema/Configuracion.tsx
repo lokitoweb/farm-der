@@ -7,7 +7,7 @@ import { InputNumero } from '@/ui/InputNumero';
 import { Boton, Encabezado, Insignia, PilaEsqueleto, Segmentado, Tarjeta, TablaEsqueleto, TarjetaTitulo, Vacio } from '@/ui/primitives';
 import { ActivacionApp, leerArchivoFirebase, type ArchivoFirebase } from './Vinculos';
 
-type Seccion = 'marca' | 'movil' | 'legal' | 'correo' | 'integraciones';
+type Seccion = 'marca' | 'movil' | 'legal' | 'correo' | 'facturacion' | 'integraciones';
 type Datos = Record<string, Record<string, unknown>>;
 /** Paleta por defecto (tokens: terracota-500 y miel-500). */
 const PALETA = { primario: '#B84A26', acento: '#E9A23B', tarjeta: '#FFFFFF' };
@@ -105,6 +105,8 @@ export function Configuracion() {
     </>
   );
   const { marca, movil, legal, firebase, webhook, correo } = cfg as Record<string, Record<string, never>>;
+  const facturacion = ((cfg as Record<string, unknown>).facturacion ?? {}) as Record<string, never>;
+  const consultas = ((cfg as Record<string, unknown>).consultas ?? {}) as Record<string, never>;
   // El resultado de subir un archivo se muestra junto a los botones (el aviso general queda arriba, fuera de la vista).
   const cargarFirebase = async (archivo: File | undefined, esperado: ArchivoFirebase) => {
     if (!archivo) return;
@@ -132,7 +134,7 @@ export function Configuracion() {
 
       <Segmentado<Seccion> valor={tab} onChange={(v) => { setTab(v); setAviso(null); }} opciones={[
         { id: 'marca', etiqueta: 'Marca' }, { id: 'movil', etiqueta: 'App móvil' },
-        { id: 'legal', etiqueta: 'Legal y soporte' }, { id: 'correo', etiqueta: 'Correo (SMTP)' }, { id: 'integraciones', etiqueta: 'Integraciones' },
+        { id: 'legal', etiqueta: 'Legal y soporte' }, { id: 'correo', etiqueta: 'Correo (SMTP)' }, { id: 'facturacion', etiqueta: 'SUNAT y RENIEC' }, { id: 'integraciones', etiqueta: 'Integraciones' },
       ]} />
 
       {aviso && <div className={`aviso aviso--${aviso.tono}`} role="status"><span className="aviso__icono">{aviso.tono === 'danger' ? '!' : '✓'}</span><div><p>{aviso.texto}</p></div></div>}
@@ -322,6 +324,37 @@ export function Configuracion() {
             <Boton variant="primary" onClick={() => void guardar('correo')} disabled={guardando}>Guardar correo</Boton>
           </div>
         </Tarjeta>
+      )}
+
+      {tab === 'facturacion' && (
+        <div className="pila">
+          <Tarjeta>
+            <TarjetaTitulo titulo="Facturación electrónica" subtitulo="Proveedor OSE/PSE que envía boletas, facturas y notas de crédito a SUNAT. Cambiar de proveedor no toca el punto de venta."
+              accion={<Insignia tono={facturacion.proveedor === 'NUBEFACT' ? 'ok' : 'warn'} punto>{facturacion.proveedor === 'NUBEFACT' ? 'Nubefact' : 'Simulado'}</Insignia>} />
+            <div className="form form--grid">
+              <Campo etiqueta="Proveedor"><select className="field__input" value={facturacion.proveedor ?? 'SIMULADO'} onChange={(e) => campo('facturacion', 'proveedor', e.target.value)}>
+                <option value="SIMULADO">Simulado (pruebas: no envía nada a SUNAT)</option><option value="NUBEFACT">Nubefact</option></select></Campo>
+              <Campo etiqueta="Ambiente"><select className="field__input" value={facturacion.ambiente ?? 'PRUEBAS'} onChange={(e) => campo('facturacion', 'ambiente', e.target.value)}>
+                <option value="PRUEBAS">Pruebas (beta)</option><option value="PRODUCCION">Producción</option></select></Campo>
+              <Campo etiqueta="URL de la API (ruta de tu cuenta)"><input className="field__input mono" placeholder="https://api.nubefact.com/api/v1/…" value={facturacion.url ?? ''} onChange={(e) => campo('facturacion', 'url', e.target.value.trim())} /></Campo>
+              <Campo etiqueta="Token · secreto"><input className="field__input" type="password" autoComplete="new-password" value={facturacion.token ?? ''} onChange={(e) => campo('facturacion', 'token', e.target.value)} /></Campo>
+            </div>
+            <p className="dialogo__nota">Con «Simulado» los comprobantes salen como aceptados pero <b>no tienen validez</b>. Antes de vender de verdad, prueba con el ambiente beta de tu proveedor.</p>
+            <div className="form__acciones"><Boton variant="primary" onClick={() => void guardar('facturacion')} disabled={guardando}>Guardar facturación</Boton></div>
+          </Tarjeta>
+          <Tarjeta>
+            <TarjetaTitulo titulo="Consulta de DNI y RUC" subtitulo="Autocompleta nombres y razón social en el punto de venta. Si el servicio falla, se usa la caché o se escribe a mano." />
+            <div className="form form--grid">
+              <Campo etiqueta="Proveedor"><select className="field__input" value={consultas.proveedor ?? 'NINGUNO'} onChange={(e) => campo('consultas', 'proveedor', e.target.value)}>
+                <option value="NINGUNO">Ninguno (solo caché y manual)</option><option value="HTTP">Servicio externo (HTTP)</option><option value="SIMULADO">Simulado (solo pruebas)</option></select></Campo>
+              <Campo etiqueta="Días de caché"><input className="field__input" type="number" min={1} max={365} value={consultas.diasCache ?? 30} onChange={(e) => campo('consultas', 'diasCache', Number(e.target.value))} /></Campo>
+              <Campo etiqueta="URL del servicio"><input className="field__input mono" placeholder="https://… (recibe ?tipo=dni|ruc&numero=…)" value={consultas.url ?? ''} onChange={(e) => campo('consultas', 'url', e.target.value.trim())} /></Campo>
+              <Campo etiqueta="Token · secreto"><input className="field__input" type="password" autoComplete="new-password" value={consultas.token ?? ''} onChange={(e) => campo('consultas', 'token', e.target.value)} /></Campo>
+            </div>
+            <p className="dialogo__nota">Los datos de RENIEC son datos personales (Ley N.° 29733): úsalos solo para emitir el comprobante y registrar al paciente.</p>
+            <div className="form__acciones"><Boton variant="primary" onClick={() => void guardar('consultas')} disabled={guardando}>Guardar consultas</Boton></div>
+          </Tarjeta>
+        </div>
       )}
 
       {tab === 'integraciones' && (

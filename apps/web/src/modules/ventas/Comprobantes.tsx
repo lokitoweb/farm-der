@@ -1,0 +1,117 @@
+import { useEffect, useState } from 'react';
+import { api } from '@/core/api';
+import { useApp } from '@/core/app-state';
+import { Boton, Buscador, Encabezado, Insignia, Segmentado, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
+import { Dialogo } from '@/ui/Dialogo';
+import { Icon } from '@/ui/icons';
+import { money } from '@/core/format';
+import { exportarExcel } from '@/core/exportar';
+import { CSS_TICKET, htmlTicket, imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
+
+interface Fila { id: string; ventaId: string; tipo: string; serie: string; numero: number; fecha: string; clienteDoc: string; cliente: string; total: string; gratuita: string;
+  estado: string; estadoSunat: string; sunatMensaje: string; intentos: number; agencia: string; venta: string; estadoVenta: string; emitidoPor: string }
+const TONO_SUNAT: Record<string, 'ok' | 'warn' | 'danger' | 'neutral' | 'info'> = { ACEPTADO: 'ok', PENDIENTE: 'warn', RECHAZADO: 'danger', OBSERVADO: 'warn', NO_APLICA: 'neutral' };
+const TXT_SUNAT: Record<string, string> = { ACEPTADO: 'Aceptado', PENDIENTE: 'Pendiente', RECHAZADO: 'Rechazado', OBSERVADO: 'Observado', NO_APLICA: 'Interno' };
+const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
+const hace = (d: number) => new Date(Date.now() - 5 * 3_600_000 - d * 86_400_000).toISOString().slice(0, 10);
+
+/** Comprobantes emitidos (RF-26): estado SUNAT, reenvío, conversión de notas de pedido, anulación con nota de crédito y reimpresión. */
+export function Comprobantes() {
+  const { puede } = useApp();
+  const [desde, setDesde] = useState(hace(7));
+  const [hasta, setHasta] = useState(hoy());
+  const [estado, setEstado] = useState('');
+  const [q, setQ] = useState('');
+  const [filas, setFilas] = useState<Fila[] | null>(null);
+  const [det, setDet] = useState<DatosComprobante | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const cargar = () => api<Fila[]>(`/facturacion/comprobantes?desde=${desde}&hasta=${hasta}&estadoSunat=${estado}&q=${encodeURIComponent(q.trim())}`).then(setFilas).catch((e: Error) => setError(e.message));
+  useEffect(() => { const t = setTimeout(() => void cargar(), 250); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [desde, hasta, estado, q]);
+  const abrir = async (id: string) => { setError(null); try { setDet(await api<DatosComprobante>(`/facturacion/comprobantes/${id}`)); } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo abrir.'); } };
+  const pendientes = (filas ?? []).filter((f) => f.estadoSunat === 'PENDIENTE' || f.estadoSunat === 'RECHAZADO').length;
+
+  return (
+    <>
+      <Encabezado titulo="Comprobantes" descripcion="Notas de pedido, boletas, facturas, cortesías y notas de crédito de tu agencia, con su estado ante SUNAT."
+        acciones={<Boton icono="download" onClick={() => exportarExcel('comprobantes', (filas ?? []).map((f) => ({ Fecha: f.fecha, Tipo: NOMBRE_TIPO[f.tipo] ?? f.tipo, Comprobante: `${f.serie}-${f.numero}`,
+          Documento: f.clienteDoc, Cliente: f.cliente, Total: Number(f.total), SUNAT: TXT_SUNAT[f.estadoSunat], Estado: f.estado, Agencia: f.agencia, Venta: f.venta })))}>Excel</Boton>} />
+      {error && !det && <div className="aviso aviso--danger"><span className="aviso__icono">!</span><div><p>{error}</p></div></div>}
+      {pendientes > 0 && <div className="aviso aviso--warn"><span className="aviso__icono">!</span><div><p><b>{pendientes}</b> comprobante(s) pendientes o rechazados por SUNAT en el período.</p></div>
+        <Boton size="sm" onClick={() => setEstado('PENDIENTE')}>Ver pendientes</Boton></div>}
+      <Tarjeta padding="none">
+        <div className="card__head card__head--padded" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <div className="acciones-fila" style={{ justifyContent: 'flex-start' }}>
+            <input className="field__input" type="date" value={desde} max={hasta} onChange={(e) => setDesde(e.target.value)} aria-label="Desde" />
+            <input className="field__input" type="date" value={hasta} min={desde} max={hoy()} onChange={(e) => setHasta(e.target.value)} aria-label="Hasta" />
+            <Segmentado valor={estado} onChange={setEstado} opciones={[{ id: '', etiqueta: 'Todos' }, { id: 'ACEPTADO', etiqueta: 'Aceptados' }, { id: 'PENDIENTE', etiqueta: 'Pendientes' }, { id: 'RECHAZADO', etiqueta: 'Rechazados' }]} />
+          </div>
+          <Buscador valor={q} onChange={setQ} placeholder="Serie-número, documento o cliente…" />
+        </div>
+        {filas === null ? <TablaEsqueleto columnas={6} /> : filas.length === 0 ? <Vacio titulo="Sin comprobantes" detalle="No hay comprobantes en el período." icono="report" /> : (
+          <div className="table-wrap"><table className="table">
+            <thead><tr><th>Fecha</th><th>Comprobante</th><th>Cliente</th><th className="t-right">Total</th><th>SUNAT</th><th>Agencia</th></tr></thead>
+            <tbody>{filas.map((f) => (
+              <tr key={f.id} className="is-clickable" onClick={() => void abrir(f.id)}>
+                <td>{f.fecha.split('-').reverse().join('/')}</td>
+                <td><span className="mono">{f.serie}-{f.numero}</span><br /><small className="t-muted">{NOMBRE_TIPO[f.tipo] ?? f.tipo}{f.estado !== 'EMITIDO' ? ` · ${f.estado.toLowerCase()}` : ''}</small></td>
+                <td>{f.cliente}{f.clienteDoc && <><br /><small className="t-muted">{f.clienteDoc}</small></>}</td>
+                <td className="t-right">{Number(f.gratuita) > 0 ? <small className="t-muted">gratuita {money(Number(f.gratuita))}</small> : money(Number(f.total))}</td>
+                <td><Insignia tono={TONO_SUNAT[f.estadoSunat]} punto>{TXT_SUNAT[f.estadoSunat]}</Insignia></td>
+                <td>{f.agencia}</td>
+              </tr>))}</tbody>
+          </table></div>
+        )}
+      </Tarjeta>
+      {det && <DetalleComprobante c={det} puede={puede} onCambio={async (id) => { await cargar(); await abrir(id ?? det.id); }} onCerrar={() => setDet(null)} />}
+    </>
+  );
+}
+
+function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComprobante; puede: (p: string) => boolean; onCambio: (id?: string) => Promise<void>; onCerrar: () => void }) {
+  const [motivo, setMotivo] = useState('');
+  const [conv, setConv] = useState<{ tipo: 'BOLETA' | 'FACTURA'; tipoDoc: string; numero: string; nombre: string; direccion: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [trabajando, setTrabajando] = useState(false);
+  const hacer = async (fn: () => Promise<{ id?: string; notaCreditoId?: string } | unknown>) => {
+    setTrabajando(true); setError(null);
+    try { const r = await fn() as { id?: string; notaCreditoId?: string }; await onCambio(r?.notaCreditoId ?? (conv ? r?.id : undefined)); setConv(null); setMotivo(''); }
+    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar.'); } finally { setTrabajando(false); }
+  };
+  const anulable = c.estadoVenta === 'CONFIRMADA' && !c.tipo.startsWith('NC_') && c.estado !== 'CONVERTIDO' && puede('pos.anular');
+  return (
+    <Dialogo abierto titulo={`${NOMBRE_TIPO[c.tipo] ?? c.tipo} ${c.serie}-${c.numero}`} descripcion={c.codigoSunat ? `SUNAT: ${TXT_SUNAT[c.estadoSunat]}${c.sunatMensaje ? ` · ${c.sunatMensaje}` : ''}` : 'Documento interno'}
+      onCerrar={onCerrar} acciones={<><Boton onClick={onCerrar}>Cerrar</Boton><Boton icono="download" onClick={() => { try { imprimirTicket(c); } catch (e) { setError((e as Error).message); } }}>Imprimir</Boton></>}>
+      <div className="ficha">
+        {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
+        <style>{CSS_TICKET}</style>
+        <div className="ticket-previa" dangerouslySetInnerHTML={{ __html: htmlTicket(c) }} />
+        {c.codigoSunat && (c.estadoSunat === 'PENDIENTE' || c.estadoSunat === 'RECHAZADO') && puede('comprobantes.reenviar') && (
+          <Boton icono="sync" disabled={trabajando} onClick={() => void hacer(() => api(`/facturacion/comprobantes/${c.id}/reenviar`, { method: 'POST', body: {} }))}>Reenviar a SUNAT</Boton>)}
+        {c.tipo === 'NOTA_PEDIDO' && c.estado === 'EMITIDO' && puede('pos.vender') && (conv ? (
+          <div className="ficha__bloque form form--compacto">
+            <div className="segmentado segmentado--sm">{(['BOLETA', 'FACTURA'] as const).map((t) => <button key={t} type="button" className={conv.tipo === t ? 'is-activo' : ''}
+              onClick={() => setConv({ ...conv, tipo: t, tipoDoc: t === 'FACTURA' ? 'RUC' : conv.tipoDoc })}>{t === 'BOLETA' ? 'Boleta' : 'Factura'}</button>)}</div>
+            <div className="form__fila">
+              <select className="field__input" value={conv.tipoDoc} disabled={conv.tipo === 'FACTURA'} onChange={(e) => setConv({ ...conv, tipoDoc: e.target.value })}><option value="-">Sin documento</option><option value="DNI">DNI</option><option value="RUC">RUC</option></select>
+              <input className="field__input" value={conv.numero} onChange={(e) => setConv({ ...conv, numero: e.target.value.replace(/\D/g, '') })} placeholder="Número" />
+            </div>
+            <input className="field__input" value={conv.nombre} onChange={(e) => setConv({ ...conv, nombre: e.target.value })} placeholder="Nombre o razón social" />
+            {conv.tipo === 'FACTURA' && <input className="field__input" value={conv.direccion} onChange={(e) => setConv({ ...conv, direccion: e.target.value })} placeholder="Dirección fiscal" />}
+            <Boton variant="primary" disabled={trabajando} onClick={() => void hacer(() => api(`/facturacion/comprobantes/${c.id}/convertir`, { method: 'POST', body: { tipo: conv.tipo, cliente: { tipoDoc: conv.tipoDoc, numero: conv.numero, nombre: conv.nombre, direccion: conv.direccion } } }))}>
+              Emitir {conv.tipo === 'BOLETA' ? 'boleta' : 'factura'}</Boton>
+          </div>
+        ) : <Boton icono="report" onClick={() => setConv({ tipo: 'BOLETA', tipoDoc: '-', numero: '', nombre: '', direccion: '' })}>Convertir en boleta o factura</Boton>)}
+        {anulable && (
+          <div className="ficha__bloque">
+            <p className="ficha__titulo"><Icon name="ban" size={15} /> Anular la venta {c.venta}</p>
+            <p className="ficha__texto">{c.codigoSunat ? 'Se emitirá una nota de crédito por el total; ' : ''}el stock vuelve a su lote y la devolución sale de tu turno de caja.</p>
+            <div className="acciones-fila">
+              <input className="field__input" maxLength={250} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (mínimo 5 caracteres)" />
+              <Boton variant="danger" disabled={trabajando || motivo.trim().length < 5} onClick={() => void hacer(() => api(`/pos/ventas/${c.ventaId}/anular`, { method: 'POST', body: { motivo } }))}>Anular</Boton>
+            </div>
+          </div>
+        )}
+      </div>
+    </Dialogo>
+  );
+}

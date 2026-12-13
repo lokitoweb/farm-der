@@ -102,7 +102,34 @@ retira del menú y se reemplaza módulo por módulo.
 - Pendiente de confirmar con el cliente: significado de «RP» y «ABJ» (hoy RP = número de preparación,
   siglas = iniciales del preparador) y la impresora real (ZPL/TSPL si fuera necesario).
 
-## 8. Plan por fases
+## 8. Fase 4 · Ventas, facturación y caja (hecho)
+
+- **Punto de venta** (RF-23): búsqueda por nombre, marca, código o lector de barras; tarjetas con imagen,
+  precio y stock vigente de la agencia; carrito a la derecha; atajos F4 (buscar) y F2 (cobrar); modo tablet.
+- **Venta de receta y mixta**: productos + preparaciones verificadas por el Q.F. del paciente; la
+  preparación queda *entregada* y la receta *atendida*. Productos con «requiere receta» exigen la receta.
+- **Paciente ≠ cliente** (RF-24): quien recibe queda en la venta; el comprobante va a nombre del cliente
+  (DNI, CE o RUC), que se registra solo para la próxima vez.
+- **Comprobantes** (RF-25): nota de pedido (interna, convertible en boleta o factura), boleta, factura
+  (RUC válido, razón social y dirección; bloquea RUC no activo/no habido si la consulta lo dice),
+  cortesía (con permiso, sin cobro, operación gratuita, descuenta stock) y nota de crédito al anular.
+  Series y correlativos por agencia, con bloqueo: sin saltos ni duplicados con varias cajas a la vez.
+  Boleta con documento del cliente desde el umbral de Parámetros (S/ 700, validar con el contador).
+- **Facturación electrónica** (RF-26): detrás de un adaptador. *Simulado* para pruebas; *Nubefact*
+  implementado según su API pública (**validar con la cuenta beta del cliente**). Pendiente → envío al
+  emitir y reintentos automáticos con espera creciente (contingencia); rechazos con su causa y reenvío.
+- **Medios de pago** (RF-28): efectivo (con vuelto), Yape, Plin, tarjeta y transferencia con número de
+  operación; pago mixto.
+- **Caja por turno** (RF-30): apertura con sencillo, ingresos/egresos, arqueo por medio de pago, cierre
+  con diferencia (obligatorio explicarla) e historial de turnos.
+- **Consulta DNI/RUC** (RF-31): adaptador con caché local; *ninguno*, *HTTP* (proveedor externo) o
+  *simulado* (solo pruebas). Si falla, se escribe a mano.
+- **Stock por agencia en la venta**: cada venta descuenta del almacén de productos de su agencia, por
+  lotes FEFO vigentes; anular devuelve el stock al mismo lote.
+- Configurable desde Configuración → SUNAT y RENIEC (tokens cifrados).
+- Pendiente: cotizaciones (RF-27), resumen diario de boletas si el OSE elegido lo exige, adelantos y saldos.
+
+## 9. Plan por fases
 
 | Fase | Contenido (RF del informe) | Base que se adapta |
 |---|---|---|
@@ -113,7 +140,7 @@ retira del menú y se reemplaza módulo por módulo.
 | F5 Integraciones y gestión | WhatsApp (wa.me en v1, Cloud API después) (RF-32), conciliación bancaria (RF-29), incentivos a médicos (RF-33), dashboards y 24 reportes (RF-34) | Reportes, caja grande (cuentas) |
 | F6 Salida | Migración de datos, UAT, capacitación, despliegue (RF-35) | Despliegue con Caddy y respaldos |
 
-## 9. Decisiones pendientes del cliente (informe §16)
+## 10. Decisiones pendientes del cliente (informe §16)
 
 Medida real de la etiqueta (80 mm u 8.1 cm) · significado de "RP" y "ABJ" · tratamiento tributario
 de la cortesía · proveedor OSE/PSE · proveedor de API RENIEC/SUNAT · bancos y pasarelas · sustancias

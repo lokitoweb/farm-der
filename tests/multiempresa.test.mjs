@@ -43,7 +43,8 @@ after(() => {
   if (agenciaTemp) {
     sqlScript(`DELETE FROM core.usuario_agencia WHERE agencia_id = '${agenciaTemp}';
       UPDATE core.usuario_agencia ua SET principal = true FROM core.usuario u WHERE u.id = ua.usuario_id AND u.usuario = 'cmedina';
-      DELETE FROM core.almacen WHERE agencia_id = '${agenciaTemp}'; DELETE FROM core.agencia WHERE id = '${agenciaTemp}';`);
+      DELETE FROM core.almacen WHERE agencia_id = '${agenciaTemp}'; DELETE FROM core.serie_agencia WHERE agencia_id = '${agenciaTemp}';
+      DELETE FROM core.agencia WHERE id = '${agenciaTemp}';`);
   }
 });
 
