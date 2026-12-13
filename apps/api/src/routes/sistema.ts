@@ -17,7 +17,7 @@ import { enviarCorreo } from '../correo.js';
  */
 
 type Config = Record<string, unknown>;
-const SECCIONES = ['marca', 'movil', 'legal', 'firebase', 'webhook', 'correo', 'facturacion', 'consultas'] as const;
+const SECCIONES = ['marca', 'movil', 'legal', 'firebase', 'webhook', 'correo', 'facturacion', 'consultas', 'whatsapp'] as const;
 type Seccion = (typeof SECCIONES)[number];
 // Campos que nunca salen del servidor: se devuelven como "••••" si tienen valor.
 export const SECRETOS: Partial<Record<Seccion, string[]>> = { firebase: ['cuentaServicio'], webhook: ['secreto'], correo: ['clave'], movil: ['tokenGithub'], facturacion: ['token'], consultas: ['token'] };
@@ -98,6 +98,9 @@ const ESQUEMAS: Record<Seccion, z.ZodTypeAny> = {
   // Facturación electrónica: proveedor OSE/PSE detrás de un adaptador (src/sunat.ts). SIMULADO solo para pruebas.
   facturacion: z.object({ proveedor: z.enum(['SIMULADO', 'NUBEFACT']), url: urlHttps, token: z.string().max(500), ambiente: z.enum(['PRUEBAS', 'PRODUCCION']) }),
   // Consulta de DNI (RENIEC) y RUC (SUNAT) para autocompletar; NINGUNO = solo caché y digitación manual.
+  // Plantillas de WhatsApp: {paciente}, {nombre}, {referencia}, {agencia}, {monto}.
+  whatsapp: z.object({ PREPARACION_LISTA: z.string().trim().min(5).max(700), COMPROBANTE: z.string().trim().min(5).max(700),
+    COTIZACION: z.string().trim().min(5).max(700), RECORDATORIO: z.string().trim().min(5).max(700) }),
   consultas: z.object({ proveedor: z.enum(['NINGUNO', 'SIMULADO', 'HTTP']), url: urlHttps, token: z.string().max(500), diasCache: z.number().int().min(1).max(365) }),
   webhook: z.object({ habilitado: z.boolean(), url: urlHttps, secreto: z.string().max(200),
     eventos: z.array(z.enum(['venta.creada', 'cobro.registrado', 'pedido.estado', 'inventario.movimiento', 'usuario.eliminado'])) }),

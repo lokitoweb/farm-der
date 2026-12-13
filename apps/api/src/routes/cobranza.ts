@@ -313,7 +313,7 @@ export async function rutasCobranza(app: FastifyInstance) {
     const p = Fecha.safeParse(req.query);
     const fecha = (p.success && p.data.fecha) || hoyLima();
     const yo = req.usuario!.id;
-    const resumen = (await resumenDia(fecha, yo))[0] ?? { porMedio: {}, total: 0, efectivo: 0, pagos: 0, rendicion: null };
+    const resumen = (await resumenDia(fecha, yo))[0] ?? { porMedio: {}, total: 0, efectivo: 0, pagos: 0, porRendir: sumarPorMedio([]), rendicion: null };
     const cobros = await q<Record<string, string>>(`SELECT coalesce(r.numero, '—') recibo, c.nombre cliente, b.medio, b.referencia, sum(b.monto) monto,
         to_char(min(b.creado_en) AT TIME ZONE 'America/Lima', 'HH24:MI') hora
       FROM core.cobranza b JOIN core.cuenta_por_cobrar x ON x.id = b.cxc_id JOIN core.cliente c ON c.id = x.cliente_id LEFT JOIN core.recibo r ON r.id = b.recibo_id

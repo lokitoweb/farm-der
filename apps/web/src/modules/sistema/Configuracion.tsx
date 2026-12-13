@@ -107,6 +107,7 @@ export function Configuracion() {
   const { marca, movil, legal, firebase, webhook, correo } = cfg as Record<string, Record<string, never>>;
   const facturacion = ((cfg as Record<string, unknown>).facturacion ?? {}) as Record<string, never>;
   const consultas = ((cfg as Record<string, unknown>).consultas ?? {}) as Record<string, never>;
+  const whatsapp = ((cfg as Record<string, unknown>).whatsapp ?? {}) as Record<string, string>;
   // El resultado de subir un archivo se muestra junto a los botones (el aviso general queda arriba, fuera de la vista).
   const cargarFirebase = async (archivo: File | undefined, esperado: ArchivoFirebase) => {
     if (!archivo) return;
@@ -134,7 +135,7 @@ export function Configuracion() {
 
       <Segmentado<Seccion> valor={tab} onChange={(v) => { setTab(v); setAviso(null); }} opciones={[
         { id: 'marca', etiqueta: 'Marca' }, { id: 'movil', etiqueta: 'App móvil' },
-        { id: 'legal', etiqueta: 'Legal y soporte' }, { id: 'correo', etiqueta: 'Correo (SMTP)' }, { id: 'facturacion', etiqueta: 'SUNAT y RENIEC' }, { id: 'integraciones', etiqueta: 'Integraciones' },
+        { id: 'legal', etiqueta: 'Legal y soporte' }, { id: 'correo', etiqueta: 'Correo (SMTP)' }, { id: 'facturacion', etiqueta: 'SUNAT, RENIEC y WhatsApp' }, { id: 'integraciones', etiqueta: 'Integraciones' },
       ]} />
 
       {aviso && <div className={`aviso aviso--${aviso.tono}`} role="status"><span className="aviso__icono">{aviso.tono === 'danger' ? '!' : '✓'}</span><div><p>{aviso.texto}</p></div></div>}
@@ -353,6 +354,15 @@ export function Configuracion() {
             </div>
             <p className="dialogo__nota">Los datos de RENIEC son datos personales (Ley N.° 29733): úsalos solo para emitir el comprobante y registrar al paciente.</p>
             <div className="form__acciones"><Boton variant="primary" onClick={() => void guardar('consultas')} disabled={guardando}>Guardar consultas</Boton></div>
+          </Tarjeta>
+          <Tarjeta>
+            <TarjetaTitulo titulo="Plantillas de WhatsApp" subtitulo="Se abren con wa.me desde el sistema y quedan registradas en la ficha. Variables: {paciente} {nombre} {referencia} {agencia} {monto}." />
+            <div className="form">
+              {([['PREPARACION_LISTA', 'Preparación lista'], ['COMPROBANTE', 'Envío de comprobante'], ['COTIZACION', 'Envío de cotización'], ['RECORDATORIO', 'Recordatorio de recompra']] as const).map(([k, t]) => (
+                <Campo key={k} etiqueta={t}><textarea className="field__input" rows={2} maxLength={700} value={whatsapp[k] ?? ''} onChange={(e) => campo('whatsapp', k, e.target.value)} /></Campo>))}
+            </div>
+            <p className="dialogo__nota">Avisos y recordatorios solo a pacientes que aceptaron WhatsApp. Para respuestas y estados de entrega se necesita la Cloud API de Meta con plantillas aprobadas.</p>
+            <div className="form__acciones"><Boton variant="primary" onClick={() => void guardar('whatsapp')} disabled={guardando}>Guardar plantillas</Boton></div>
           </Tarjeta>
         </div>
       )}

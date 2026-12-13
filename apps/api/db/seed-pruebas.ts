@@ -653,12 +653,16 @@ async function main() {
     await c.query(`INSERT INTO core.permiso (id, grupo, descripcion) VALUES
       ('pos.vender', 'Ventas', 'Vender en el POS'), ('pos.cortesia', 'Ventas', 'Cortesías'), ('pos.anular', 'Ventas', 'Anular ventas POS'),
       ('caja.turno', 'Caja', 'Turno de caja'), ('caja.turnos.ver', 'Caja', 'Ver turnos'), ('comprobantes.ver', 'Facturación', 'Ver comprobantes'),
-      ('comprobantes.reenviar', 'Facturación', 'Reenviar comprobantes'), ('consultas.documento', 'Ventas', 'Consultar DNI/RUC')
+      ('comprobantes.reenviar', 'Facturación', 'Reenviar comprobantes'), ('consultas.documento', 'Ventas', 'Consultar DNI/RUC'),
+      ('cotizaciones.ver', 'Ventas', 'Ver cotizaciones'), ('cotizaciones.gestionar', 'Ventas', 'Gestionar cotizaciones'),
+      ('incentivos.ver', 'Médicos', 'Ranking'), ('incentivos.gestionar', 'Médicos', 'Reglas'), ('incentivos.aprobar', 'Médicos', 'Aprobar'),
+      ('conciliacion.ver', 'Finanzas', 'Ver conciliación'), ('conciliacion.gestionar', 'Finanzas', 'Conciliar'), ('whatsapp.enviar', 'Atención', 'WhatsApp')
       ON CONFLICT (id) DO NOTHING`);
     await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id) SELECT r, p FROM unnest(ARRAY['SUPERADMIN','ADMINISTRADOR']) r,
-      unnest(ARRAY['pos.vender','pos.cortesia','pos.anular','caja.turno','caja.turnos.ver','comprobantes.ver','comprobantes.reenviar','consultas.documento']) p
+      unnest(ARRAY['pos.vender','pos.cortesia','pos.anular','caja.turno','caja.turnos.ver','comprobantes.ver','comprobantes.reenviar','consultas.documento','cotizaciones.ver','cotizaciones.gestionar',
+      'incentivos.ver','incentivos.gestionar','incentivos.aprobar','conciliacion.ver','conciliacion.gestionar','whatsapp.enviar']) p
       ON CONFLICT DO NOTHING`);
-    await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id) SELECT 'VENDEDOR', p FROM unnest(ARRAY['pos.vender','caja.turno','comprobantes.ver','consultas.documento']) p
+    await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id) SELECT 'VENDEDOR', p FROM unnest(ARRAY['pos.vender','caja.turno','comprobantes.ver','consultas.documento','cotizaciones.ver','cotizaciones.gestionar','whatsapp.enviar']) p
       ON CONFLICT DO NOTHING`);
     // Parámetros de Dermofarm (migraciones 093 a 095): esta semilla reinicia la tabla con los suyos.
     await c.query(`INSERT INTO core.parametro (clave, valor, tipo, descripcion) VALUES
@@ -666,7 +670,7 @@ async function main() {
       ('etiqueta_mostrar_telefono', 'false', 'booleano', 'Teléfono en la etiqueta'), ('etiqueta_ancho_mm', '80', 'numero', 'Ancho de etiqueta'),
       ('etiqueta_alto_mm', '45', 'numero', 'Alto de etiqueta'), ('preparacion_tolerancia_consumo', '0.10', 'porcentaje', 'Tolerancia de consumo'),
       ('boleta_monto_identificacion', '700', 'numero', 'Boleta con DNI desde'), ('factura_exigir_ruc_activo', 'true', 'booleano', 'Factura con RUC activo'),
-      ('pos_permitir_sin_stock', 'false', 'booleano', 'Vender sin stock')
+      ('pos_permitir_sin_stock', 'false', 'booleano', 'Vender sin stock'), ('cotizacion_dias_vigencia', '7', 'numero', 'Vigencia de cotización')
       ON CONFLICT (clave) DO NOTHING`);
     await c.query('COMMIT');
 

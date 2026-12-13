@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { q, uno, num } from '../db.js';
 import { autenticar, exigir, error, proyectarCostos, esCampoCosto, type UsuarioActual } from '../seguridad.js';
+import { REPORTES_FARMACIA } from './reportes-farmacia.js';
 
 /**
  * Catálogo de reportes del PDF (Tabla 4) y dashboard gerencial, calculados en vivo
@@ -30,6 +31,8 @@ const Filtros = z.object({
   usuario: z.string().max(120).optional(),
   // Movimiento de cuenta (C-02): cuenta de caja grande.
   cuenta: z.string().trim().toUpperCase().max(20).optional(),
+  // Dermofarm: agencia (vacía = consolidado de todas).
+  agencia: z.string().uuid().optional(),
 });
 type F = z.infer<typeof Filtros> & { desde: string; hasta: string };
 
@@ -37,7 +40,7 @@ type F = z.infer<typeof Filtros> & { desde: string; hasta: string };
 const haceDias = (n: number) => new Date(Date.now() - 5 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10);
 const hoy = () => haceDias(0);
 
-/** Líneas de venta filtradas: base de G-01…G-07. $1..$6 = desde, hasta, categoría, producto, cliente, vendedor. */
+/** Líneas de venta filtradas: base de G-01…G-07. $1..$7 = desde, hasta, categoría, producto, cliente, vendedor, agencia. */
 const LINEAS = `
   WITH l AS (
     SELECT v.id AS venta_id, v.codigo, v.creado_en, v.cliente_id, coalesce(c.nombre, 'Público general') AS cliente,
@@ -52,9 +55,9 @@ const LINEAS = `
     LEFT JOIN core.cliente c ON c.id = v.cliente_id
     WHERE v.estado = 'CONFIRMADA' AND v.creado_en >= $1::date AND v.creado_en < $2::date + 1
       AND ($3::text IS NULL OR p.categoria_id = $3) AND ($4::uuid IS NULL OR d.producto_id = $4)
-      AND ($5::uuid IS NULL OR v.cliente_id = $5) AND ($6::text IS NULL OR v.vendedor = $6))`;
+      AND ($5::uuid IS NULL OR v.cliente_id = $5) AND ($6::text IS NULL OR v.vendedor = $6) AND ($7::uuid IS NULL OR v.agencia_id = $7))`;
 
-const params = (f: F) => [f.desde, f.hasta, f.categoria ?? null, f.producto ?? null, f.cliente ?? null, f.vendedor ?? null];
+const params = (f: F) => [f.desde, f.hasta, f.categoria ?? null, f.producto ?? null, f.cliente ?? null, f.vendedor ?? null, f.agencia ?? null];
 
 type Col = { key: string; label: string; tipo?: 'dinero' | 'pct' | 'num' | 'texto' | 'fecha' | 'semaforo' };
 const columnasDe = (r: Reporte, u: UsuarioActual) =>
@@ -825,6 +828,7 @@ const REPORTES: Record<string, Reporte> = {
 };
 
 export async function rutasReportes(app: FastifyInstance) {
+  Object.assign(REPORTES, REPORTES_FARMACIA);
   const leerFiltros = (query: unknown) => {
     const p = Filtros.safeParse(query);
     if (!p.success) return null;
@@ -833,7 +837,8 @@ export async function rutasReportes(app: FastifyInstance) {
 
   /** Catálogo visible para el rol (el menú de reportes sale de aquí, no de un JSON fijo). */
   app.get('/reportes', { preHandler: autenticar }, async (req) =>
-    Object.entries(REPORTES).filter(([, r]) => req.usuario!.permisos.has(r.permiso)).map(([codigo, r]) => ({ codigo, titulo: r.titulo, columnas: columnasDe(r, req.usuario!) })));
+    // Los de farmacia primero (F-xx); luego el catálogo heredado en su orden.
+    Object.entries(REPORTES).sort(([a], [b]) => Number(b.startsWith('F-')) - Number(a.startsWith('F-'))).filter(([, r]) => req.usuario!.permisos.has(r.permiso)).map(([codigo, r]) => ({ codigo, titulo: r.titulo, columnas: columnasDe(r, req.usuario!) })));
 
   app.get('/reportes/:codigo', { preHandler: autenticar }, async (req, reply) => {
     const { codigo } = req.params as { codigo: string };
@@ -867,7 +872,8 @@ export async function rutasReportes(app: FastifyInstance) {
       interno ? q('SELECT nombre FROM core.usuario WHERE cliente_id IS NULL ORDER BY nombre') : [],
     ]);
     const cuentas = p.has('caja.grande.ver') ? await q("SELECT codigo, nombre FROM core.cuenta_caja ORDER BY activo DESC, orden, codigo") : [];
-    return { categorias, productos, clientes, vendedores: vendedores.map((v) => (v as { nombre: string }).nombre), usuarios: usuarios.map((v) => (v as { nombre: string }).nombre), cuentas };
+    const agencias = interno ? await q("SELECT id, nombre FROM core.agencia WHERE estado = 'ACTIVA' ORDER BY principal DESC, nombre") : [];
+    return { agencias, categorias, productos, clientes, vendedores: vendedores.map((v) => (v as { nombre: string }).nombre), usuarios: usuarios.map((v) => (v as { nombre: string }).nombre), cuentas };
   });
 
   /**

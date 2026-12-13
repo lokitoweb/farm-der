@@ -127,7 +127,43 @@ retira del menú y se reemplaza módulo por módulo.
 - **Stock por agencia en la venta**: cada venta descuenta del almacén de productos de su agencia, por
   lotes FEFO vigentes; anular devuelve el stock al mismo lote.
 - Configurable desde Configuración → SUNAT y RENIEC (tokens cifrados).
-- Pendiente: cotizaciones (RF-27), resumen diario de boletas si el OSE elegido lo exige, adelantos y saldos.
+- **Cotizaciones** (RF-27): productos (precio de lista) y preparaciones (precio libre), vigencia en Parámetros, envío
+  por WhatsApp (wa.me) o impresa/PDF, seguimiento emitida → enviada → aceptada (vencida se calcula) y «Vender en el
+  POS» que carga el carrito y la marca convertida en la misma transacción de la venta.
+- Pendiente: resumen diario de boletas si el OSE elegido lo exige, adelantos y saldos.
+
+## 8b. Fase 5 · Integraciones y gestión (hecho)
+
+- **Reportes de farmacia** (RF-33, informe §10): grupo «Farmacia» (F-xx) en Reportes, con filtro por agencia
+  (vacío = consolidado), Excel y PDF. Los que la base ya tenía se reutilizan, ahora también con agencia.
+
+  | N.° informe | Reporte | Dónde |
+  |---|---|---|
+  | 1 | Ventas por agencia / medio de pago | F-01 |
+  | 2 | Ventas por producto y categoría | G-02, G-03, G-15 |
+  | 3 | Ventas por médico | F-03 |
+  | 4 · 5 | Preparaciones por estado · tiempo de entrega | F-04 · F-05 |
+  | 6 · 7 | Rendimiento por fórmula · costo y margen | F-06 · F-07 |
+  | 8 · 9 · 10 | Kárdex de insumos · valorizado · stock mínimo | Kárdex, A-01, A-02 |
+  | 11 | Lotes vencidos y por vencer (30/60/90) | F-11 |
+  | 12 | Diferencias de inventario físico | Conteos de insumos heredados (aún sin agencia ni productos: pendiente) |
+  | 13 · 14 | Compras por proveedor · cierres de caja | F-13 · F-14 |
+  | 15 · 16 | Libro de ventas SUNAT · comprobantes pendientes | F-15 · F-16 |
+  | 17 | Conciliación bancaria | F-17 |
+  | 18 | Cuentas por cobrar / adelantos | G-11 (adelantos de POS: pendiente) |
+  | 19 · 20 | Recetas por paciente · recompra | F-19 · F-20 |
+  | 21 · 22 · 23 · 24 | Ranking médicos · cotizaciones · WhatsApp · auditoría crítica | F-21 · F-22 · F-23 · F-24 |
+
+- **Médicos e incentivos** (RF-32): ranking mensual en vivo (recetas, ventas atribuidas, pacientes, ticket);
+  reglas configurables (% de lo vendido, S/ por receta o monto fijo; meta mínima y tope); cálculo del mes que
+  solo rehace lo propuesto; **doble control**: quien calcula no aprueba; entrega registrada con su detalle.
+- **Conciliación bancaria** (RF-29): cuentas de la empresa y qué medios se depositan en cada una; extracto
+  Excel/CSV con encabezados de cualquier banco (fecha, operación, monto en formato peruano); conciliación
+  automática por monto ±3 días y número de operación, sin adivinar si hay dos candidatos; manual, ignorar y
+  liberar; un movimiento repetido no entra dos veces.
+- **WhatsApp v1** (RF-31): wa.me con plantillas editables en Configuración; avisos y recordatorios solo con
+  consentimiento; cada mensaje queda en la ficha del paciente y en F-23. Respuestas, entregado y leído
+  requieren la **Cloud API de Meta** (decisión del cliente: BSP, número y plantillas aprobadas).
 
 ## 9. Plan por fases
 

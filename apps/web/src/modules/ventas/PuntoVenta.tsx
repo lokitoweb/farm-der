@@ -8,8 +8,10 @@ import { money } from '@/core/format';
 import { imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
 
 interface Prod { id: string; codigo: string; sku: string | null; nombre: string; marca: string; laboratorio: string; tipo: string; afectacionIgv: string; requiereReceta: boolean; precio: number; stock: number; imagenUrl: string | null; categoria: string | null }
-interface Prep { id: string; codigo: string; cantidadTotal: string; unidad: string; formula: string; pacienteId: string | null; paciente: string | null; recetaId: string | null; receta: string | null; medicoId: string | null; precioSugerido: string | null; afectacionIgv: string }
+interface Prep { id: string; codigo: string; cantidadTotal: string; unidad: string; formula: string; formulaId: string; pacienteId: string | null; paciente: string | null; recetaId: string | null; receta: string | null; medicoId: string | null; precioSugerido: string | null; afectacionIgv: string }
 interface Linea { clave: string; productoId?: string; preparacionId?: string; nombre: string; detalle: string; precio: number; precioEditable: boolean; cantidad: number; max: number; descuento: number; afectacion: string; recetaId?: string | null; pacienteId?: string | null; medicoId?: string | null; requiereReceta?: boolean; imagenUrl?: string | null }
+interface CotLinea { productoId: string | null; productoCodigo: string | null; formulaId: string | null; descripcion: string; cantidad: number; precio: number; descuento: number }
+interface Cot { id: string; codigo: string; estado: string; clienteTipoDoc: string; clienteDoc: string; cliente: string; lineas: CotLinea[] }
 interface Pago { medio: string; monto: string; referencia: string }
 interface Turno { id: string; codigo: string; montoInicial: number; ventas: number; esperado: Record<string, number> }
 type Comp = 'BOLETA' | 'FACTURA' | 'NOTA_PEDIDO' | 'CORTESIA';
@@ -37,6 +39,7 @@ export function PuntoVenta() {
   const [pagos, setPagos] = useState<Pago[]>([{ medio: 'EFECTIVO', monto: '', referencia: '' }]);
   const [error, setError] = useState<string | null>(null);
   const [cobrando, setCobrando] = useState(false);
+  const [cot, setCot] = useState<Cot | null>(null);
   const [hecho, setHecho] = useState<{ comprobante: DatosComprobante; vuelto: number } | null>(null);
   const buscar = useRef<HTMLInputElement>(null);
 
@@ -48,6 +51,30 @@ export function PuntoVenta() {
   }, [q]);
   const cargarPreps = () => api<Prep[]>('/pos/preparaciones').then(setPreps).catch(() => {});
   useEffect(() => { void cargarPreps(); }, []);
+
+  // RF-27: /ventas/pos?cotizacion=<id> carga la cotización en el carrito sin reingresar datos.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('cotizacion');
+    if (!id) return;
+    void (async () => {
+      try {
+        const c = await api<Cot>(`/cotizaciones/${id}`);
+        if (!['EMITIDA', 'ENVIADA', 'ACEPTADA'].includes(c.estado)) { setError(`La cotización ${c.codigo} está ${c.estado.toLowerCase()}: no se puede vender.`); return; }
+        const nuevas: Linea[] = [];
+        for (const l of c.lineas.filter((x) => x.productoId && x.productoCodigo)) {
+          const p = (await api<Prod[]>(`/pos/catalogo?q=${encodeURIComponent(l.productoCodigo!)}`)).find((x) => x.id === l.productoId);
+          if (!p || p.stock <= 0) { setError(`${l.descripcion}: sin stock vigente en tu agencia.`); continue; }
+          nuevas.push({ clave: p.id, productoId: p.id, nombre: p.nombre, detalle: [p.marca, p.laboratorio].filter(Boolean).join(' · '), precio: p.precio, precioEditable: false,
+            cantidad: Math.min(l.cantidad, p.stock), max: p.stock, descuento: l.descuento, afectacion: p.afectacionIgv, requiereReceta: p.requiereReceta, imagenUrl: p.imagenUrl });
+        }
+        setLineas(nuevas);
+        setCli({ tipoDoc: c.clienteTipoDoc, numero: c.clienteDoc, nombre: c.cliente, direccion: '' });
+        setComp(c.clienteTipoDoc === 'RUC' ? 'FACTURA' : 'BOLETA');
+        setCot(c);
+        if (c.lineas.some((x) => x.formulaId)) setVista('preparaciones');
+      } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo cargar la cotización.'); }
+    })();
+  }, []);
 
   // Atajos de teclado del mostrador.
   const cobrarRef = useRef<() => void>(() => undefined);
@@ -74,8 +101,12 @@ export function PuntoVenta() {
     setError(null);
     if (lineas.some((x) => x.preparacionId === p.id)) return;
     if (lineas.some((x) => x.pacienteId && p.pacienteId && x.pacienteId !== p.pacienteId)) { setError('Esa preparación es de otro paciente: véndela en otra venta.'); return; }
-    setLineas((l) => [...l, { clave: p.id, preparacionId: p.id, nombre: p.formula, detalle: `${p.codigo} · ${p.paciente ?? ''} · ${p.receta ?? ''}`, precio: p.precioSugerido ? Number(p.precioSugerido) : 0,
-      precioEditable: !p.precioSugerido, cantidad: 1, max: 1, descuento: 0, afectacion: p.afectacionIgv, recetaId: p.recetaId, pacienteId: p.pacienteId, medicoId: p.medicoId }]);
+    // Si viene de una cotización con esa fórmula, se respeta el precio cotizado (precio libre o descuento sobre el de lista).
+    const cotizada = cot?.lineas.find((x) => x.formulaId === p.formulaId);
+    const lista = p.precioSugerido ? Number(p.precioSugerido) : 0;
+    const neto = cotizada ? r2(cotizada.precio - cotizada.descuento / cotizada.cantidad) : null;
+    setLineas((l) => [...l, { clave: p.id, preparacionId: p.id, nombre: p.formula, detalle: `${p.codigo} · ${p.paciente ?? ''} · ${p.receta ?? ''}`, precio: lista || (neto ?? 0),
+      precioEditable: !p.precioSugerido, cantidad: 1, max: 1, descuento: lista && neto !== null ? Math.max(0, r2(lista - neto)) : 0, afectacion: p.afectacionIgv, recetaId: p.recetaId, pacienteId: p.pacienteId, medicoId: p.medicoId }]);
   };
   // Lector de código de barras: escribe el código y Enter.
   const alEnter = () => {
@@ -113,7 +144,7 @@ export function PuntoVenta() {
     try {
       const r = await api<{ id: string; comprobanteId: string; vuelto: number; estadoSunat: string; mensajeSunat: string }>('/pos/ventas', {
         method: 'POST', conIdempotencia: true, body: {
-          comprobante: comp, cliente: cli, pacienteId, medicoId, recetaId: receta,
+          comprobante: comp, cliente: cli, pacienteId, medicoId, recetaId: receta, cotizacionId: cot?.id ?? null,
           lineas: lineas.map((l) => ({ ...(l.productoId && !l.preparacionId ? { productoId: l.productoId } : { preparacionId: l.preparacionId }), cantidad: l.cantidad, descuento: l.descuento,
             ...(l.precioEditable ? { precio: l.precio } : {}) })),
           pagos: cortesia ? [] : pagos.filter((p) => Number(p.monto) > 0).map((p) => ({ medio: p.medio, monto: Number(p.monto), referencia: p.referencia })),
@@ -121,6 +152,7 @@ export function PuntoVenta() {
       });
       const c = await api<DatosComprobante>(`/facturacion/comprobantes/${r.comprobanteId}`);
       setHecho({ comprobante: c, vuelto: r.vuelto });
+      if (cot) { setCot(null); window.history.replaceState(null, '', window.location.pathname); }
       setLineas([]); setPagos([{ medio: 'EFECTIVO', monto: '', referencia: '' }]); setCli({ tipoDoc: '-', numero: '', nombre: '', direccion: '' }); setComp('BOLETA');
       void cargarTurno(); void cargarPreps();
       api<Prod[]>(`/pos/catalogo?q=${encodeURIComponent(q.trim())}`).then(setProds).catch(() => {});
@@ -187,6 +219,8 @@ export function PuntoVenta() {
 
       <aside className="pos__carrito">
         <div className="pos__turno"><Icon name="clock" size={14} /> {turno.codigo} · {turno.ventas} venta(s) · {agencia?.nombre}</div>
+        {cot && <div className="aviso aviso--info"><span className="aviso__icono">i</span><div><p>Cotización <b>{cot.codigo}</b>{cot.lineas.some((x) => x.formulaId) ? ': agrega las preparaciones desde «Preparaciones listas» (se aplica el precio cotizado).' : '.'}</p></div>
+          <button type="button" className="pos-linea__quitar" aria-label="Quitar cotización" onClick={() => { setCot(null); window.history.replaceState(null, '', window.location.pathname); }}><Icon name="close" size={14} /></button></div>}
         <div className="pos__lineas">
           {lineas.length === 0 ? <p className="pos__vacio"><Icon name="tag" size={22} /> Agrega productos o preparaciones</p> : lineas.map((l) => (
             <div key={l.clave} className="pos-linea">

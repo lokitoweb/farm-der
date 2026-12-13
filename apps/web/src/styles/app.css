@@ -2395,3 +2395,12 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .ticket-previa .tk { background: #fff; padding: 4mm; box-shadow: var(--dm-shadow-md); }
 .mt-16 { margin-top: 16px; }
 .aviso--ok { background: var(--dm-state-ok-bg); border-color: color-mix(in srgb, var(--dm-state-ok) 30%, transparent); }
+
+/* ---------------- Fase 5: ranking y conciliación ---------------- */
+.barra-mini { height: 6px; border-radius: 999px; background: var(--dm-neutral-100); overflow: hidden; margin-bottom: 2px; }
+.barra-mini span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #185991, #2E86C1); }
+.chip-cuenta { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; text-align: left; padding: 10px 14px; border-radius: 12px;
+  background: var(--dm-surface-card); border: 1px solid var(--dm-border-subtle); min-width: 200px; }
+.chip-cuenta small { grid-column: 1; font-size: .72rem; color: var(--dm-text-muted); }
+.chip-cuenta .insignia { grid-row: 1 / span 2; grid-column: 2; }
+.chip-cuenta.is-activo { border-color: var(--dm-primario); box-shadow: var(--dm-shadow-ring); }

@@ -47,6 +47,7 @@ const Venta = z.object({
   pacienteId: z.string().uuid().nullable().optional(),
   medicoId: z.string().uuid().nullable().optional(),
   recetaId: z.string().uuid().nullable().optional(),
+  cotizacionId: z.string().uuid().nullable().optional(),
   lineas: z.array(z.object({
     productoId: z.string().uuid().optional(),
     preparacionId: z.string().uuid().optional(),
@@ -117,7 +118,7 @@ export async function rutasPos(app: FastifyInstance) {
   app.get('/pos/preparaciones', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'pos.vender')) return;
     const { pacienteId } = req.query as { pacienteId?: string };
-    return q(`SELECT o.id, o.codigo, o.cantidad_total AS "cantidadTotal", o.unidad, f.nombre AS formula, o.paciente_id AS "pacienteId",
+    return q(`SELECT o.id, o.codigo, o.cantidad_total AS "cantidadTotal", o.unidad, f.nombre AS formula, o.formula_id AS "formulaId", o.paciente_id AS "pacienteId",
                      trim(pa.apellidos || ' ' || pa.nombres) AS paciente, r.id AS "recetaId", r.codigo AS receta, r.medico_id AS "medicoId",
                      pr.precio_con_igv AS "precioSugerido", coalesce(pr.afectacion_igv, '10') AS "afectacionIgv"
                 FROM core.orden_preparacion o JOIN core.formula_maestra f ON f.id = o.formula_id
@@ -317,6 +318,13 @@ export async function rutasPos(app: FastifyInstance) {
             cli.tipoDoc === '-' ? 'CLIENTES VARIOS' : cli.nombre.toUpperCase(), cli.direccion, t.gravada, t.exonerada, t.inafecta, t.gratuita, t.igv, t.total,
             electronico ? 'PENDIENTE' : 'NO_APLICA', u.id])).rows[0];
         if (d.recetaId) await c.query("UPDATE core.receta_medica SET estado = 'ATENDIDA' WHERE id = $1 AND estado = 'REGISTRADA'", [d.recetaId]);
+        if (d.cotizacionId) {
+          // RF-27: la cotización vigente de esta agencia queda convertida en esta venta (una sola vez).
+          const cot = (await c.query(`UPDATE core.cotizacion SET estado = 'CONVERTIDA', venta_id = $1, actualizado_en = now()
+              WHERE id = $2 AND agencia_id = $3 AND estado IN ('EMITIDA','ENVIADA','ACEPTADA') AND vence_en >= core.hoy_lima() RETURNING id`, [venta.id, d.cotizacionId, u.agenciaId])).rowCount;
+          if (!cot) throw fallo(409, 'COTIZACION_NO_VIGENTE', 'La cotización ya fue convertida, está anulada o venció.');
+          await c.query('UPDATE core.venta SET cotizacion_id = $1 WHERE id = $2', [d.cotizacionId, venta.id]);
+        }
         return { id: venta.id, codigo, comprobanteId: comp.id, serie: numeracion.serie, numero: numeracion.numero, total: t.total, vuelto, electronico };
       });
       invalidar('cat:'); invalidar('agg:');

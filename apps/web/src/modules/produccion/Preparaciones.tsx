@@ -6,6 +6,7 @@ import { Boton, Buscador, Encabezado, Insignia, Segmentado, Tarjeta, TablaEsquel
 import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
 import { fechaHora, money } from '@/core/format';
+import { enviarWhatsapp } from '@/modules/atencion/comun';
 import { CSS_ETIQUETA, htmlEtiqueta, imprimirEtiquetas, type DatosEtiqueta } from './Etiqueta';
 
 type Estado = 'PENDIENTE' | 'EN_PREPARACION' | 'PREPARADA' | 'VERIFICADA' | 'RECHAZADA' | 'ENTREGADA' | 'ANULADA';
@@ -15,7 +16,7 @@ interface Consumo { id: number; insumoId: string; insumo: string; modo: string; 
 interface Detalle { id: string; codigo: string; numero: string; tipo: string; estado: Estado; cantidadTotal: number; unidad: string; unidades: number; indicaciones: string; lote: string | null;
   fechaElaboracion: string | null; fechaVencimiento: string | null; checklist: Record<string, unknown>; observacionCalidad: string; verificadoEn: string | null; motivoAnulacion: string;
   costoInsumos?: number; costoManoObra?: number; costoTotal?: number; formula: string; formulaCodigo: string; version: number; formaFarmaceutica: string; instrucciones: string;
-  vigenciaMeses: number; paciente: string | null; receta: string | null; agencia: string; preparador: string | null; qf: string | null; creadoPor: string; deMiAgencia: boolean;
+  vigenciaMeses: number; paciente: string | null; pacienteId: string | null; receta: string | null; agencia: string; preparador: string | null; qf: string | null; creadoPor: string; deMiAgencia: boolean;
   consumo: Consumo[]; impresiones: Array<{ copias: number; motivo: string; impresoEn: string; usuario: string }> }
 
 export const ESTADO_PREP: Record<Estado, { tono: 'neutral' | 'info' | 'warn' | 'ok' | 'danger'; texto: string }> = {
@@ -145,7 +146,9 @@ function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: { det: D
 
   return (
     <Dialogo abierto titulo={`${det.codigo} · ${det.formula}`} descripcion={`${det.tipo === 'DEMANDA' ? `A demanda · ${det.paciente ?? ''} · ${det.receta ?? ''}` : `Anticipada · ${det.unidades} unidad(es)`} · ${det.cantidadTotal} ${det.unidad.toLowerCase()} · ${det.agencia}`}
-      onCerrar={onCerrar} acciones={<Boton onClick={onCerrar}>Cerrar</Boton>}>
+      onCerrar={onCerrar} acciones={<>{det.estado === 'VERIFICADA' && det.pacienteId && puede('whatsapp.enviar') && (
+        <Boton onClick={() => void enviarWhatsapp({ tipo: 'PREPARACION_LISTA', pacienteId: det.pacienteId, referencia: det.codigo }).catch((e: Error) => setError(e.message))}>Avisar por WhatsApp</Boton>)}
+        <Boton onClick={onCerrar}>Cerrar</Boton></>}>
       <div className="ficha">
         {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
         <div className="ficha__bloque">

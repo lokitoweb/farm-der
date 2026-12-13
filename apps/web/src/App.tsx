@@ -50,6 +50,9 @@ import { Preparaciones } from '@/modules/produccion/Preparaciones';
 import { PuntoVenta } from '@/modules/ventas/PuntoVenta';
 import { Comprobantes } from '@/modules/ventas/Comprobantes';
 import { CajaTurno } from '@/modules/ventas/CajaTurno';
+import { Cotizaciones } from '@/modules/ventas/Cotizaciones';
+import { Incentivos } from '@/modules/gerencia/Incentivos';
+import { Conciliacion } from '@/modules/finanzas/Conciliacion';
 
 export function App() {
   return (
@@ -105,6 +108,9 @@ export function App() {
         <Route path="/sistema/roles" element={<Gate permiso="roles.gestionar" siNo={<SinAcceso />}><Roles /></Gate>} />
         <Route path="/ventas/pos" element={<Gate permiso="pos.vender" siNo={<SinAcceso />}><PuntoVenta /></Gate>} />
         <Route path="/ventas/comprobantes" element={<Gate permiso="comprobantes.ver" siNo={<SinAcceso />}><Comprobantes /></Gate>} />
+        <Route path="/ventas/cotizaciones" element={<Gate permiso="cotizaciones.ver" siNo={<SinAcceso />}><Cotizaciones /></Gate>} />
+        <Route path="/gerencia/incentivos" element={<Gate permiso="incentivos.ver" siNo={<SinAcceso />}><Incentivos /></Gate>} />
+        <Route path="/finanzas/conciliacion" element={<Gate permiso="conciliacion.ver" siNo={<SinAcceso />}><Conciliacion /></Gate>} />
         <Route path="/caja/turnos" element={<Gate permiso="caja.turno" siNo={<SinAcceso />}><CajaTurno /></Gate>} />
         <Route path="/produccion/formulas" element={<Gate permiso="recetas.ver" siNo={<SinAcceso />}><Formulas /></Gate>} />
         <Route path="/produccion/preparaciones" element={<Gate permiso="produccion.ver" siNo={<SinAcceso />}><Preparaciones /></Gate>} />

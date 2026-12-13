@@ -6,6 +6,7 @@ import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
 import { money } from '@/core/format';
 import { exportarExcel } from '@/core/exportar';
+import { enviarWhatsapp } from '@/modules/atencion/comun';
 import { CSS_TICKET, htmlTicket, imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
 
 interface Fila { id: string; ventaId: string; tipo: string; serie: string; numero: number; fecha: string; clienteDoc: string; cliente: string; total: string; gratuita: string;
@@ -72,6 +73,7 @@ function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComproba
   const [conv, setConv] = useState<{ tipo: 'BOLETA' | 'FACTURA'; tipoDoc: string; numero: string; nombre: string; direccion: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [trabajando, setTrabajando] = useState(false);
+  const [wa, setWa] = useState('');
   const hacer = async (fn: () => Promise<{ id?: string; notaCreditoId?: string } | unknown>) => {
     setTrabajando(true); setError(null);
     try { const r = await fn() as { id?: string; notaCreditoId?: string }; await onCambio(r?.notaCreditoId ?? (conv ? r?.id : undefined)); setConv(null); setMotivo(''); }
@@ -85,6 +87,12 @@ function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComproba
         {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
         <style>{CSS_TICKET}</style>
         <div className="ticket-previa" dangerouslySetInnerHTML={{ __html: htmlTicket(c) }} />
+        {puede('whatsapp.enviar') && c.codigoSunat && (
+          <div className="acciones-fila" style={{ justifyContent: 'flex-start' }}>
+            <input className="field__input" inputMode="tel" value={wa} onChange={(e) => setWa(e.target.value.replace(/\D/g, ''))} placeholder="WhatsApp del cliente" aria-label="WhatsApp del cliente" />
+            <Boton disabled={wa.length < 9} onClick={() => void enviarWhatsapp({ tipo: 'COMPROBANTE', telefono: wa, nombre: c.cliente.nombre === 'CLIENTES VARIOS' ? '' : c.cliente.nombre,
+              referencia: `${c.serie}-${c.numero}`, monto: c.totales.total }).catch((e: Error) => setError(e.message))}>Enviar por WhatsApp</Boton>
+          </div>)}
         {c.codigoSunat && (c.estadoSunat === 'PENDIENTE' || c.estadoSunat === 'RECHAZADO') && puede('comprobantes.reenviar') && (
           <Boton icono="sync" disabled={trabajando} onClick={() => void hacer(() => api(`/facturacion/comprobantes/${c.id}/reenviar`, { method: 'POST', body: {} }))}>Reenviar a SUNAT</Boton>)}
         {c.tipo === 'NOTA_PEDIDO' && c.estado === 'EMITIDO' && puede('pos.vender') && (conv ? (

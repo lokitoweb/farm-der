@@ -141,17 +141,26 @@ function GraficoAnual({ codigo, res, medida, onMedida }: { codigo: string; res: 
   );
 }
 
-const GRUPOS: Record<string, string> = { E: 'Estadísticas', G: 'Gerencia', V: 'Ventas y cobranza', C: 'Caja y cuentas', A: 'Almacén', P: 'Producción', M: 'Maestros' };
+const GRUPOS: Record<string, string> = { F: 'Farmacia', E: 'Estadísticas', G: 'Gerencia', V: 'Ventas y cobranza', C: 'Caja y cuentas', A: 'Almacén', P: 'Producción', M: 'Maestros' };
 // Qué filtros tiene sentido mostrar en cada reporte (el resto no los usa).
 const CAMPOS: Record<string, CampoFiltro[]> = {
   'G-06': ['cliente', 'vendedor', 'canal', 'condicion', 'estadoPago'],
   'G-14': ['anio', 'vendedor'], 'G-15': ['anio', 'categoria', 'top', 'vendedor'], 'G-16': ['anio', 'categoria', 'vendedor'],
   'E-01': ['categoria', 'vendedor'], 'E-02': [], 'E-03': [], 'E-04': [], 'E-05': [],
   'G-17': ['sinFechas', 'categoria', 'vendedor'], 'G-18': ['sinFechas'], 'G-19': [], 'C-01': [], 'C-02': ['cuenta'], 'V-05': ['anio'],
+  'F-01': ['agencia'], 'F-03': ['agencia'], 'F-04': ['agencia'], 'F-05': ['agencia'], 'F-06': ['agencia'], 'F-07': ['agencia'], 'F-11': ['sinFechas', 'agencia'],
+  'F-13': [], 'F-14': ['agencia'], 'F-15': ['agencia'], 'F-16': ['sinFechas', 'agencia'], 'F-19': ['agencia'], 'F-20': ['agencia'], 'F-22': ['agencia'], 'F-24': [],
   'G-08': [], 'G-09': ['categoria'], 'G-10': [], 'G-11': [], 'G-12': [], 'G-13': [], 'V-01': ['cliente'], 'V-02': ['cliente'], 'V-04': ['caja', 'usuario'], 'A-01': ['producto'], 'A-02': [], 'P-01': [], 'P-02': ['producto'], 'M-01': ['producto'],
 };
 
 const RESUMEN: Record<string, (r: Record<string, unknown>) => Array<[string, string]>> = {
+  'F-01': (r) => [['Cobrado', money(r.cobrado as number)], ['Ventas', String(r.ventas)], ['Ticket promedio', money(r.ticket as number)]],
+  'F-05': (r) => [['Entregadas', String(r.entregadas)], ['Horas promedio a verificación', String(r.promedioVerificacion ?? '—')], ['Horas promedio a entrega', String(r.promedioEntrega ?? '—')]],
+  'F-07': (r) => [['Venta neta', money(r.venta as number)], ['Costo', money(r.costo as number)], ['Margen', pct(r.margen as number)]],
+  'F-11': (r) => [['Lotes vencidos con saldo', String(r.vencidos)], ['Vencen en 30 días', String(r.en30)]],
+  'F-14': (r) => [['Turnos cerrados', String(r.turnos)], ['Con diferencia', String(r.conDiferencia)], ['Diferencia neta', money(r.diferencia as number)]],
+  'F-15': (r) => [['Documentos', String(r.documentos)], ['Op. gravada', money(r.gravada as number)], ['IGV', money(r.igv as number)], ['Total', money(r.total as number)]],
+  'F-22': (r) => [['Cotizaciones', String(r.cotizaciones)], ['Conversión a venta', pct(r.conversion as number)]],
   'G-06': (r) => [['Documentos', String(r.documentos)], ['Total vendido (con IGV)', money(r.total as number)], ['Utilidad bruta', money(r.utilidad as number)],
     ['Margen', pct(r.margen as number)], ['Por cobrar', String(r.porCobrar)], ['Ventas con margen negativo', String(r.ventasConMargenNegativo)]],
   // Flujo por medio de pago: totales por cada medio (Efectivo, Yape, Transferencia, Plin…) y el saldo del periodo.
@@ -238,7 +247,7 @@ export function Reportes() {
             <div className={`reportes__barra ${cargando ? 'is-cargando' : ''}`}>
               <SelectorReporte catalogo={catalogo} cargando={catalogoCargado === null && !error} codigo={codigo}
                 onElegir={(c) => { if (c !== codigo) { setCodigo(c); setRes(null); } }} />
-              <BarraFiltros valor={filtros} onChange={setFiltros} campos={CAMPOS[codigo] ?? ['categoria', 'producto', 'cliente', 'vendedor']} />
+              <BarraFiltros valor={filtros} onChange={setFiltros} campos={CAMPOS[codigo] ?? ['agencia', 'categoria', 'producto', 'cliente', 'vendedor']} />
             </div>
             {resumen && <div className="resumen">{resumen.map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}</div>}
           </Tarjeta>

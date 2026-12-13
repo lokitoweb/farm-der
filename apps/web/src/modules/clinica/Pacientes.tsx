@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fechaDia, ESTADO_RECETA } from '@/modules/atencion/comun';
+import { fechaDia, ESTADO_RECETA, enviarWhatsapp } from '@/modules/atencion/comun';
 import { api } from '@/core/api';
 import { useApp } from '@/core/app-state';
 import { Boton, Buscador, Encabezado, Insignia, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
@@ -41,6 +41,7 @@ export function Pacientes() {
   const [guardando, setGuardando] = useState(false);
   const [errForm, setErrForm] = useState<string | null>(null);
   const navegar = useNavigate();
+  const [mensajes, setMensajes] = useState<Array<{ creadoEn: string; tipo: string; referencia: string; texto: string; enviadoPor: string }>>([]);
   const [historial, setHistorial] = useState<Array<{ id: string; codigo: string; estado: string; fechaReceta: string; medico: string | null; resumen: string | null; preparaciones: number }> | null>(null);
 
   // Búsqueda en el servidor (con índices): no se descargan todos los pacientes al navegador.
@@ -53,7 +54,8 @@ export function Pacientes() {
 
   const abrir = async (id: string) => {
     setErrForm(null);
-    setHistorial(null);
+    setHistorial(null); setMensajes([]);
+    api<typeof mensajes>(`/pacientes/${id}/mensajes`).then(setMensajes).catch(() => {});
     if (puede('recetas_medicas.ver')) api<NonNullable<typeof historial>>(`/pacientes/${id}/recetas`).then(setHistorial).catch(() => setHistorial([]));
     try { setFicha(await api<Ficha>(`/pacientes/${id}`)); } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo abrir la ficha.'); }
   };
@@ -134,6 +136,15 @@ export function Pacientes() {
                 ? `Registrado el ${fechaHora(ficha.consentimientoEn!)}${ficha.consentimientoPor ? ` por ${ficha.consentimientoPor}` : ''}.`
                 : 'Pendiente: sin consentimiento no se guardan datos de salud ni se envían avisos por WhatsApp.'}</p>
             </div>
+            {(mensajes.length > 0 || (ficha.consentimientoWhatsapp && ficha.whatsapp && puede('whatsapp.enviar'))) && (
+              <div className="ficha__bloque">
+                <p className="ficha__titulo"><Icon name="bell" size={15} /> WhatsApp</p>
+                {ficha.consentimientoWhatsapp && ficha.whatsapp && puede('whatsapp.enviar') && (
+                  <Boton size="sm" onClick={() => void enviarWhatsapp({ tipo: 'RECORDATORIO', pacienteId: ficha.id }).then(() => api<typeof mensajes>(`/pacientes/${ficha.id}/mensajes`).then(setMensajes)).catch((e: Error) => setError(e.message))}>Enviar recordatorio de recompra</Boton>)}
+                {mensajes.length > 0 && <ul className="historial">{mensajes.slice(0, 6).map((m, i) => (
+                  <li key={i}><span className="historial__punto" aria-hidden /><div className="historial__txt"><b>{fechaHora(m.creadoEn)} · {m.enviadoPor}</b><small>{m.texto}</small></div></li>))}</ul>}
+              </div>
+            )}
             {historial !== null && (
               <div className="ficha__bloque">
                 <p className="ficha__titulo"><Icon name="recipe" size={15} /> Historial de recetas</p>

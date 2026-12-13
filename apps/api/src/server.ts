@@ -13,6 +13,8 @@ import { rutasRecetas } from './routes/recetas.js';
 import { rutasTransferencias } from './routes/transferencias.js';
 import { rutasPreparaciones } from './routes/preparaciones.js';
 import { rutasPos } from './routes/pos.js';
+import { rutasCotizaciones } from './routes/cotizaciones.js';
+import { rutasGestion } from './routes/gestion.js';
 import { reintentarPendientes } from './sunat.js';
 import { invalidar } from './cache.js';
 import { rutasAuth } from './routes/auth.js';
@@ -202,6 +204,8 @@ export async function construir() {
     await api.register(rutasTransferencias);
     await api.register(rutasPreparaciones);
     await api.register(rutasPos);
+    await api.register(rutasCotizaciones);
+    await api.register(rutasGestion);
   }, { prefix: '/api/v1' });
 
   return app;

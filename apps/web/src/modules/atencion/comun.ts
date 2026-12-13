@@ -1,4 +1,4 @@
-import { apiArchivo } from '@/core/api';
+import { api, apiArchivo } from '@/core/api';
 
 /** "2026-12-12" → "12/12/2026" sin pasar por Date (evita el desfase de zona horaria). */
 export const fechaDia = (iso?: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
@@ -26,4 +26,16 @@ export function leerArchivo(f: File): Promise<string> {
     r.onerror = () => mal(new Error('No se pudo leer el archivo.'));
     r.readAsDataURL(f);
   });
+}
+
+/**
+ * WhatsApp v1 (wa.me): el API arma el texto con la plantilla, valida el consentimiento y lo registra en la ficha.
+ * La pestaña se abre antes de esperar al API para que el navegador no la bloquee como ventana emergente.
+ */
+export async function enviarWhatsapp(cuerpo: { tipo: string; pacienteId?: string | null; telefono?: string; referencia?: string; nombre?: string; monto?: number; texto?: string }): Promise<void> {
+  const w = window.open('', '_blank');
+  try {
+    const r = await api<{ url: string }>('/whatsapp/mensajes', { method: 'POST', body: cuerpo });
+    if (w) { w.opener = null; w.location.href = r.url; } else window.location.href = r.url;
+  } catch (e) { w?.close(); throw e; }
 }
