@@ -36,10 +36,12 @@ const USUARIOS: Array<[string, string, string]> = [
 async function main() {
   const c = await pool.connect();
   try {
-    const migrada = await c.query("SELECT 1 FROM core.schema_migracion WHERE version = '087_multiempresa_multiagencia'");
+    const migrada = await c.query("SELECT 1 FROM core.schema_migracion WHERE version = '091_maestros_farmacia'");
     if (!migrada.rowCount) throw new Error('Primero aplica las migraciones: pnpm db:migrate');
 
     await c.query('BEGIN');
+    // Catálogos de farmacia: categorías iniciales y fuera los heredados que nadie usa.
+    await c.query('SELECT core.catalogos_farmacia()');
     const hash = hashClave(clave);
     for (const [nombre, usuario, rol] of USUARIOS) {
       const u = (await c.query<{ id: string }>(

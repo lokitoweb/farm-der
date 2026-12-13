@@ -16,7 +16,7 @@ const api = (t, m, ruta, body) => fetch(B + ruta, {
 
 // RUC válido y único por corrida.
 const { registrar, verificar } = flujoCompras(api, login);
-const ruc = () => '20' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0');
+import { rucUnico as ruc } from './_compras.mjs';
 // Insumo propio por prueba: stock y CPP conocidos, sin depender de los datos de ejemplo.
 const insumo = (stock, cpp) => sql(`WITH i AS (INSERT INTO core.insumo (codigo, nombre, unidad, cpp, stock, minimo)
   VALUES ('T-${randomUUID().slice(0, 8)}', 'Insumo prueba almacén', 'KG', ${cpp}, ${stock}, 0) RETURNING id) SELECT id FROM i`);

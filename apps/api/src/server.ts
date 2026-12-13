@@ -7,6 +7,8 @@ import { AsyncResource } from 'node:async_hooks';
 import { pool, q, abrirContexto, enBase, cerrarPools } from './db.js';
 import { listarEmpresas, entrarEmpresa, idEmpresaValido, COOKIE_EMPRESA } from './empresas.js';
 import { rutasEmpresas } from './routes/empresas.js';
+import { rutasClinica } from './routes/clinica.js';
+import { rutasFarmacia } from './routes/farmacia.js';
 import { invalidar } from './cache.js';
 import { rutasAuth } from './routes/auth.js';
 import { rutasDatos } from './routes/datos.js';
@@ -189,6 +191,8 @@ export async function construir() {
     await api.register(rutasCatalogos);
     await api.register(rutasFlujo);
     await api.register(rutasEmpresas);
+    await api.register(rutasClinica);
+    await api.register(rutasFarmacia);
   }, { prefix: '/api/v1' });
 
   return app;

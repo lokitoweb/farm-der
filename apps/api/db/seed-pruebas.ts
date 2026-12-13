@@ -615,6 +615,18 @@ async function main() {
     await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id)
       SELECT r, p FROM unnest(ARRAY['SUPERADMIN','ADMINISTRADOR']) r, unnest(ARRAY['empresas.gestionar','agencias.gestionar','agencias.consolidado']) p
       ON CONFLICT DO NOTHING`);
+    // Maestros de farmacia (migración 091).
+    await c.query(`INSERT INTO core.permiso (id, grupo, descripcion) VALUES
+      ('pacientes.ver', 'Maestros', 'Consultar pacientes'), ('pacientes.gestionar', 'Maestros', 'Registrar pacientes'),
+      ('medicos.ver', 'Maestros', 'Consultar médicos'), ('medicos.gestionar', 'Maestros', 'Registrar médicos')
+      ON CONFLICT (id) DO NOTHING`);
+    await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id) VALUES
+      ('SUPERADMIN','pacientes.ver'), ('SUPERADMIN','pacientes.gestionar'), ('SUPERADMIN','medicos.ver'), ('SUPERADMIN','medicos.gestionar'),
+      ('ADMINISTRADOR','pacientes.ver'), ('ADMINISTRADOR','pacientes.gestionar'), ('ADMINISTRADOR','medicos.ver'), ('ADMINISTRADOR','medicos.gestionar'),
+      ('GERENTE','pacientes.ver'), ('GERENTE','medicos.ver'),
+      ('VENDEDOR','pacientes.ver'), ('VENDEDOR','pacientes.gestionar'), ('VENDEDOR','medicos.ver'), ('VENDEDOR','medicos.gestionar'),
+      ('PRODUCCION','pacientes.ver'), ('PRODUCCION','medicos.ver')
+      ON CONFLICT DO NOTHING`);
     await c.query('COMMIT');
 
     const resumen = await c.query(`

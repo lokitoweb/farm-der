@@ -7,6 +7,8 @@ import { guardarImagen } from './sistema.js';
 import { invalidar } from '../cache.js';
 import { preciosCliente } from '../precios.js';
 import { clienteVisible, vendedorDe } from '../cartera.js';
+import { aplicarFarmaciaProducto, aplicarFarmaciaInsumo, errorFarmacia } from './farmacia.js';
+import { docValido } from './auth.js';
 
 /**
  * Maestros administrables (PDF §3.3): categorías, productos, insumos, recetas,
@@ -231,6 +233,8 @@ export async function rutasMaestros(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const p = Producto.safeParse(req.body);
     if (!p.success) return invalido(reply, p.error);
+    const ef = errorFarmacia(req.body, 'producto');
+    if (ef) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', ef));
     const antes = await uno<Record<string, string>>('SELECT nombre, precio_con_igv, estado FROM core.producto WHERE id = $1', [id]);
     // Unidad de venta del catálogo de unidades (Maestros → Tablas auxiliares).
     if (!(await uno('SELECT 1 FROM core.unidad_medida WHERE codigo = $1 AND activo', [p.data.unidad]))) return reply.code(422).send(error(422, 'UNIDAD_INVALIDA', `La unidad ${p.data.unidad} no existe o está inactiva.`));
@@ -277,6 +281,7 @@ export async function rutasMaestros(app: FastifyInstance) {
           p.data.pesoFinalG !== undefined, p.data.pesoFinalG ?? null, p.data.unidadesLote !== undefined, p.data.unidadesLote ?? null, codigo ?? null, p.data.vidaUtilDias !== undefined, p.data.vidaUtilDias ?? null]);
       await c.query('SELECT core.recalcular_costos()');
     }); } catch (e) { return responderFallo(reply, e, 'PRODUCTO_INVALIDO'); }
+    await aplicarFarmaciaProducto(id, req.body);
     invalidar('cat:'); // el catálogo (web y app) ve el cambio al instante, no tras el TTL
     const { imagenUrl: _imagen, ...cambios } = p.data;
     await auditar({ ...actor(req), accion: 'PRODUCTO_EDITADO', entidad: 'producto', entidadId: id,
@@ -355,6 +360,8 @@ export async function rutasMaestros(app: FastifyInstance) {
     if (!editaInsumos(req, reply)) return;
     const p = Insumo.safeParse(req.body);
     if (!p.success) return invalido(reply, p.error);
+    const ef = errorFarmacia(req.body, 'insumo');
+    if (ef) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', ef));
     const d = await conPresentacion(p.data);
     if ('error' in d) return reply.code(422).send(error(422, 'PRESENTACION_INVALIDA', d.error));
     if (!(await codigoInsumoLibre(d.codigo, null))) return reply.code(409).send(error(409, 'CODIGO_DUPLICADO', `El código ${d.codigo} ya lo usa otro insumo.`));
@@ -362,6 +369,7 @@ export async function rutasMaestros(app: FastifyInstance) {
     if ('error' in u) return reply.code(422).send(error(422, 'SIN_DENSIDAD', u.error));
     // El costo inicial entra con la primera compra (Almacén → Registrar movimiento), que fija el CPP.
     const f = await insertarInsumo(d, u);
+    await aplicarFarmaciaInsumo(f!.id, req.body);
     invalidar('cat:');
     await auditar({ ...actor(req), accion: 'INSUMO_CREADO', entidad: 'insumo', entidadId: f!.id, detalle: d, ip: req.ip });
     return reply.code(201).send({ ...d, ...f });
@@ -540,6 +548,9 @@ export async function rutasMaestros(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const p0 = Insumo.safeParse(req.body);
     if (!p0.success) return invalido(reply, p0.error);
+    const ef = errorFarmacia(req.body, 'insumo');
+    if (ef) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', ef));
+
     const d0 = await conPresentacion(p0.data);
     if ('error' in d0) return reply.code(422).send(error(422, 'PRESENTACION_INVALIDA', d0.error));
     if (!(await codigoInsumoLibre(d0.codigo, id))) return reply.code(409).send(error(409, 'CODIGO_DUPLICADO', `El código ${d0.codigo} ya lo usa otro insumo.`));
@@ -569,6 +580,7 @@ export async function rutasMaestros(app: FastifyInstance) {
       return f.rows;
     });
     if (!r.length) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El insumo no existe.'));
+    await aplicarFarmaciaInsumo(id, req.body);
     await auditar({ ...actor(req), accion: 'INSUMO_EDITADO', entidad: 'insumo', entidadId: id, detalle: p.data, ip: req.ip });
     return { id, ...p.data };
   });
@@ -644,7 +656,7 @@ export async function rutasMaestros(app: FastifyInstance) {
     // COB-03 / MAE-08: si no se indica, es al crédito quien tiene plazo o línea.
     condicionPago: z.enum(['CONTADO', 'CREDITO']).optional(), vendedorId: z.union([z.literal(''), z.string().uuid()]).default(''),
   }).refine((c) => c.docTipo !== 'DNI' || c.docNumero === '' || /^\d{8}$/.test(c.docNumero), { message: 'El DNI tiene 8 dígitos', path: ['docNumero'] })
-    .refine((c) => c.docTipo !== 'RUC' || c.docNumero === '' || /^(10|15|17|20)\d{9}$/.test(c.docNumero), { message: 'El RUC tiene 11 dígitos y empieza en 10, 15, 17 o 20', path: ['docNumero'] });
+    .refine((c) => c.docTipo !== 'RUC' || c.docNumero === '' || docValido('RUC', c.docNumero), { message: 'RUC inválido: 11 dígitos, empieza en 10, 15, 17 o 20 y con dígito verificador correcto', path: ['docNumero'] });
 
   app.get('/clientes', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'clientes.gestionar')) return;

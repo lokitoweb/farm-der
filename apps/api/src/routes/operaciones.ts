@@ -12,6 +12,7 @@ import { falloImagen, ImagenProducto } from './maestros.js';
 import { preciosCliente, escalar } from '../precios.js';
 import { liberarPromos, reservarListo, usarEntero } from './flujo.js';
 import { clienteVisible, enCartera, vendedorDe } from '../cartera.js';
+import { aplicarFarmaciaProducto, errorFarmacia } from './farmacia.js';
 
 /** Idempotencia: la misma clave devuelve la misma respuesta, nunca duplica el efecto. */
 async function conIdempotencia<T>(
@@ -235,6 +236,8 @@ export async function rutasOperaciones(app: FastifyInstance) {
     const parseo = NuevoProducto.safeParse(req.body);
     if (!parseo.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', parseo.error.issues[0]?.message ?? 'Datos inválidos.'));
 
+    const ef = errorFarmacia(req.body, 'producto');
+    if (ef) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', ef));
     const { imagenUrl, codigo, ...d } = parseo.data;
     const mermaPct = d.mermaPct ?? num((await uno<{ v: string }>("SELECT valor v FROM core.parametro WHERE clave = 'merma_proceso_defecto'"))?.v ?? '0');
     if (codigo && await uno('SELECT 1 FROM core.producto WHERE upper(codigo) = $1', [codigo])) {
@@ -249,6 +252,11 @@ export async function rutasOperaciones(app: FastifyInstance) {
        RETURNING id`,
       [d.nombre, d.categoriaId, d.unidad, d.precioConIgv.toFixed(4), mermaPct.toFixed(6), imagenId, codigo || null],
     );
+    if (fila) {
+      await aplicarFarmaciaProducto(fila.id, req.body);
+      // La foto inicial también es la primera de su galería.
+      if (imagenId) await q('INSERT INTO core.producto_imagen (producto_id, archivo_id, orden, principal) VALUES ($1,$2,0,true) ON CONFLICT DO NOTHING', [fila.id, imagenId]);
+    }
     invalidar('cat:');
     await auditar({
       actorId: req.usuario!.id, actor: req.usuario!.nombre, rol: req.usuario!.rol,

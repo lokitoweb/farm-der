@@ -31,7 +31,7 @@ test('Insumo que se usa entero (huevos): con menos de un lote se redondea hacia 
 
 test('Kárdex por período: saldo inicial del día anterior y solo los asientos entre las fechas', async () => {
   const adm = await entrar('superadmin');
-  const cod = sql(`SELECT i.codigo FROM core.insumo i WHERE EXISTS (SELECT 1 FROM core.movimiento_inventario m WHERE m.insumo_id = i.id) ORDER BY i.codigo LIMIT 1`);
+  const cod = sql(`SELECT i.codigo FROM core.insumo i WHERE i.codigo ~ '^[A-Z0-9-]{1,20}$' AND EXISTS (SELECT 1 FROM core.movimiento_inventario m WHERE m.insumo_id = i.id) ORDER BY i.codigo LIMIT 1`);
   const todo = await get(adm, `/kardex/${cod}`);
   assert.equal(todo.s, 200);
   const ultimo = todo.b.at(-1);

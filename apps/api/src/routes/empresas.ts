@@ -63,6 +63,7 @@ async function aprovisionar(id: string, admin: DatosAlta | null): Promise<void> 
     try {
       await migrar(nueva.p, () => undefined);
       await nueva.p.query('UPDATE core.negocio SET nombre = $1, ruc = $2 WHERE id = 1', [e.nombre_comercial, e.ruc]);
+      await nueva.p.query('SELECT core.catalogos_farmacia()');
       await nueva.p.query(
         `UPDATE core.configuracion SET valor = valor || jsonb_build_object('nombreApp', $1::text, 'colorPrimario', $2::text) WHERE clave = 'marca'`,
         [e.nombre_comercial, e.color]);

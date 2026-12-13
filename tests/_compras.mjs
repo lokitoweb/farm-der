@@ -6,7 +6,12 @@ import { sql } from './_sql.mjs';
 
 export const hoyLima = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 /** RUC válido y aleatorio (el RUC es obligatorio y único, informe de compras §5.2). */
-export const rucUnico = () => '20' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0');
+/** RUC al azar con dígito verificador válido (módulo 11): el API rechaza los que no cuadran. */
+export const rucUnico = () => {
+  const b = '20' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  const r = 11 - ([...b].reduce((s, d, i) => s + Number(d) * [5, 4, 3, 2, 7, 6, 5, 4, 3, 2][i], 0) % 11);
+  return b + String(r === 10 ? 0 : r === 11 ? 1 : r);
+};
 export const nroUnico = () => String(Math.floor(Math.random() * 1e10)).padStart(10, '0');
 
 /** api(t, metodo, ruta, cuerpo) y login(usuario) son los de cada archivo de prueba. */

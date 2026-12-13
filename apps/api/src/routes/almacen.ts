@@ -6,6 +6,7 @@ import { auditar } from '../auditoria.js';
 import { invalidar } from '../cache.js';
 import { emitirEvento } from './sistema.js';
 import { avisar, notificar } from './notificaciones.js';
+import { docValido } from './auth.js';
 
 /**
  * Almacén del INF-TEC-001 (M05): proveedores (MAE-09), compras con documento y costo promedio ponderado,
@@ -31,7 +32,8 @@ export async function rutasAlmacen(app: FastifyInstance) {
   /* ------------------------------------------------------------ proveedores */
   const Proveedor = z.object({
     // Excel «INTERFACES DERMOFARM»: RUC OPCIONAL (las notas de pedido no lo traen); si se escribe, es válido y único.
-    ruc: z.union([z.literal(''), z.string().trim().regex(/^(10|15|17|20)\d{9}$/, 'El RUC tiene 11 dígitos y empieza en 10, 15, 17 o 20')]).default(''),
+    ruc: z.union([z.literal(''), z.string().trim().regex(/^(10|15|17|20)\d{9}$/, 'El RUC tiene 11 dígitos y empieza en 10, 15, 17 o 20')
+      .refine((r) => docValido('RUC', r), 'RUC inválido: el dígito verificador no corresponde')]).default(''),
     codigo: z.string().trim().toUpperCase().regex(/^([A-Z0-9][A-Z0-9-]{0,19})?$/, 'El código lleva hasta 20 letras, números o guiones').default(''),
     // Una o más cuentas (banco del catálogo + n.° de cuenta o CCI).
     cuentas: z.array(z.object({

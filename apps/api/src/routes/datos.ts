@@ -103,6 +103,8 @@ export async function rutasDatos(app: FastifyInstance) {
         SELECT p.id, p.codigo, p.nombre, p.categoria_id, p.unidad,
                p.precio_con_igv, p.costo_unitario, p.merma_pct, p.vendidos_30d, p.stock, p.estado,
                p.peso_masa_g, p.perdida_coccion, p.horas_hombre_lote, p.horas_horno_lote, p.reservado, core.stock_libre(p.id) libre, core.producto_vencido(p.id) vencido, p.anticipacion_horas, p.imagen_id, p.insumo_id, p.peso_final_g, p.unidades_lote, p.vida_util_dias, p.sku, p.presentacion_codigo,
+               p.tipo, p.marca, p.laboratorio, p.afectacion_igv, p.requiere_receta, p.registro_sanitario, p.principio_activo,
+               (SELECT count(*) FROM core.producto_imagen pi WHERE pi.producto_id = p.id) imagenes,
                (SELECT json_build_object('nombre', v.nombre, 'equivalencia', v.equivalencia) FROM core.presentacion_venta v WHERE v.codigo = p.presentacion_codigo) sku1,
                coalesce((SELECT json_agg(json_build_object('presentacion', pp.presentacion_codigo, 'nombre', v.nombre, 'equivalencia', v.equivalencia,
                  'sku', coalesce(pp.sku, ''), 'precioConIgv', pp.precio_con_igv, 'activo', pp.activo) ORDER BY pp.orden)
@@ -132,7 +134,7 @@ export async function rutasDatos(app: FastifyInstance) {
       recordar('cat:insumos', CATALOGO_MS, () => q<Record<string, string>>(`
         SELECT id, codigo, nombre, unidad, cpp, stock, minimo, proveedor, estado,
                tipo, presentacion, precio_compra, cant_presentacion, equiv_kg, activo, unidad_inventario, core.factor_inventario(id) factor,
-               maneja_stock, presentacion_codigo, costo_formula, consumo_entero,
+               maneja_stock, presentacion_codigo, costo_formula, consumo_entero, requiere_lote, fiscalizado, maximo, densidad,
                (cpp * stock) AS valorizado
         FROM core.insumo ORDER BY estado DESC, nombre`)),
 
@@ -302,6 +304,10 @@ export async function rutasDatos(app: FastifyInstance) {
           presentacionNombre: (pr.sku1 as unknown as { nombre: string }).nombre,
           presentacionEquivalencia: num((pr.sku1 as unknown as { equivalencia: string }).equivalencia),
           presentaciones: (pr.presentaciones as unknown as Array<Record<string, unknown>>).map((x) => ({ ...x, equivalencia: num(x.equivalencia as string), precioConIgv: num(x.precioConIgv as string) })),
+          // Farmacia (RF-05)
+          tipo: pr.tipo, marca: pr.marca, laboratorio: pr.laboratorio, afectacionIgv: pr.afectacion_igv,
+          requiereReceta: Boolean(pr.requiere_receta), registroSanitario: pr.registro_sanitario, principioActivo: pr.principio_activo,
+          imagenes: Number(pr.imagenes),
         };
         if (!verCosto) return base;
         return { ...base, costoUnitario: num(pr.costo_unitario), margen: num(pr.margen) };
@@ -323,6 +329,9 @@ export async function rutasDatos(app: FastifyInstance) {
           unidadInventario: i.unidad_inventario, factor: num(i.factor), contenido: i.cant_presentacion === null ? null : num(i.cant_presentacion),
           manejaStock: i.maneja_stock !== (false as unknown), presentacionCodigo: i.presentacion_codigo ?? '',
           consumoEntero: Boolean(i.consumo_entero),
+          // Farmacia (RF-04)
+          requiereLote: i.requiere_lote !== (false as unknown), fiscalizado: Boolean(i.fiscalizado),
+          maximo: i.maximo === null ? null : num(i.maximo), densidad: i.densidad === null ? null : num(i.densidad),
         };
         if (!verCosto && !u.permisos.has('inventario.mover')) return base;
         return { ...base, cpp: num(i.cpp), valorizado: num(i.valorizado),

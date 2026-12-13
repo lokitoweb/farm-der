@@ -46,7 +46,22 @@ retira del menú y se reemplaza módulo por módulo.
 - Túnel Cloudflare para trabajo conjunto (`pnpm tunel`).
 - Pruebas: la suite heredada completa sigue en verde y se agregó `tests/multiempresa.test.mjs`.
 
-## 5. Plan por fases
+## 5. Fase 1 · Maestros de farmacia (hecho)
+
+- **Pacientes** (RF-08): documento DNI/CE/pasaporte o sin documento (menores), búsqueda por DNI o nombre,
+  consentimiento de datos y de WhatsApp con fecha y responsable. Alergias y observaciones **cifradas en
+  la base** y bitácora de cada lectura de la ficha (consultable por auditoría).
+- **Médicos** (RF-09): CMP único validado, especialidad, RNE y centro de trabajo.
+- **Clientes de facturación** (RF-10): RUC con dígito verificador. La base ya admite enlazar un cliente con su paciente o médico; el enlace desde la pantalla llega con la venta (fase 4).
+- **Productos** (RF-05): tipo terminado/elaborado, marca, laboratorio, principio activo, registro
+  sanitario DIGEMID, afectación del IGV (catálogo 07 SUNAT), venta con receta, código de barras y hasta 8
+  imágenes con principal.
+- **Insumos** (RF-04): control de lote y vencimiento, stock mínimo y máximo, densidad (g/mL) para las
+  fórmulas y marca de sustancia fiscalizada.
+- **Proveedores** (RF-06): RUC con dígito verificador e historial de compras.
+- Catálogos iniciales de farmacia (tipos de insumo, unidades, categorías) en cada empresa nueva.
+
+## 6. Plan por fases
 
 | Fase | Contenido (RF del informe) | Base que se adapta |
 |---|---|---|
@@ -57,7 +72,7 @@ retira del menú y se reemplaza módulo por módulo.
 | F5 Integraciones y gestión | WhatsApp (wa.me en v1, Cloud API después) (RF-32), conciliación bancaria (RF-29), incentivos a médicos (RF-33), dashboards y 24 reportes (RF-34) | Reportes, caja grande (cuentas) |
 | F6 Salida | Migración de datos, UAT, capacitación, despliegue (RF-35) | Despliegue con Caddy y respaldos |
 
-## 6. Decisiones pendientes del cliente (informe §16)
+## 7. Decisiones pendientes del cliente (informe §16)
 
 Medida real de la etiqueta (80 mm u 8.1 cm) · significado de "RP" y "ABJ" · tratamiento tributario
 de la cortesía · proveedor OSE/PSE · proveedor de API RENIEC/SUNAT · bancos y pasarelas · sustancias

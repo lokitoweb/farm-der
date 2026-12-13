@@ -9,7 +9,8 @@ import { Crud, type Campo } from '@/ui/Crud';
 import { Dialogo } from '@/ui/Dialogo';
 import { Boton, Encabezado, Insignia, Kpi, PilaEsqueleto, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
 import { Importar } from '@/ui/Importar';
-import type { ColRep } from '@/ui/TablaReporte';
+import type { AccionFila, ColRep } from '@/ui/TablaReporte';
+import { GaleriaProducto } from './GaleriaProducto';
 import type { Producto } from '@/core/types';
 import { DireccionesCliente } from './DireccionesCliente';
 
@@ -156,10 +157,13 @@ export function Productos() {
   const igv = dataset.negocio.igv;
   const neto = (form: Reg) => n(form.precioConIgv) / (1 + igv);
   const [ajustar, setAjustar] = useState<Producto | null>(null);
+  const [galeria, setGaleria] = useState<{ id: string; nombre: string } | null>(null);
   const [msg, setMsg] = useState<{ tono: 'ok' | 'danger'; texto: string } | null>(null);
 
   const columnas: ColRep[] = [
     { key: 'codigo', label: 'Código' }, { key: 'nombre', label: 'Nombre' }, { key: 'categoria', label: 'Categoría' },
+    { key: 'tipoTxt', label: 'Tipo' }, { key: 'marca', label: 'Marca' }, { key: 'laboratorio', label: 'Laboratorio' },
+    { key: 'imagenes', label: 'Imágenes', tipo: 'num' },
     { key: 'precioUnidad', label: 'Precio unidad', tipo: 'dinero' }, { key: 'presentacionesTxt', label: 'Otras presentaciones' },
     // Stock actual (almacén) y lo que queda libre para vender: sin lo apartado para pedidos ni lo vencido.
     { key: 'stock', label: 'Stock actual', tipo: 'num' }, { key: 'disponible', label: 'Libre para vender', tipo: 'num' },
@@ -178,9 +182,10 @@ export function Productos() {
     <>
       {msg && aviso(msg.tono, msg.texto)}
       <Crud titulo="Productos" nombreExport="productos" deps={dataset.productos}
-        descripcion="Datos de cada pan, sus presentaciones de venta (SKU), su precio y su stock actual. «Ajustar precio» muestra cómo se forma el costo antes de cambiarlo. El stock sube al cerrar producción y se corrige con Almacén → Conteo físico (lo aprueba el Gerente)."
+        descripcion="Productos terminados (de proveedor) y elaborados (fórmulas): marca, laboratorio, registro sanitario, afectación del IGV, código de barras, presentaciones, precio, stock e imágenes."
         cargar={async () => dataset.productos.map((p) => ({
           ...p, categoria: dataset.categorias.find((c) => c.id === p.categoriaId)?.nombre,
+          tipoTxt: (p as { tipo?: string }).tipo === 'ELABORADO' ? 'Elaborado' : 'Terminado',
           presentacionesTxt: (p.presentaciones ?? []).map((x) => `${x.nombre} ${money(x.precioConIgv)}`).join(' · '),
           presentaciones: (p.presentaciones ?? []).map((x) => ({ presentacion: x.presentacion, sku: x.sku, precioConIgv: x.precioConIgv, activo: x.activo })),
           // En el formulario el precio es el del SKU #1 (su presentación); en la tabla, el de una unidad.
@@ -189,7 +194,8 @@ export function Productos() {
           precioConIgv: Math.round(p.precioConIgv * (p.presentacionEquivalencia ?? 1) * 100) / 100,
           costoUnitario: p.costoUnitario > 0 ? p.costoUnitario : 'Sin costo', margen: p.costoUnitario > 0 ? p.margen : '',
         } as unknown as Reg))}
-        nuevo={{ codigo: '', nombre: '', categoriaId: cats[0]?.valor ?? '', unidad: 'UNIDAD', precioConIgv: 0, estado: 'ACTIVO', sku: '', presentacionCodigo: presVenta[0]?.valor ?? 'UNID', presentaciones: [] }}
+        nuevo={{ codigo: '', nombre: '', categoriaId: cats[0]?.valor ?? '', unidad: 'UNIDAD', precioConIgv: 0, estado: 'ACTIVO', sku: '', presentacionCodigo: presVenta[0]?.valor ?? 'UNID', presentaciones: [],
+          tipo: 'TERMINADO', marca: '', laboratorio: '', principioActivo: '', registroSanitario: '', afectacionIgv: '10', requiereReceta: false }}
         // Alta en dos pasos: se crea (código, nombre, categoría, precio) y se guardan los datos de producción con la misma validación de la edición.
         crear={edita ? async (d) => {
           const g = aGuardar(d);
@@ -201,25 +207,25 @@ export function Productos() {
           await refrescarDatos();
         } : undefined}
         editar={edita ? async (id, d) => { await api(`/productos/${id}`, { method: 'PATCH', body: aGuardar(d) }); await refrescarDatos(); } : undefined}
-        accionesFila={edita ? [
-          { etiqueta: 'Ajustar precio', icono: 'tag', visible: (f) => verCosto && !f.insumoId, onClick: (f) => setAjustar(dataset.productos.find((p) => p.id === f.id) ?? null) },
-          { etiqueta: (f) => (f.estado === 'ACTIVO' ? 'Anular' : 'Reactivar'), icono: (f) => (f.estado === 'ACTIVO' ? 'close' : 'sync'), peligro: (f) => f.estado === 'ACTIVO', onClick: (f) => void cambiarEstado(f) },
-        ] : []}
+        accionesFila={[
+          { etiqueta: 'Imágenes', icono: 'eye', onClick: (f) => setGaleria({ id: String(f.id), nombre: String(f.nombre) }) },
+          ...(edita ? [{ etiqueta: 'Ajustar precio', icono: 'tag', visible: (f) => verCosto && !f.insumoId, onClick: (f) => setAjustar(dataset.productos.find((p) => p.id === f.id) ?? null) },
+          { etiqueta: (f: Reg) => (f.estado === 'ACTIVO' ? 'Anular' : 'Reactivar'), icono: (f: Reg) => (f.estado === 'ACTIVO' ? 'close' : 'sync') as 'close' | 'sync', peligro: (f: Reg) => f.estado === 'ACTIVO', onClick: (f: Reg) => void cambiarEstado(f) },
+        ] : []) as AccionFila[]]}
         columnas={columnas}
         campos={[
-          { key: 'imagenUrl', label: 'Imagen del catálogo', tipo: 'imagen', ayuda: 'PNG, JPEG o WebP. La ven los clientes en la web y la app.' },
           campoCodigo('P001'),
           { key: 'nombre', label: 'Nombre', requerido: true, max: 120 },
           { key: 'categoriaId', label: 'Categoría', tipo: 'select', opciones: cats },
           { key: 'estado', label: 'Estado', tipo: 'select', opciones: ESTADOS },
-          { key: 's-prod', label: 'Producción', tipo: 'seccion', ayuda: 'Con estos datos el sistema calcula la pérdida por cocción, la mano de obra, los costos indirectos y el vencimiento.' },
-          { key: 'pesoMasaG', label: 'Peso de masa por unidad (g)', tipo: 'numero', ayuda: 'El bollito pesado antes de entrar al horno' },
-          { key: 'pesoFinalG', label: 'Peso final por unidad (g)', tipo: 'numero', ayuda: 'El pan pesado al salir del horno' },
-          { key: 'c-perdida', label: 'Pérdida por cocción', tipo: 'calculado', ayuda: 'Lo calcula el sistema: 1 − peso final ÷ peso de masa',
-            calcular: (form) => { const c = n(form.pesoMasaG), fin = n(form.pesoFinalG); return c > 0 && fin > 0 ? (fin > c ? 'El peso final no puede superar al de la masa' : pct(1 - fin / c)) : '—'; } },
-          { key: 'unidadesLote', label: 'N.° de unidades reales por lote', tipo: 'numero', ayuda: 'Cuántos panes salen de verdad de una receta (ej. 20). Manda sobre el cálculo por peso en el costo y en la producción' },
-          { key: 'horasHornoLote', label: 'Tiempo de horneado por lote (horas)', tipo: 'numero', ayuda: 'Ej.: 0.8 = 48 minutos. Con él se calculan el gas del horno y la mano de obra' },
-          { key: 'vidaUtilDias', label: 'Días de vida útil', tipo: 'numero', ayuda: 'Cada horneada guarda su fecha de producción y de vencimiento' },
+          { key: 's-farmacia', label: 'Datos de farmacia', tipo: 'seccion', ayuda: 'Las imágenes se administran con «Imágenes» en la fila del producto (hasta 8; la principal se ve en el catálogo y el punto de venta).' },
+          { key: 'tipo', label: 'Tipo de producto', tipo: 'select', opciones: [{ valor: 'TERMINADO', texto: 'Terminado (comprado al proveedor)' }, { valor: 'ELABORADO', texto: 'Elaborado (se produce con una fórmula)' }] },
+          { key: 'marca', label: 'Marca', max: 80 },
+          { key: 'laboratorio', label: 'Laboratorio', max: 80 },
+          { key: 'principioActivo', label: 'Principio activo / composición', max: 160, ancho: true },
+          { key: 'registroSanitario', label: 'Registro sanitario (DIGEMID)', max: 30, placeholder: 'Productos terminados' },
+          { key: 'afectacionIgv', label: 'Afectación del IGV', tipo: 'select', opciones: [{ valor: '10', texto: 'Gravado (IGV)' }, { valor: '20', texto: 'Exonerado' }, { valor: '30', texto: 'Inafecto' }], ayuda: 'Catálogo 07 de SUNAT: así se emite en el comprobante' },
+          { key: 'requiereReceta', label: 'Se vende solo con receta médica', tipo: 'bool' },
           { key: 's-sku1', label: 'SKU #1 · presentación principal', tipo: 'seccion' },
           { key: 'sku', label: 'SKU (código de barras)', max: 30, placeholder: 'Opcional' },
           { key: 'presentacionCodigo', label: 'Presentación', tipo: 'select', opciones: presVenta, ayuda: 'Del catálogo Presentaciones de venta (Maestros → Tablas auxiliares); la misma lista que los demás SKU' },
@@ -235,12 +241,8 @@ export function Productos() {
               { key: 'activo', label: 'Activa', tipo: 'bool' },
             ],
             ayuda: 'Misma lista que el SKU #1; cada SKU lleva una presentación distinta. Al venderla, el stock baja según su equivalencia y se descuenta su empaque.' },
-          { key: 's-otros', label: 'Opcional', tipo: 'seccion' },
-          { key: 'anticipacionHoras', label: 'Anticipación mínima del pedido (horas)', tipo: 'numero', ayuda: 'Ej.: 24 para pan por encargo' },
-          { key: 'insumoId', label: 'Produce el insumo (sub-receta)', tipo: 'select',
-            opciones: [{ valor: '', texto: 'No: es un producto de venta' }, ...dataset.insumos.map((i) => ({ valor: i.id, texto: `${i.nombre} (${i.unidadInventario ?? i.unidad})` }))],
-            ayuda: 'Solo masa madre o rellenos: entra al almacén de insumos y no se vende' },
         ]} />
+      {galeria && <GaleriaProducto producto={galeria} edita={edita} onCerrar={() => { setGaleria(null); void refrescarDatos(); }} />}
       {ajustar && <AjustarPrecio producto={ajustar} onCerrar={(ok) => { setAjustar(null); if (ok) { setMsg({ tono: 'ok', texto: `Precio de ${ajustar.nombre} actualizado.` }); void refrescarDatos(); } }} />}
     </>
   );
@@ -385,14 +387,14 @@ export function Insumos() {
     <>
       {msg && aviso(msg.tono, msg.texto)}
       <Crud titulo="Insumos" nombreExport="insumos" deps={dataset.insumos}
-        descripcion="Cómo se compra cada insumo y cuánto cuesta. «Ajustar costos» muestra las últimas compras y actualiza el costo que usan las fórmulas de precio."
+        descripcion="Principios activos, excipientes, bases y envases: cómo se compran, su costo, stock mínimo y máximo, control de lote y vencimiento, densidad y si son sustancias fiscalizadas."
         cargar={async () => dataset.insumos.map((i) => ({
           ...i, activo: i.activo ?? true, estadoTxt: i.activo === false ? 'INACTIVO' : 'ACTIVO', manejaStock: i.manejaStock ?? true,
           precioConIgv: i.precioCompra === null || i.precioCompra === undefined ? '' : Math.round(i.precioCompra * (1 + igv) * 100) / 100,
           // Precio con IGV de una unidad base (kg, L, unidad): precio de la presentación ÷ su equivalencia.
           precioUnit: i.precioCompra != null && (i.cantPresentacion ?? 0) > 0 ? Math.round(i.precioCompra * (1 + igv) / i.cantPresentacion! * 10_000) / 10_000 : '',
         } as unknown as Reg))}
-        nuevo={{ codigo: '', nombre: '', unidad: 'KG', unidadInventario: 'KG', minimo: 0, proveedor: '', activo: true, tipo: 'OTRO', presentacionCodigo: '', presentacion: '',
+        nuevo={{ codigo: '', nombre: '', minimo: 0, proveedor: '', activo: true, tipo: 'ACTIVO', unidad: 'G', unidadInventario: 'G', requiereLote: true, fiscalizado: false, maximo: '', densidad: '', presentacionCodigo: '', presentacion: '',
           precioConIgv: '', cantPresentacion: '', equivKg: '', manejaStock: true, consumoEntero: false }}
         crear={editaInsumos ? async (d) => { await api('/insumos', { method: 'POST', body: aApi(d) }); await refrescarDatos(); } : undefined}
         acciones={<>
@@ -418,20 +420,20 @@ export function Insumos() {
           { key: 'cantPresentacion', label: 'Equivalencia', tipo: 'num' }, { key: 'unidad', label: 'En' }, { key: 'minimo', label: 'Mínimo', tipo: 'num' },
           { key: 'stock', label: 'Stock', tipo: 'num' },
           ...(verCosto ? [{ key: 'precioConIgv', label: 'Precio', tipo: 'dinero' } as ColRep, { key: 'precioUnit', label: 'Precio unit.', tipo: 'dinero4' } as ColRep] : []),
-          { key: 'manejaStock', label: 'Maneja stock' }, { key: 'estadoTxt', label: 'Estado' },
+          { key: 'manejaStock', label: 'Maneja stock' }, { key: 'requiereLote', label: 'Lote' }, { key: 'fiscalizado', label: 'Fiscalizado' }, { key: 'estadoTxt', label: 'Estado' },
         ]}
         campos={[
           campoCodigo('INS-001'),
           { key: 'nombre', label: 'Nombre', requerido: true, max: 120 },
-          { key: 'tipo', label: 'Tipo', tipo: 'select', opciones: cat.tiposInsumo.map((t) => ({ valor: t.codigo, texto: t.esHarina ? `${t.nombre} (suma 100 % panadero)` : t.nombre })), ayuda: 'Se administran en Maestros → Tablas auxiliares' },
-          { key: 'unidad', label: 'Unidad base', tipo: 'select', opciones: op(cat.unidades), ayuda: 'kg, L o unidad. En la receta se puede escribir en g o ml' },
+          { key: 'tipo', label: 'Tipo', tipo: 'select', opciones: cat.tiposInsumo.map((t) => ({ valor: t.codigo, texto: t.nombre })), ayuda: 'Principio activo, excipiente, base, envase… (Maestros → Tablas auxiliares)' },
+          { key: 'unidad', label: 'Unidad base', tipo: 'select', opciones: op(cat.unidades), ayuda: 'kg, L o unidad. En la fórmula se puede escribir en g o mL' },
           { key: 's-compra', label: 'Cómo se compra', tipo: 'seccion' },
           { key: 'presentacionCodigo', label: 'Presentación de compra', tipo: 'select',
             opciones: [{ valor: '', texto: 'Elige…' }, ...presCompra.map((p) => ({ valor: p.codigo, texto: p.nombre }))],
             alCambiar: (v) => { const p = presCompra.find((x) => x.codigo === v); return p ? { cantPresentacion: p.equivalencia, presentacion: p.nombre } : {}; },
-            ayuda: 'Saco x 50 kg, botella 900 ml… (Maestros → Tablas auxiliares → Presentaciones de compra)' },
-          { key: 'cantPresentacion', label: 'Equivalencia (unidad base que trae una presentación)', tipo: 'numero', requerido: true, ayuda: 'Mayor que 0. Saco x 50 kg = 50 · celda x 30 = 30 · botella 1 L de aceite con base kg = 0.92' },
-          { key: 'equivKg', label: 'Conversión a kg (por 1 unidad base)', tipo: 'numero', ayuda: 'Para aceite, leche, huevos… que se compran en L o unidad y se pesan en kg. Aceite: 0.916 · huevo: 0.05' },
+            ayuda: 'Frasco x 1 kg, galonera x 4 L, caja x 100 envases… (Maestros → Tablas auxiliares → Presentaciones de compra)' },
+          { key: 'cantPresentacion', label: 'Equivalencia (unidad base que trae una presentación)', tipo: 'numero', requerido: true, ayuda: 'Mayor que 0. Frasco x 1 kg = 1 · caja x 100 envases = 100' },
+          { key: 'equivKg', label: 'Conversión a kg (por 1 unidad base)', tipo: 'numero', ayuda: 'Solo si se compra en L o unidad y el stock se lleva en kg' },
           { key: 'unidadInventario', label: 'Unidad en la que se lleva el stock', tipo: 'select', opciones: op(cat.unidades), ayuda: 'No se cambia si el insumo ya tiene stock' },
           { key: 'precioConIgv', label: 'Precio actual con IGV (S/)', tipo: 'numero', ayuda: 'Por presentación, como figura en el comprobante' },
           { key: 'c-sinigv', label: 'Precio actual sin IGV', tipo: 'calculado', calcular: (f) => (n(f.precioConIgv) > 0 ? money(n(f.precioConIgv) / (1 + igv)) : '—'), ayuda: `Con IGV ÷ ${(1 + igv).toFixed(2)}` },
@@ -442,8 +444,13 @@ export function Insumos() {
           { key: 'minimo', label: 'Stock mínimo (en la unidad del stock)', tipo: 'numero', ayuda: 'Por debajo se avisa a Almacén y Gerencia' },
           { key: 'proveedor', label: 'Proveedor habitual', tipo: 'select', opciones: [{ valor: '', texto: 'Sin proveedor' }, ...proveedores] },
           { key: 'manejaStock', label: 'Maneja stock (se controla su existencia y avisa al llegar al mínimo)', tipo: 'bool' },
-          { key: 'consumoEntero', label: 'Se usa entero, no se fracciona (p. ej. huevos)', tipo: 'bool',
-            ayuda: 'Al producir menos de un lote se descuenta la unidad completa: si la receta da 0.25 huevo, se descuenta 1' },
+          { key: 'maximo', label: 'Stock máximo (opcional)', tipo: 'numero', ayuda: 'Tope para sugerir cuánto reponer; no puede ser menor que el mínimo' },
+          { key: 'consumoEntero', label: 'Se usa entero, no se fracciona (p. ej. envases)', tipo: 'bool',
+            ayuda: 'Al preparar se descuenta la unidad completa' },
+          { key: 's-farmacia', label: 'Control farmacéutico', tipo: 'seccion' },
+          { key: 'requiereLote', label: 'Controla lote y vencimiento (salida FEFO)', tipo: 'bool', ayuda: 'Cada ingreso pide lote y fecha de vencimiento; al preparar sale primero el que vence antes' },
+          { key: 'densidad', label: 'Densidad (g/mL)', tipo: 'numero', ayuda: 'Necesaria para convertir peso ↔ volumen en las fórmulas (ej. glicerina 1.26, alcohol 0.79)' },
+          { key: 'fiscalizado', label: 'Sustancia sujeta a fiscalización (DIGEMID)', tipo: 'bool', ayuda: 'Queda marcada para el libro de control de sustancias' },
           { key: 'activo', label: 'Activo', tipo: 'bool' },
         ]} />
       {costos && <AjustarCostos insumoId={costos} onCerrar={(texto) => { setCostos(null); if (texto) { setMsg({ tono: 'ok', texto }); void refrescarDatos(); } }} />}

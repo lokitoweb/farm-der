@@ -2229,3 +2229,26 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .asignacion__rol { height: 34px; }
 .asignacion__principal { display: inline-flex; align-items: center; gap: 5px; font-size: .75rem; color: var(--dm-text-secondary); white-space: nowrap; }
 @media (max-width: 560px) { .asignacion { grid-template-columns: 1fr; } }
+
+/* ---------------- Galería de producto ---------------- */
+.galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.galeria__item { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; border: 1px solid var(--dm-border-subtle); background: var(--dm-neutral-50); }
+.galeria__item.is-principal { border: 2px solid var(--dm-primario); }
+.galeria__item img { width: 100%; height: 100%; object-fit: contain; }
+.galeria__sello { position: absolute; top: 6px; left: 6px; padding: 2px 8px; border-radius: 999px; font-size: .68rem; font-weight: 700; color: #fff; background: var(--dm-primario); }
+.galeria__acciones { position: absolute; inset: auto 0 0 0; display: flex; gap: 4px; padding: 6px; background: linear-gradient(transparent, rgba(7, 28, 49, .7)); opacity: 0; transition: opacity .15s; }
+.galeria__item:hover .galeria__acciones, .galeria__item:focus-within .galeria__acciones { opacity: 1; }
+.galeria__acciones button { flex: 1; padding: 4px; border-radius: 6px; font-size: .7rem; font-weight: 650; color: #fff; background: rgba(255, 255, 255, .18); }
+.galeria__acciones button:hover { background: rgba(255, 255, 255, .32); }
+
+/* ---------------- Ficha del paciente ---------------- */
+.ficha { display: grid; gap: 12px; }
+.ficha__bloque { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--dm-border-subtle); background: var(--dm-surface-raised); }
+.ficha__bloque--salud.tiene-alergias { border-color: color-mix(in srgb, var(--dm-state-danger) 40%, transparent); background: var(--dm-state-danger-bg); }
+.ficha__titulo { display: flex; align-items: center; gap: 6px; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dm-primario-texto); margin-bottom: 8px; }
+.ficha__datos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0; }
+.ficha__datos dt { font-size: .68rem; color: var(--dm-text-muted); text-transform: uppercase; letter-spacing: .06em; }
+.ficha__datos dd { margin: 1px 0 0; font-size: .84rem; color: var(--dm-text-primary); }
+.ficha__texto { font-size: .84rem; color: var(--dm-text-secondary); line-height: 1.5; }
+.ficha__texto + .ficha__texto { margin-top: 6px; }
+.ficha__nota { font-size: .75rem; color: var(--dm-text-muted); text-align: center; }
