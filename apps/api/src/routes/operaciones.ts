@@ -227,7 +227,7 @@ export async function rutasOperaciones(app: FastifyInstance) {
     // Sin dato: el parámetro «merma_proceso_defecto» (regla de Dermofarm: sin merma).
     mermaPct: z.number().min(0).max(0.5).optional(),
     // Vacío = el sistema genera el siguiente (P001, P002…).
-    codigo: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,20}$/, 'El código lleva de 2 a 20 letras, números o guiones').optional().or(z.literal('')),
+    codigo: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{1,20}$/, 'El código lleva hasta 20 letras, números o guiones').optional().or(z.literal('')),
     imagenUrl: ImagenProducto,
   });
 

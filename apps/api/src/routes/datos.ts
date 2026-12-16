@@ -135,7 +135,7 @@ export async function rutasDatos(app: FastifyInstance) {
         SELECT id, codigo, nombre, unidad, cpp, stock, minimo, proveedor, estado,
                tipo, presentacion, precio_compra, cant_presentacion, equiv_kg, activo, unidad_inventario, core.factor_inventario(id) factor,
                maneja_stock, presentacion_codigo, costo_formula, consumo_entero, requiere_lote, fiscalizado, maximo, densidad,
-               (cpp * stock) AS valorizado
+               precio_venta, via_aplicacion, (cpp * stock) AS valorizado
         FROM core.insumo ORDER BY estado DESC, nombre`)),
 
       agg('4', () => q<Record<string, string>>(`
@@ -332,6 +332,8 @@ export async function rutasDatos(app: FastifyInstance) {
           // Farmacia (RF-04)
           requiereLote: i.requiere_lote !== (false as unknown), fiscalizado: Boolean(i.fiscalizado),
           maximo: i.maximo === null ? null : num(i.maximo), densidad: i.densidad === null ? null : num(i.densidad),
+          // Base de preparaciones (101): precio sugerido y vía de la etiqueta.
+          precioVenta: i.precio_venta === null ? null : num(i.precio_venta), viaAplicacion: i.via_aplicacion ?? null,
         };
         if (!verCosto && !u.permisos.has('inventario.mover')) return base;
         return { ...base, cpp: num(i.cpp), valorizado: num(i.valorizado),

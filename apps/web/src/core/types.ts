@@ -32,6 +32,8 @@ export interface Insumo {
   presentacion?: string; contenido?: number | null; unidadInventario?: string; factor?: number;
   activo?: boolean; tipo?: string; manejaStock?: boolean; consumoEntero?: boolean; presentacionCodigo?: string; costoFormulas?: number; costoManual?: boolean;
   precioCompra?: number | null; cantPresentacion?: number | null; equivKg?: number;
+  /** Base de preparaciones: precio sugerido (null = a indicar) y vía de aplicación. */
+  precioVenta?: number | null; viaAplicacion?: string | null;
 }
 export interface Categoria {
   id: string; codigo?: string; nombre: string; orden?: number; ventas: number; costo: number; utilidad: number;

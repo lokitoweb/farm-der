@@ -373,7 +373,8 @@ export function Insumos() {
   // El precio se escribe con IGV (como viene en el comprobante); se guarda sin IGV.
   const aApi = (d: Reg) => {
     const { precioConIgv, ...resto } = d;
-    return { ...resto, precioCompra: precioConIgv === '' || precioConIgv === null || precioConIgv === undefined ? null : Number(precioConIgv) / (1 + igv) };
+    const vacio = (v: unknown) => v === '' || v === null || v === undefined;
+    return { ...resto, precioVenta: vacio(d.precioVenta) ? null : Number(d.precioVenta), viaAplicacion: vacio(d.viaAplicacion) ? null : d.viaAplicacion, precioCompra: precioConIgv === '' || precioConIgv === null || precioConIgv === undefined ? null : Number(precioConIgv) / (1 + igv) };
   };
   const cambiarEstado = async (f: Reg) => {
     const activo = f.activo === false;
@@ -390,12 +391,13 @@ export function Insumos() {
         descripcion="Principios activos, excipientes, bases y envases: cómo se compran, su costo, stock mínimo y máximo, control de lote y vencimiento, densidad y si son sustancias fiscalizadas."
         cargar={async () => dataset.insumos.map((i) => ({
           ...i, activo: i.activo ?? true, estadoTxt: i.activo === false ? 'INACTIVO' : 'ACTIVO', manejaStock: i.manejaStock ?? true,
+          precioVenta: i.precioVenta ?? '', viaAplicacion: i.viaAplicacion ?? '',
           precioConIgv: i.precioCompra === null || i.precioCompra === undefined ? '' : Math.round(i.precioCompra * (1 + igv) * 100) / 100,
           // Precio con IGV de una unidad base (kg, L, unidad): precio de la presentación ÷ su equivalencia.
           precioUnit: i.precioCompra != null && (i.cantPresentacion ?? 0) > 0 ? Math.round(i.precioCompra * (1 + igv) / i.cantPresentacion! * 10_000) / 10_000 : '',
         } as unknown as Reg))}
         nuevo={{ codigo: '', nombre: '', minimo: 0, proveedor: '', activo: true, tipo: 'ACTIVO', unidad: 'G', unidadInventario: 'G', requiereLote: true, fiscalizado: false, maximo: '', densidad: '', presentacionCodigo: '', presentacion: '',
-          precioConIgv: '', cantPresentacion: '', equivKg: '', manejaStock: true, consumoEntero: false }}
+          precioConIgv: '', cantPresentacion: '', equivKg: '', manejaStock: true, consumoEntero: false, precioVenta: '', viaAplicacion: '' }}
         crear={editaInsumos ? async (d) => { await api('/insumos', { method: 'POST', body: aApi(d) }); await refrescarDatos(); } : undefined}
         acciones={<>
           {verCosto && <Boton icono="report" onClick={() => setInforme(true)}>Informe de variación</Boton>}
@@ -451,6 +453,10 @@ export function Insumos() {
           { key: 'requiereLote', label: 'Controla lote y vencimiento (salida FEFO)', tipo: 'bool', ayuda: 'Cada ingreso pide lote y fecha de vencimiento; al preparar sale primero el que vence antes' },
           { key: 'densidad', label: 'Densidad (g/mL)', tipo: 'numero', ayuda: 'Necesaria para convertir peso ↔ volumen en las fórmulas (ej. glicerina 1.26, alcohol 0.79)' },
           { key: 'fiscalizado', label: 'Sustancia sujeta a fiscalización (DIGEMID)', tipo: 'bool', ayuda: 'Queda marcada para el libro de control de sustancias' },
+          { key: 's-base', label: 'Si es una base de preparaciones', tipo: 'seccion' },
+          { key: 'precioVenta', label: 'Precio de la preparación con esta base (S/)', tipo: 'numero', ayuda: 'Se propone al armar la preparación; el Q.F. lo puede cambiar. Vacío = se indica en cada preparación' },
+          { key: 'viaAplicacion', label: 'Aplicación', tipo: 'select', opciones: [{ valor: '', texto: '—' }, { valor: 'USO EXTERNO', texto: 'Uso externo' }, { valor: 'USO INTERNO', texto: 'Uso interno' }],
+            ayuda: 'Sale en la etiqueta: «APLICACIÓN: USO EXTERNO»' },
           { key: 'activo', label: 'Activo', tipo: 'bool' },
         ]} />
       {costos && <AjustarCostos insumoId={costos} onCerrar={(texto) => { setCostos(null); if (texto) { setMsg({ tono: 'ok', texto }); void refrescarDatos(); } }} />}

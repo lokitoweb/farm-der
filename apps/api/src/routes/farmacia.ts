@@ -28,6 +28,9 @@ const FarmaciaInsumo = z.object({
   fiscalizado: z.boolean().optional(),
   maximo: z.number().min(0).max(100_000_000).nullable().optional(),
   densidad: z.number().positive().max(24.99).nullable().optional(),
+  // Base de preparaciones: precio sugerido (null = a indicar en la orden) y vía que sale en la etiqueta.
+  precioVenta: z.number().min(0).max(100_000).nullable().optional(),
+  viaAplicacion: z.enum(['USO EXTERNO', 'USO INTERNO']).nullable().optional(),
 });
 
 /** Devuelve el mensaje de error de validación o null si los campos de farmacia son válidos. */
@@ -47,11 +50,12 @@ export async function aplicarFarmaciaProducto(id: string, cuerpo: unknown): Prom
 
 export async function aplicarFarmaciaInsumo(id: string, cuerpo: unknown): Promise<void> {
   const d = FarmaciaInsumo.parse(cuerpo ?? {});
-  const tocaMax = d.maximo !== undefined, tocaDens = d.densidad !== undefined;
+  const tocaMax = d.maximo !== undefined, tocaDens = d.densidad !== undefined, tocaPrecio = d.precioVenta !== undefined, tocaVia = d.viaAplicacion !== undefined;
   await q(`UPDATE core.insumo SET requiere_lote = coalesce($2, requiere_lote), fiscalizado = coalesce($3, fiscalizado),
-             maximo = CASE WHEN $6 THEN $4::numeric ELSE maximo END, densidad = CASE WHEN $7 THEN $5::numeric ELSE densidad END
+             maximo = CASE WHEN $6 THEN $4::numeric ELSE maximo END, densidad = CASE WHEN $7 THEN $5::numeric ELSE densidad END,
+             precio_venta = CASE WHEN $9 THEN $8::numeric ELSE precio_venta END, via_aplicacion = CASE WHEN $11 THEN $10::text ELSE via_aplicacion END
            WHERE id = $1`,
-    [id, d.requiereLote ?? null, d.fiscalizado ?? null, d.maximo ?? null, d.densidad ?? null, tocaMax, tocaDens]);
+    [id, d.requiereLote ?? null, d.fiscalizado ?? null, d.maximo ?? null, d.densidad ?? null, tocaMax, tocaDens, d.precioVenta ?? null, tocaPrecio, d.viaAplicacion ?? null, tocaVia]);
 }
 
 const MAX_IMAGENES = 8;

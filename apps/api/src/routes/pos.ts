@@ -122,7 +122,7 @@ export async function rutasPos(app: FastifyInstance) {
     const { pacienteId } = req.query as { pacienteId?: string };
     return q(`SELECT o.id, o.codigo, o.cantidad_total AS "cantidadTotal", o.unidad, f.nombre AS formula, o.formula_id AS "formulaId", o.paciente_id AS "pacienteId",
                      trim(pa.apellidos || ' ' || pa.nombres) AS paciente, r.id AS "recetaId", r.codigo AS receta, r.medico_id AS "medicoId",
-                     pr.precio_con_igv AS "precioSugerido", coalesce(pr.afectacion_igv, '10') AS "afectacionIgv"
+                     pr.precio_con_igv AS "precioSugerido", o.precio AS "precioOrden", coalesce(pr.afectacion_igv, '10') AS "afectacionIgv"
                 FROM core.orden_preparacion o JOIN core.formula_maestra f ON f.id = o.formula_id
                 LEFT JOIN core.producto pr ON pr.id = f.producto_id LEFT JOIN core.paciente pa ON pa.id = o.paciente_id
                 LEFT JOIN core.receta_medica_item ri ON ri.id = o.receta_item_id LEFT JOIN core.receta_medica r ON r.id = ri.receta_id
@@ -212,8 +212,8 @@ export async function rutasPos(app: FastifyInstance) {
             const precio = num(pr.precio), bruto = r2(precio * l.cantidad - l.descuento);
             filas.push({ productoId: l.productoId, preparacionId: null, nombre: pr.nombre, cantidad: l.cantidad, precio, descuento: l.descuento, bruto, afectacion: pr.afectacion, costo: num(pr.costo), lotes: usados });
           } else {
-            const o = (await c.query<{ codigo: string; estado: string; tipo: string; agencia_id: string; paciente_id: string | null; costo_total: string; formula: string; precio: string | null; afectacion: string | null; producto_id: string | null }>(
-              `SELECT o.codigo, o.estado, o.tipo, o.agencia_id, o.paciente_id, o.costo_total, f.nombre AS formula, pr.precio_con_igv AS precio, pr.afectacion_igv AS afectacion, f.producto_id
+            const o = (await c.query<{ codigo: string; estado: string; tipo: string; agencia_id: string; paciente_id: string | null; costo_total: string; formula: string; precio: string | null; precio_orden: string | null; afectacion: string | null; producto_id: string | null }>(
+              `SELECT o.codigo, o.estado, o.tipo, o.agencia_id, o.paciente_id, o.costo_total, f.nombre AS formula, pr.precio_con_igv AS precio, o.precio AS precio_orden, pr.afectacion_igv AS afectacion, f.producto_id
                  FROM core.orden_preparacion o JOIN core.formula_maestra f ON f.id = o.formula_id LEFT JOIN core.producto pr ON pr.id = f.producto_id
                 WHERE o.id = $1 FOR UPDATE OF o`, [l.preparacionId])).rows[0];
             if (!o) throw fallo(422, 'PREPARACION_INEXISTENTE', 'Una preparación del carrito no existe.');
@@ -222,7 +222,8 @@ export async function rutasPos(app: FastifyInstance) {
             if (o.agencia_id !== u.agenciaId) throw fallo(409, 'OTRA_AGENCIA', `${o.codigo} se preparó en otra agencia.`);
             if (pacienteId && o.paciente_id !== pacienteId) throw fallo(422, 'PREPARACION_DE_OTRO', `${o.codigo} es de otro paciente.`);
             if (l.cantidad !== 1) throw fallo(422, 'CANTIDAD_PREPARACION', 'Una preparación se entrega completa (cantidad 1).');
-            const precio = o.precio !== null ? num(o.precio) : l.precio;
+            // Producto de catálogo: su precio de lista. Preparación al paso: el que se indica, o el pactado en la orden.
+            const precio = o.precio !== null ? num(o.precio) : l.precio ?? (o.precio_orden !== null ? num(o.precio_orden) : undefined);
             if (precio === undefined || (!cortesia && precio <= 0)) throw fallo(422, 'SIN_PRECIO', `${o.codigo}: indica el precio de la preparación.`);
             // Precio libre (fórmula sin producto de catálogo): por debajo de su costo es un descuento encubierto.
             if (o.precio === null && !cortesia && precio - l.descuento < num(o.costo_total) - 0.005 && !u.permisos.has('descuentos.aprobar')) {

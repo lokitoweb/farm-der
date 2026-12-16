@@ -10,8 +10,9 @@ cifrado de datos de salud, permisos y auditoría. No hay un «atajo» que salte 
 | Paso | Qué | Antes hace falta | Control de duplicados |
 |---|---|---|---|
 | 0 | Empresa, agencias, almacenes, series, categorías, usuarios y roles | Configuración | — |
-| 1 | Insumos (Maestros → Insumos → Importar) | Unidades y proveedores | Nombre y código |
-| 2 | Productos | Categorías | Código |
+| 1 | **Catálogo del ingeniero** (hoja «productos» tal cual, en CSV): productos terminados + sustancias, bases y envases | — | Nombre (los repetidos se informan) y código |
+| 1b | Insumos con la plantilla detallada (Maestros → Insumos → Importar), si hace falta presentación y costo | Unidades y proveedores | Nombre y código |
+| 2 | Productos con la plantilla detallada | Categorías | Código |
 | 3 | Fórmulas maestras (una fila por componente) | Insumos | Una fórmula vigente por código |
 | 4 | Médicos | — | CMP |
 | 5 | Pacientes | Consentimiento firmado (Ley 29733) | Tipo y número de documento |
@@ -28,7 +29,15 @@ cifrado de datos de salud, permisos y auditoría. No hay un «atajo» que salte 
 - **Stock inicial**: solo antes de operar (si el ítem ya tiene ventas, compras o consumos, se ajusta con un conteo).
   Varios lotes del mismo producto suman con costo promedio. Cargar dos veces el mismo archivo **no duplica** el stock.
   «almacen» es el código del almacén (ALM-02…): define la agencia del lote.
-- Límite: 2000 filas por archivo y 20 cargas por minuto.
+- **Catálogo del ingeniero** (columnas CODIGO, PRODUCTO, PRECIO, PESO, APLICACIÓN, TIPO INSUMO, maneja stock):
+  - PRODUCTOS TERMINADOS → Productos, categoría «Por clasificar» (se reclasifican después). Precio 0 = pendiente.
+  - SUSTANCIA → Insumos tipo «Sustancia / principio activo»; BASE → «Base / vehículo» con su aplicación (uso externo/interno)
+    y su precio, si lo trae; ENVASE → «Envase». Ninguno maneja stock salvo que la columna diga «si» (los envases se
+    pueden activar después en Insumos).
+  - Un nombre repetido dentro del mismo grupo no se carga dos veces: vuelve en la lista de errores para revisarlo.
+  - Carga del 16/12/2026 en desarrollo: 2 280 filas → 2 262 cargadas (1 572 productos, 570 sustancias, 94 bases,
+    26 envases); 18 nombres repetidos devueltos al ingeniero.
+- Límite: 3000 filas por archivo y 20 cargas por minuto.
 
 ## Cuadre antes de salir a producción
 

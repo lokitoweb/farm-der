@@ -8,7 +8,7 @@ import { money } from '@/core/format';
 import { imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
 
 interface Prod { id: string; codigo: string; sku: string | null; nombre: string; marca: string; laboratorio: string; tipo: string; afectacionIgv: string; requiereReceta: boolean; precio: number; stock: number; imagenUrl: string | null; categoria: string | null }
-interface Prep { id: string; codigo: string; cantidadTotal: string; unidad: string; formula: string; formulaId: string; pacienteId: string | null; paciente: string | null; recetaId: string | null; receta: string | null; medicoId: string | null; precioSugerido: string | null; afectacionIgv: string }
+interface Prep { id: string; codigo: string; cantidadTotal: string; unidad: string; formula: string; formulaId: string; pacienteId: string | null; paciente: string | null; recetaId: string | null; receta: string | null; medicoId: string | null; precioSugerido: string | null; precioOrden: string | null; afectacionIgv: string }
 interface Linea { clave: string; productoId?: string; preparacionId?: string; nombre: string; detalle: string; precio: number; precioEditable: boolean; cantidad: number; max: number; descuento: number; afectacion: string; recetaId?: string | null; pacienteId?: string | null; medicoId?: string | null; requiereReceta?: boolean; imagenUrl?: string | null }
 interface CotLinea { productoId: string | null; productoCodigo: string | null; formulaId: string | null; descripcion: string; cantidad: number; precio: number; descuento: number }
 interface Cot { id: string; codigo: string; estado: string; clienteTipoDoc: string; clienteDoc: string; cliente: string; lineas: CotLinea[] }
@@ -105,7 +105,7 @@ export function PuntoVenta() {
     const cotizada = cot?.lineas.find((x) => x.formulaId === p.formulaId);
     const lista = p.precioSugerido ? Number(p.precioSugerido) : 0;
     const neto = cotizada ? r2(cotizada.precio - cotizada.descuento / cotizada.cantidad) : null;
-    setLineas((l) => [...l, { clave: p.id, preparacionId: p.id, nombre: p.formula, detalle: `${p.codigo} · ${p.paciente ?? ''} · ${p.receta ?? ''}`, precio: lista || (neto ?? 0),
+    setLineas((l) => [...l, { clave: p.id, preparacionId: p.id, nombre: p.formula, detalle: `${p.codigo} · ${p.paciente ?? ''} · ${p.receta ?? ''}`, precio: lista || (neto ?? (p.precioOrden ? Number(p.precioOrden) : 0)),
       precioEditable: !p.precioSugerido, cantidad: 1, max: 1, descuento: lista && neto !== null ? Math.max(0, r2(lista - neto)) : 0, afectacion: p.afectacionIgv, recetaId: p.recetaId, pacienteId: p.pacienteId, medicoId: p.medicoId }]);
   };
   // Lector de código de barras: escribe el código y Enter.
@@ -209,7 +209,7 @@ export function PuntoVenta() {
               <button key={p.id} type="button" className="pos-prep" onClick={() => agregarPrep(p)}>
                 <span className="pos-prep__icono"><Icon name="flask" size={20} /></span>
                 <span><b>{p.formula}</b><small>{p.codigo} · {Number(p.cantidadTotal)} {p.unidad.toLowerCase()} · {p.paciente}{p.receta ? ` · ${p.receta}` : ''}</small></span>
-                <span>{p.precioSugerido ? money(Number(p.precioSugerido)) : <small className="t-muted">precio a indicar</small>}</span>
+                <span>{p.precioSugerido || p.precioOrden ? money(Number(p.precioSugerido || p.precioOrden)) : <small className="t-muted">precio a indicar</small>}</span>
               </button>
             ))}
             {prepsVisibles.length === 0 && <p className="t-muted">No hay preparaciones verificadas por entregar en tu agencia.</p>}

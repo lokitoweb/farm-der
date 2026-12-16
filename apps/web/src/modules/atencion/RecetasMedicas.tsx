@@ -7,6 +7,7 @@ import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
 import { fechaHora } from '@/core/format';
 import { abrirArchivo, fechaDia, ESTADO_RECETA } from './comun';
+import { Composicion, aCuerpo, composicionVacia, useListasComposicion, type ComposicionForm } from '@/modules/produccion/Composicion';
 
 interface Fila { id: string; codigo: string; estado: string; fechaReceta: string; vencida: boolean; paciente: string; pacienteDoc: string; medico: string | null; cmp: string | null; agencia: string; preparaciones: number }
 interface Detalle {
@@ -145,8 +146,14 @@ export function RecetasMedicas() {
   );
 }
 
-/** Orden a demanda para un ítem de la receta: la fórmula vigente del producto elaborado o la que elija el Q.F. */
+/**
+ * Orden a demanda para un ítem de la receta. Fórmula magistral: el Q.F. arma la composición al paso
+ * (envase, sustancias con %, base c.s.p. y precio). Producto elaborado: su fórmula maestra vigente.
+ */
 function CrearPreparacion({ item, onCerrar }: { item: Detalle['items'][number]; onCerrar: (id?: string) => void }) {
+  const [modo, setModo] = useState<'ARMAR' | 'MAESTRA'>(item.tipo === 'FORMULA' ? 'ARMAR' : 'MAESTRA');
+  const [comp, setComp] = useState<ComposicionForm>(composicionVacia(item.tipo === 'FORMULA' ? String(item.cantidad) : ''));
+  const listas = useListasComposicion();
   const [formulas, setFormulas] = useState<Array<{ id: string; codigo: string; nombre: string; unidadTotal: string; productoId: string | null; activos: string | null }>>([]);
   const [formulaId, setFormulaId] = useState('');
   const [cantidad, setCantidad] = useState(String(item.tipo === 'FORMULA' ? item.cantidad : ''));
@@ -162,21 +169,32 @@ function CrearPreparacion({ item, onCerrar }: { item: Detalle['items'][number]; 
   const f = formulas.find((x) => x.id === formulaId);
   const crear = async () => {
     setGuardando(true); setError(null);
-    try { const r = await api<{ id: string }>('/preparaciones', { method: 'POST', body: { tipo: 'DEMANDA', recetaItemId: item.id, formulaId, cantidadTotal: Number(cantidad) } }); onCerrar(r.id); }
+    try {
+      let body: Record<string, unknown> = { tipo: 'DEMANDA', recetaItemId: item.id, formulaId, cantidadTotal: Number(cantidad) };
+      if (modo === 'ARMAR') {
+        const c = aCuerpo(comp, listas);
+        if ('error' in c) { setError(c.error); return; }
+        body = { tipo: 'DEMANDA', recetaItemId: item.id, composicion: c.composicion };
+      }
+      const r = await api<{ id: string }>('/preparaciones', { method: 'POST', body }); onCerrar(r.id);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'No se pudo crear la preparación.'); } finally { setGuardando(false); }
   };
   return (
     <Dialogo abierto titulo="Preparar ítem de la receta" descripcion={item.tipo === 'PRODUCTO' ? item.producto : item.descripcion}
       onCerrar={() => onCerrar()} acciones={<><Boton onClick={() => onCerrar()}>Cancelar</Boton>
-        <Boton variant="primary" icono="flask" disabled={guardando || !formulaId || !(Number(cantidad) > 0)} onClick={() => void crear()}>{guardando ? 'Creando…' : 'Crear orden de preparación'}</Boton></>}>
+        <Boton variant="primary" icono="flask" disabled={guardando || (modo === 'MAESTRA' && (!formulaId || !(Number(cantidad) > 0)))} onClick={() => void crear()}>{guardando ? 'Creando…' : 'Crear orden de preparación'}</Boton></>}>
       <div className="form form--compacto">
         {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
+        <Segmentado<'ARMAR' | 'MAESTRA'> valor={modo} onChange={setModo} opciones={[{ id: 'ARMAR', etiqueta: 'Armar composición' }, { id: 'MAESTRA', etiqueta: 'Fórmula maestra' }]} />
+        {modo === 'ARMAR' ? <Composicion valor={comp} onChange={setComp} /> : <>
         <label className="field"><span className="field__label">Fórmula maestra</span>
           <select className="field__input" value={formulaId} onChange={(e) => setFormulaId(e.target.value)}><option value="">Elige la fórmula…</option>
             {formulas.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.nombre}{x.activos ? ` (${x.activos})` : ''}</option>)}</select>
-          <span className="field__ayuda">Si la que indica el médico no existe, créala en Producción → Fórmulas maestras.</span></label>
+          <span className="field__ayuda">Para las que se repiten. Si no existe, usa «Armar composición» o créala en Producción → Fórmulas maestras.</span></label>
         <label className="field"><span className="field__label">Cantidad a preparar ({f?.unidadTotal.toLowerCase() ?? '—'})</span>
           <input className="field__input" type="number" min="0" step="any" value={cantidad} onChange={(e) => setCantidad(e.target.value)} /></label>
+        </>}
       </div>
     </Dialogo>
   );

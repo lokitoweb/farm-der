@@ -6,7 +6,9 @@ import { auditar } from '../auditoria.js';
 import { fechaExtracto, montoExtracto } from './gestion.js';
 
 /**
- * Fase 6 · Migración de datos (RF-34): pacientes, médicos, productos y fórmulas desde la plantilla Excel.
+ * Fase 6 · Migración de datos (RF-34): pacientes, médicos, productos, insumos y fórmulas desde la plantilla Excel.
+ * «catalogo» acepta la hoja del ingeniero tal cual (CODIGO, PRODUCTO, PRECIO, APLICACIÓN, TIPO INSUMO, maneja stock):
+ * PRODUCTOS TERMINADOS van a Productos; SUSTANCIA, BASE y ENVASE a Insumos.
  * Cada fila pasa por el MISMO endpoint del alta manual (app.inject con el token de quien importa): misma
  * validación, cifrado de datos de salud, permisos, auditoría y control de duplicados. Aquí solo se traducen
  * los encabezados de la plantilla al cuerpo del endpoint. El stock inicial usa /inventario/inicial.
@@ -48,6 +50,37 @@ async function cuerpos(entidad: string, filas: Fila[]): Promise<Array<{ fila: nu
     });
   }
 
+  if (entidad === 'catalogo' || entidad === 'insumos') {
+    const existentes = new Set((await q<{ n: string }>("SELECT lower(nombre) n FROM core.insumo UNION ALL SELECT 'p:' || lower(nombre) FROM core.producto")).map((x) => x.n));
+    const vistos = new Set<string>();
+    const tipos: Record<string, string> = { SUSTANCIA: 'ACTIVO', SUSTANCIAS: 'ACTIVO', ACTIVO: 'ACTIVO', 'PRINCIPIO ACTIVO': 'ACTIVO', EXCIPIENTE: 'EXCIPIENTE',
+      BASE: 'BASE', BASES: 'BASE', ENVASE: 'ENVASE', ENVASES: 'ENVASE' };
+    return filas.map((f, i) => {
+      const c = leer(f), nombre = txt(c('producto', 'nombre', 'descripcion')) ?? '', tipoTxt = (txt(c('tipo insumo', 'tipo')) ?? '').toUpperCase().replace(/[:\s]+$/, '');
+      const codigo = (txt(c('codigo')) ?? '').toUpperCase(), precio = numero(c('precio', 'precio venta')), stock = si(c('maneja stock', 'maneja sotck', 'stock'));
+      const producto = /^PRODUCTOS? TERMINADOS?$/.test(tipoTxt);
+      const llave = (producto ? 'p:' : '') + nombre.toLowerCase();
+      if (!nombre) return { fila: i + 2, nombre, error: 'Fila sin nombre.' };
+      // Nombres repetidos: se carga el primero; el resto se informa para que lo revisen (no se duplica).
+      if (vistos.has(llave) || existentes.has(llave)) return { fila: i + 2, nombre, error: `Nombre repetido${codigo ? ` (código ${codigo})` : ''}: ya se cargó uno igual. Revísalo o cámbiale el nombre.` };
+      vistos.add(llave);
+      if (producto) {
+        if (entidad === 'insumos') return { fila: i + 2, nombre, error: 'Es un producto terminado: cárgalo como producto.' };
+        return { fila: i + 2, nombre, ruta: '/productos', cuerpo: { codigo, nombre, categoriaId: 'POR_CLASIFICAR', unidad: 'UNIDAD', precioConIgv: precio ?? 0, estado: 'ACTIVO', tipo: 'TERMINADO' } };
+      }
+      const tipo = tipos[tipoTxt];
+      if (!tipo) return { fila: i + 2, nombre, error: `Tipo «${tipoTxt || '(vacío)'}» desconocido: usa PRODUCTOS TERMINADOS, SUSTANCIA, BASE o ENVASE.` };
+      const unidad = tipo === 'ENVASE' ? 'UNIDAD' : 'G';
+      const via = (txt(c('aplicacion', 'via')) ?? '').toUpperCase();
+      return { fila: i + 2, nombre, ruta: '/insumos', cuerpo: {
+        codigo, nombre, tipo, unidad, unidadInventario: unidad, minimo: 0, proveedor: '', activo: true,
+        // El ingeniero: sustancias y bases no llevan stock; los envases se pueden activar después en Insumos.
+        manejaStock: stock ?? false, requiereLote: stock ?? false,
+        precioVenta: tipo === 'BASE' && precio && precio > 0 ? precio : null,
+        viaAplicacion: via === 'USO EXTERNO' || via === 'USO INTERNO' ? via : null } };
+    });
+  }
+
   if (entidad === 'formulas') {
     // Una fila por componente; las filas con el mismo «código fórmula» forman una fórmula.
     const insumos = await q<{ id: string; codigo: string }>('SELECT id, codigo FROM core.insumo');
@@ -72,9 +105,9 @@ async function cuerpos(entidad: string, filas: Fila[]): Promise<Array<{ fila: nu
 export async function rutasMigracion(app: FastifyInstance) {
   app.post('/migracion/:entidad', { preHandler: autenticar, bodyLimit: 4 * 1024 * 1024, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { entidad } = req.params as { entidad: string };
-    if (!['pacientes', 'medicos', 'productos', 'formulas'].includes(entidad)) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'Entidad inexistente.'));
-    const p = z.object({ filas: z.array(z.record(z.string(), z.unknown())).min(1).max(2000) }).safeParse(req.body);
-    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Envía entre 1 y 2000 filas.'));
+    if (!['pacientes', 'medicos', 'productos', 'insumos', 'catalogo', 'formulas'].includes(entidad)) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'Entidad inexistente.'));
+    const p = z.object({ filas: z.array(z.record(z.string(), z.unknown())).min(1).max(3000) }).safeParse(req.body);
+    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Envía entre 1 y 3000 filas.'));
     const creados: Array<{ fila: number; nombre: string }> = [];
     const errores: Array<{ fila: number; nombre: string; motivo: string }> = [];
     for (const x of await cuerpos(entidad, p.data.filas)) {

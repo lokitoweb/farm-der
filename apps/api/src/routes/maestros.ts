@@ -126,7 +126,7 @@ export async function rutasMaestros(app: FastifyInstance) {
     perdidaCoccion: pct.nullable().optional(), horasHombreLote: z.number().min(0).max(100).nullable().optional(), horasHornoLote: z.number().min(0).max(100).nullable().optional(),
     imagenUrl: ImagenProducto,
     // Código propio del negocio (opcional): si no se escribe, el sistema lo genera (P001, P002…).
-    codigo: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,20}$/, 'El código lleva de 2 a 20 letras, números o guiones').optional().or(z.literal('')),
+    codigo: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{1,20}$/, 'El código lleva hasta 20 letras, números o guiones').optional().or(z.literal('')),
     // Peso del pan al salir del horno (g): con el peso crudo el sistema calcula la pérdida por cocción.
     pesoFinalG: z.number().positive().max(100_000).nullable().optional(),
     // Panes que entran al horno en un lote (bandeja): reparte las horas de horno y de mano de obra.
@@ -484,6 +484,7 @@ export async function rutasMaestros(app: FastifyInstance) {
       const u = await unidades(d);
       if ('error' in u) { errores.push({ fila, nombre, motivo: u.error }); continue; }
       const f = await insertarInsumo(d, u);
+      if (!errorFarmacia(crudo, 'insumo')) await aplicarFarmaciaInsumo(f!.id, crudo);
       vistos.add(clave);
       creados.push({ fila, codigo: f!.codigo, nombre: p.data.nombre });
     }

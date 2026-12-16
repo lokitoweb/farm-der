@@ -38,14 +38,66 @@ const Formula = z.object({
 }).refine((f) => f.componentes.filter((c) => c.modo === 'CSP').length <= 1, { message: 'Solo un componente puede ser c.s.p.', path: ['componentes'] })
   .refine((f) => f.componentes.some((c) => c.esActivo), { message: 'Marca al menos un principio activo (sale en la etiqueta)', path: ['componentes'] });
 
+/** Preparación al paso (como la arma el Q.F.): envase + 1 a 4 sustancias con su % + base c.s.p. con cantidad y precio. */
+const Composicion = z.object({
+  envaseId: z.string().uuid('Elige un envase válido').nullable().default(null),
+  sustancias: z.array(z.object({
+    insumoId: z.string().uuid('Elige cada sustancia de la lista'),
+    porcentaje: z.number().positive('Cada sustancia lleva su porcentaje').max(99.99, 'Un porcentaje no puede llegar a 100 %'),
+  })).min(1, 'Agrega al menos una sustancia').max(4, 'Una preparación lleva hasta 4 sustancias'),
+  baseId: z.string().uuid('Elige la base'),
+  cantidad: z.number().positive('Indica la cantidad de la base').max(100_000),
+  unidad: z.enum(['G', 'ML', 'UNIDAD']),
+  precio: z.number().min(0).max(100_000).nullable().default(null),
+}).refine((c) => new Set(c.sustancias.map((x) => x.insumoId)).size === c.sustancias.length, { message: 'Una sustancia está repetida', path: ['sustancias'] });
+
 const NuevaPreparacion = z.object({
   tipo: z.enum(['DEMANDA', 'ANTICIPADA']),
   recetaItemId: z.number().int().positive().optional(),
   formulaId: z.string().uuid().optional(),
-  cantidadTotal: z.number().positive('La cantidad debe ser mayor que cero').max(100_000),
+  composicion: Composicion.optional(),
+  cantidadTotal: z.number().positive('La cantidad debe ser mayor que cero').max(100_000).optional(),
   unidades: z.number().int().min(1).max(100_000).default(1),
 }).refine((d) => d.tipo !== 'DEMANDA' || d.recetaItemId, { message: 'Indica el ítem de la receta', path: ['recetaItemId'] })
-  .refine((d) => d.tipo !== 'ANTICIPADA' || d.formulaId, { message: 'Elige la fórmula', path: ['formulaId'] });
+  .refine((d) => d.tipo !== 'ANTICIPADA' || d.formulaId, { message: 'Elige la fórmula', path: ['formulaId'] })
+  .refine((d) => !(d.formulaId && d.composicion), { message: 'Usa una fórmula maestra o arma la composición, no ambas', path: ['composicion'] })
+  .refine((d) => d.composicion || d.cantidadTotal, { message: 'Indica la cantidad a preparar', path: ['cantidadTotal'] });
+
+/** «LOCION CSP» / «Crema csp» → «LOCIÓN» / «CREMA»: la forma que encabeza la etiqueta. */
+const formaDeBase = (nombre: string) => nombre.replace(/\s+c\.?\s?s\.?\s?p\.?\s*$/i, '').trim().toUpperCase() || nombre.toUpperCase();
+
+/** Guarda la composición al paso como versión magistral (oculta en Fórmulas maestras) y devuelve su id y precio sugerido. */
+async function formulaMagistral(c: Cliente, d: z.infer<typeof Composicion>, usuarioId: string): Promise<{ id: string; precio: number | null }> {
+  const ids = [d.baseId, ...(d.envaseId ? [d.envaseId] : []), ...d.sustancias.map((x) => x.insumoId)];
+  const ins = new Map((await c.query<{ id: string; nombre: string; tipo: string; unidad_inventario: string; precio_venta: string | null; via_aplicacion: string | null }>(
+    'SELECT id, nombre, tipo, unidad_inventario, precio_venta, via_aplicacion FROM core.insumo WHERE id = ANY($1::uuid[]) AND activo', [ids])).rows.map((x) => [x.id, x]));
+  const base = ins.get(d.baseId), envase = d.envaseId ? ins.get(d.envaseId) : null;
+  if (!base) throw fallo(422, 'BASE_INEXISTENTE', 'La base no existe o está inactiva.');
+  if (base.tipo !== 'BASE') throw fallo(422, 'NO_ES_BASE', `${base.nombre} no es una base (tipo «Base / vehículo» en Insumos).`);
+  if (d.envaseId && (!envase || envase.tipo !== 'ENVASE')) throw fallo(422, 'NO_ES_ENVASE', 'El envase no existe, está inactivo o no es de tipo «Envase».');
+  for (const x of d.sustancias) {
+    const s = ins.get(x.insumoId);
+    if (!s) throw fallo(422, 'SUSTANCIA_INEXISTENTE', 'Una sustancia no existe o está inactiva.');
+    if (s.tipo === 'BASE' || s.tipo === 'ENVASE') throw fallo(422, 'NO_ES_SUSTANCIA', `${s.nombre} es ${s.tipo === 'BASE' ? 'una base' : 'un envase'}, no una sustancia.`);
+  }
+  const forma = formaDeBase(base.nombre);
+  const componentes = [
+    ...(envase ? [{ insumoId: envase.id, modo: 'FIJO' as const, valor: 1, unidad: envase.unidad_inventario, esActivo: false }] : []),
+    ...d.sustancias.map((x) => ({ insumoId: x.insumoId, modo: 'PORCENTAJE' as const, valor: x.porcentaje, unidad: d.unidad, esActivo: true })),
+    { insumoId: base.id, modo: 'CSP' as const, valor: 0, unidad: d.unidad, esActivo: false },
+  ];
+  const composicion = composicionEtiqueta(d.sustancias.map((x) => ({ nombre: ins.get(x.insumoId)!.nombre, modo: 'PORCENTAJE', valor: x.porcentaje, unidad: d.unidad, esActivo: true })),
+    { unidadTotal: d.unidad, cantidadBase: d.cantidad });
+  const u = d.unidad === 'UNIDAD' ? ' unid.' : d.unidad.toLowerCase();
+  const n = (await c.query<{ n: string }>("SELECT nextval('core.formula_correlativo_seq') n")).rows[0].n;
+  const id = await guardarVersion(c, {
+    nombre: `${forma} csp ${d.cantidad}${u} · ${composicion}`, formaFarmaceutica: forma, viaAplicacion: base.via_aplicacion ?? 'USO EXTERNO',
+    unidadTotal: d.unidad, cantidadBase: d.cantidad, vigenciaMeses: 6, paoMeses: 6,
+    conservacion: 'CONSERVAR A MENOS DE 25 °C', advertencias: 'MANTENER ALEJADO DE LOS NIÑOS / SUSPENDER SU USO SI PRESENTA IRRITACIÓN / USAR SEGÚN INDICACIÓN DEL MÉDICO',
+    instrucciones: '', productoId: null, componentes,
+  }, `MG-${String(n).padStart(4, '0')}`, 1, usuarioId, true);
+  return { id, precio: d.precio ?? (base.precio_venta === null || num(base.precio_venta) <= 0 ? null : num(base.precio_venta)) };
+}
 
 const fallo = (status: number, codigo: string, mensaje: string) => Object.assign(new Error(mensaje), { status, codigo });
 async function responder<T>(reply: FastifyReply, fn: () => Promise<T>) {
@@ -71,13 +123,13 @@ async function unidades(c?: Cliente): Promise<Record<string, Unidad>> {
 
 /** Componentes de una versión con los datos del insumo que necesita el cálculo. */
 async function componentesDe(formulaId: string, c?: Cliente) {
-  const sql = `SELECT fc.insumo_id, fc.modo, fc.valor, fc.unidad, fc.es_activo, i.nombre, i.unidad_inventario, i.densidad, i.cpp, i.activo
+  const sql = `SELECT fc.insumo_id, fc.modo, fc.valor, fc.unidad, fc.es_activo, i.nombre, i.unidad_inventario, i.densidad, i.cpp, i.activo, i.maneja_stock
                  FROM core.formula_componente fc JOIN core.insumo i ON i.id = fc.insumo_id WHERE fc.formula_id = $1 ORDER BY fc.orden, fc.id`;
-  type F = { insumo_id: string; modo: ComponenteCalc['modo']; valor: string; unidad: string; es_activo: boolean; nombre: string; unidad_inventario: string; densidad: string | null; cpp: string; activo: boolean };
+  type F = { insumo_id: string; modo: ComponenteCalc['modo']; valor: string; unidad: string; es_activo: boolean; nombre: string; unidad_inventario: string; densidad: string | null; cpp: string; activo: boolean; maneja_stock: boolean };
   return c ? (await c.query<F>(sql, [formulaId])).rows : await q<F>(sql, [formulaId]);
 }
 const aCalc = (filas: Awaited<ReturnType<typeof componentesDe>>): ComponenteCalc[] => filas.map((f) => ({
-  insumo: { id: f.insumo_id, nombre: f.nombre, unidadInventario: f.unidad_inventario, densidad: f.densidad === null ? null : num(f.densidad) },
+  insumo: { id: f.insumo_id, nombre: f.nombre, unidadInventario: f.unidad_inventario, densidad: f.densidad === null ? null : num(f.densidad), manejaStock: f.maneja_stock },
   modo: f.modo, valor: num(f.valor), unidad: f.unidad, esActivo: f.es_activo,
 }));
 
@@ -89,10 +141,10 @@ async function almacenDeAgencia(c: Cliente, agenciaId: string, tipo: 'INSUMOS' |
 }
 
 /** Valida y guarda una versión de fórmula (componentes incluidos). */
-async function guardarVersion(c: Cliente, d: z.infer<typeof Formula>, codigo: string, version: number, usuarioId: string): Promise<string> {
+async function guardarVersion(c: Cliente, d: z.infer<typeof Formula>, codigo: string, version: number, usuarioId: string, magistral = false): Promise<string> {
   const ids = [...new Set(d.componentes.map((x) => x.insumoId))];
-  const insumos = (await c.query<{ id: string; nombre: string; unidad_inventario: string; densidad: string | null; activo: boolean }>(
-    'SELECT id, nombre, unidad_inventario, densidad, activo FROM core.insumo WHERE id = ANY($1::uuid[])', [ids])).rows;
+  const insumos = (await c.query<{ id: string; nombre: string; unidad_inventario: string; densidad: string | null; activo: boolean; maneja_stock: boolean }>(
+    'SELECT id, nombre, unidad_inventario, densidad, activo, maneja_stock FROM core.insumo WHERE id = ANY($1::uuid[])', [ids])).rows;
   if (insumos.length !== ids.length) throw fallo(422, 'INSUMO_INEXISTENTE', 'Un componente usa un insumo que no existe.');
   const inactivo = insumos.find((i) => !i.activo);
   if (inactivo) throw fallo(422, 'INSUMO_INACTIVO', `${inactivo.nombre} está inactivo.`);
@@ -106,17 +158,17 @@ async function guardarVersion(c: Cliente, d: z.infer<typeof Formula>, codigo: st
   // La fórmula se prueba con su cantidad base: un error de unidades o de c.s.p. no llega a guardarse.
   const comps: ComponenteCalc[] = d.componentes.map((x) => {
     const i = insumos.find((y) => y.id === x.insumoId)!;
-    return { insumo: { id: i.id, nombre: i.nombre, unidadInventario: i.unidad_inventario, densidad: i.densidad === null ? null : num(i.densidad) },
+    return { insumo: { id: i.id, nombre: i.nombre, unidadInventario: i.unidad_inventario, densidad: i.densidad === null ? null : num(i.densidad), manejaStock: i.maneja_stock },
       modo: x.modo, valor: x.valor, unidad: ['PORCENTAJE', 'CSP'].includes(x.modo) ? d.unidadTotal : x.unidad, esActivo: x.esActivo };
   });
   calcularFormula({ unidadTotal: d.unidadTotal, cantidadBase: d.cantidadBase }, comps, d.cantidadBase, u);
 
   const f = (await c.query<{ id: string }>(
     `INSERT INTO core.formula_maestra (codigo, version, nombre, forma_farmaceutica, via_aplicacion, unidad_total, cantidad_base, vigencia_meses, pao_meses,
-       conservacion, advertencias, instrucciones, producto_id, creado_por)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+       conservacion, advertencias, instrucciones, producto_id, creado_por, magistral)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
     [codigo, version, d.nombre, d.formaFarmaceutica, d.viaAplicacion, d.unidadTotal, d.cantidadBase, d.vigenciaMeses, d.paoMeses,
-      d.conservacion, d.advertencias, d.instrucciones, d.productoId, usuarioId])).rows[0];
+      d.conservacion, d.advertencias, d.instrucciones, d.productoId, usuarioId, magistral])).rows[0];
   for (const [orden, x] of comps.entries()) {
     await c.query('INSERT INTO core.formula_componente (formula_id, orden, insumo_id, modo, valor, unidad, es_activo) VALUES ($1,$2,$3,$4,$5,$6,$7)',
       [f.id, orden, x.insumo.id, x.modo, x.valor, x.unidad, x.esActivo]);
@@ -149,7 +201,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
                      (SELECT string_agg(i.nombre, ' + ' ORDER BY c.orden) FROM core.formula_componente c JOIN core.insumo i ON i.id = c.insumo_id
                        WHERE c.formula_id = f.id AND c.es_activo) AS activos
                 FROM core.formula_maestra f LEFT JOIN core.producto p ON p.id = f.producto_id
-               WHERE $1 OR f.estado = 'VIGENTE' ORDER BY f.nombre, f.version DESC`, [todas === '1']);
+               WHERE ($1 OR f.estado = 'VIGENTE') AND NOT f.magistral ORDER BY f.nombre, f.version DESC`, [todas === '1']);
   });
 
   app.get('/formulas/:id', { preHandler: autenticar }, async (req, reply) => {
@@ -236,7 +288,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
               o.fecha_elaboracion::text AS "fechaElaboracion", o.fecha_vencimiento::text AS "fechaVencimiento", o.checklist,
               o.observacion_calidad AS "observacionCalidad", o.verificado_en AS "verificadoEn", o.motivo_anulacion AS "motivoAnulacion",
               o.costo_insumos AS "costoInsumos", o.costo_mano_obra AS "costoManoObra", o.costo_total AS "costoTotal", o.creado_en AS "creadoEn",
-              f.id AS "formulaId", f.nombre AS formula, f.codigo AS "formulaCodigo", f.version, f.forma_farmaceutica AS "formaFarmaceutica", f.instrucciones,
+              o.precio, f.magistral, f.id AS "formulaId", f.nombre AS formula, f.codigo AS "formulaCodigo", f.version, f.forma_farmaceutica AS "formaFarmaceutica", f.instrucciones,
               f.vigencia_meses AS "vigenciaMeses", trim(p.apellidos || ' ' || p.nombres) AS paciente, p.id AS "pacienteId",
               r.codigo AS receta, r.id AS "recetaId", a.nombre AS agencia, up.nombre AS preparador, uq.nombre AS qf, uc.nombre AS "creadoPor",
               (o.agencia_id::text = $2 OR $3) AS "deMiAgencia"
@@ -253,7 +305,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     const impresiones = await q(`SELECT e.copias, e.motivo, e.impreso_en AS "impresoEn", u.nombre AS usuario FROM core.etiqueta_impresion e
                                    JOIN core.usuario u ON u.id = e.usuario_id WHERE e.orden_id = $1 ORDER BY e.impreso_en`, [id]);
     return proyectarCostos(req.usuario!, {
-      ...o, cantidadTotal: num(o.cantidadTotal as string), costoInsumos: num(o.costoInsumos as string), costoManoObra: num(o.costoManoObra as string), costoTotal: num(o.costoTotal as string),
+      ...o, cantidadTotal: num(o.cantidadTotal as string), precio: o.precio === null ? null : num(o.precio as string), costoInsumos: num(o.costoInsumos as string), costoManoObra: num(o.costoManoObra as string), costoTotal: num(o.costoTotal as string),
       consumo: consumo.map((c) => ({ ...c, id: Number(c.id), teorica: num(c.teorica), real: c.real === null ? null : num(c.real), costoUnitario: c.costoUnitario === null ? null : num(c.costoUnitario) })),
       impresiones,
     });
@@ -267,7 +319,9 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     const u = req.usuario!;
     return responder(reply, async () => {
       const r = await tx(async (c) => {
-        let formulaId = d.formulaId ?? null, pacienteId: string | null = null, indicaciones = '';
+        let formulaId = d.formulaId ?? null, pacienteId: string | null = null, indicaciones = '', precio: number | null = null;
+        if (d.composicion) ({ id: formulaId, precio } = await formulaMagistral(c, d.composicion, u.id));
+        const cantidadTotal = d.composicion?.cantidad ?? d.cantidadTotal!;
         if (d.tipo === 'DEMANDA') {
           const it = (await c.query<{ receta_id: string; estado: string; vencida: boolean; agencia_id: string; paciente_id: string; requiere_preparacion: boolean; producto_id: string | null; indicaciones: string; tipo: string }>(
             `SELECT i.receta_id, r.estado, r.vigente_hasta < core.hoy_lima() AS vencida, r.agencia_id, r.paciente_id, i.requiere_preparacion, i.producto_id, i.indicaciones, i.tipo
@@ -279,7 +333,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
           if (it.agencia_id !== u.agenciaId && !u.permisos.has('agencias.consolidado')) throw fallo(403, 'SIN_ACCESO_AGENCIA', 'La receta es de otra agencia.');
           // Producto elaborado: su fórmula vigente, salvo que se indique otra.
           if (!formulaId && it.producto_id) formulaId = (await c.query<{ id: string }>("SELECT id FROM core.formula_maestra WHERE producto_id = $1 AND estado = 'VIGENTE'", [it.producto_id])).rows[0]?.id ?? null;
-          if (!formulaId) throw fallo(422, 'SIN_FORMULA', 'Elige la fórmula maestra con la que se prepara este ítem.');
+          if (!formulaId) throw fallo(422, 'SIN_FORMULA', 'Elige la fórmula maestra o arma la composición (envase, sustancias y base).');
           pacienteId = it.paciente_id; indicaciones = it.indicaciones;
         }
         const f = (await c.query<{ id: string; estado: string; unidad_total: string; cantidad_base: string; producto_id: string | null; nombre: string }>(
@@ -288,21 +342,21 @@ export async function rutasPreparaciones(app: FastifyInstance) {
         if (f.estado !== 'VIGENTE') throw fallo(409, 'FORMULA_ARCHIVADA', `${f.nombre}: usa la versión vigente de la fórmula.`);
         if (d.tipo === 'ANTICIPADA' && !f.producto_id) throw fallo(422, 'SIN_PRODUCTO', 'Una producción anticipada necesita que la fórmula tenga su producto de venta (para el stock).');
         // El consumo teórico se calcula y se guarda ahora: la orden no cambia si después editan la fórmula.
-        const lineas = calcularFormula({ unidadTotal: f.unidad_total, cantidadBase: num(f.cantidad_base) }, aCalc(await componentesDe(f.id, c)), d.cantidadTotal, await unidades(c))
+        const lineas = calcularFormula({ unidadTotal: f.unidad_total, cantidadBase: num(f.cantidad_base) }, aCalc(await componentesDe(f.id, c)), cantidadTotal, await unidades(c))
           .map((l) => ({ ...l, cantidad: l.modo === 'FIJO' ? r6(l.cantidad * d.unidades) : l.cantidad }));
         const almacen = await almacenDeAgencia(c, u.agenciaId, 'INSUMOS');
         const n = (await c.query<{ n: string }>("SELECT nextval('core.preparacion_correlativo_seq') n")).rows[0].n;
         const o = (await c.query<{ id: string; codigo: string }>(
-          `INSERT INTO core.orden_preparacion (codigo, numero, tipo, receta_item_id, paciente_id, formula_id, agencia_id, almacen_insumos_id, cantidad_total, unidad, unidades, indicaciones, creado_por)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, codigo`,
-          [`PRE-${String(n).padStart(6, '0')}`, n, d.tipo, d.recetaItemId ?? null, pacienteId, f.id, u.agenciaId, almacen, d.cantidadTotal, f.unidad_total, d.unidades, indicaciones, u.id])).rows[0];
+          `INSERT INTO core.orden_preparacion (codigo, numero, tipo, receta_item_id, paciente_id, formula_id, agencia_id, almacen_insumos_id, cantidad_total, unidad, unidades, indicaciones, creado_por, precio)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, codigo`,
+          [`PRE-${String(n).padStart(6, '0')}`, n, d.tipo, d.recetaItemId ?? null, pacienteId, f.id, u.agenciaId, almacen, cantidadTotal, f.unidad_total, d.unidades, indicaciones, u.id, precio])).rows[0];
         for (const l of lineas) {
           await c.query(`INSERT INTO core.orden_preparacion_consumo (orden_id, insumo_id, modo, es_activo, cantidad_teorica, unidad) VALUES ($1,$2,$3,$4,$5,$6)`,
             [o.id, l.insumoId, l.modo, l.esActivo, l.cantidad.toFixed(6), l.unidad]);
         }
         return o;
       });
-      await auditar({ ...actor(req), accion: 'PREPARACION_CREADA', entidad: 'preparacion', entidadId: r.id, detalle: { codigo: r.codigo, tipo: d.tipo, cantidad: d.cantidadTotal }, ip: req.ip });
+      await auditar({ ...actor(req), accion: 'PREPARACION_CREADA', entidad: 'preparacion', entidadId: r.id, detalle: { codigo: r.codigo, tipo: d.tipo, cantidad: d.composicion?.cantidad ?? d.cantidadTotal, magistral: Boolean(d.composicion) }, ip: req.ip });
       return reply.code(201).send({ id: r.id, codigo: r.codigo, estado: 'PENDIENTE' });
     });
   });
@@ -361,9 +415,10 @@ export async function rutasPreparaciones(app: FastifyInstance) {
         let costoInsumos = 0, vencLotes: string | null = null;
         for (const l of lineas) {
           const real = r6(p.data.lineas.find((x) => x.consumoId === Number(l.id))!.cantidadReal);
-          const ins = (await c.query<{ nombre: string; stock: string; cpp: string }>('SELECT nombre, stock, cpp FROM core.insumo WHERE id = $1 FOR UPDATE', [l.insumo_id])).rows[0];
+          const ins = (await c.query<{ nombre: string; stock: string; cpp: string; maneja_stock: boolean }>('SELECT nombre, stock, cpp, maneja_stock FROM core.insumo WHERE id = $1 FOR UPDATE', [l.insumo_id])).rows[0];
           const usados: Array<{ lote: string; venceEn: string | null; cantidad: number }> = [];
-          if (real > 0) {
+          // Sin «maneja stock» (sustancias, bases, envases por ahora): se registra lo usado, sin lotes ni kárdex.
+          if (real > 0 && ins.maneja_stock) {
             const lotes = (await c.query<{ lote: string; vence_en: string | null; saldo: string }>(
               `SELECT lote, vence_en::text, sum(saldo) saldo FROM core.lote_insumo WHERE insumo_id = $1 AND almacen_id = $2 AND saldo > 0
                  AND (vence_en IS NULL OR vence_en >= core.hoy_lima()) GROUP BY lote, vence_en ORDER BY vence_en NULLS LAST, lote`, [l.insumo_id, o.almacen_insumos_id])).rows;

@@ -14,11 +14,13 @@ export function htmlEtiqueta(d: DatosEtiqueta): string {
   const obs = d.indicaciones;
   // Observaciones: máx. ~2 líneas; la letra baja sola con textos largos y se trunca con «…», nunca en seco.
   const tamObs = obs.length > 110 ? 5.6 : obs.length > 70 ? 6.4 : 7.2;
+  // Ingeniero: la base va grande y las sustancias (hasta 4) en letra pequeña, todas seguidas; con más texto la letra baja.
+  const comp = d.composicion, tamComp = comp.length > 110 ? 5.4 : comp.length > 75 ? 5.9 : 6.6;
   return `<div class="et" style="width:${d.tamano.anchoMm}mm;height:${d.tamano.altoMm}mm">
   <div class="et__cab"><span>RP: <b>${esc(d.rp)}</b></span><span class="et__siglas">${esc(d.siglas)}</span>
     ${d.qr ? `<img class="et__qr" src="${d.qr}" alt="QR WhatsApp">` : ''}</div>
   <div class="et__titulo">${esc(d.titulo)}</div>
-  <div class="et__comp">${esc(corto(d.composicion, 90))}</div>
+  <div class="et__comp" style="font-size:${tamComp}pt">${esc(corto(comp, 170))}</div>
   <div class="et__via">${esc(d.via)}</div>
   <div class="et__pac">${esc(corto(d.paciente, 38))}${d.telefono ? ` · ${esc(d.telefono)}` : ''}</div>
   <div class="et__obs" style="font-size:${tamObs}pt">${esc(corto(obs, 150))}</div>
@@ -33,8 +35,8 @@ export const CSS_ETIQUETA = `
 .et__cab{display:flex;align-items:center;gap:2mm;font-size:7pt}
 .et__siglas{font-weight:700;letter-spacing:.06em}
 .et__qr{width:11mm;height:11mm;margin-left:auto;image-rendering:pixelated;position:absolute;top:2mm;right:2mm}
-.et__titulo{font-weight:800;font-size:8.6pt;color:#0F3A63;padding-right:13mm}
-.et__comp{font-weight:700;font-size:7pt;padding-right:13mm}
+.et__titulo{font-weight:800;font-size:10.5pt;line-height:1.05;color:#0F3A63;padding-right:13mm}
+.et__comp{font-weight:700;padding-right:13mm;max-height:5.4mm;overflow:hidden}
 .et__via{font-size:6.4pt;color:#185991;font-weight:700}
 .et__pac{font-weight:700;font-size:7.4pt}
 .et__obs{min-height:5mm;max-height:6.4mm;overflow:hidden}

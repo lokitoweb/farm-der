@@ -11,7 +11,8 @@
  */
 
 export interface Unidad { familia: string; factor: number }          // factor a la unidad patrón (KG o L)
-export interface InsumoCalc { id: string; nombre: string; unidadInventario: string; densidad: number | null }
+/** manejaStock = false: sustancias, bases y envases que no se inventarían; su cantidad queda en la unidad de la fórmula. */
+export interface InsumoCalc { id: string; nombre: string; unidadInventario: string; densidad: number | null; manejaStock?: boolean }
 export interface ComponenteCalc { insumo: InsumoCalc; modo: 'PORCENTAJE' | 'CANTIDAD' | 'FIJO' | 'CSP'; valor: number; unidad: string; esActivo: boolean }
 export interface FormulaCalc { unidadTotal: string; cantidadBase: number }
 export interface LineaCalculada {
@@ -57,6 +58,11 @@ export function calcularFormula(f: FormulaCalc, componentes: ComponenteCalc[], t
   // Lo que ocupa cada componente dentro del total (para el c.s.p.).
   const enTotal = (c: ComponenteCalc, q: number) => convertir(q, c.unidad, U, unidades, c.insumo.densidad, c.insumo.nombre);
 
+  // Cantidad a descontar: en la unidad de stock del insumo; sin stock no se convierte (no hay kárdex que cuadrar).
+  const aStock = (c: ComponenteCalc, q: number, u: string) => c.insumo.manejaStock === false
+    ? { cantidad: r6(q), unidad: u }
+    : { cantidad: r6(convertir(q, u, c.insumo.unidadInventario, unidades, c.insumo.densidad, c.insumo.nombre)), unidad: c.insumo.unidadInventario };
+
   const lineas: LineaCalculada[] = [];
   let ocupado = 0;
   for (const c of componentes) {
@@ -65,15 +71,13 @@ export function calcularFormula(f: FormulaCalc, componentes: ComponenteCalc[], t
     if (c.modo === 'PORCENTAJE') { qForm = total * c.valor / 100; uForm = U; ocupado += qForm; }
     else if (c.modo === 'CANTIDAD') { qForm = c.valor * total / f.cantidadBase; uForm = c.unidad; ocupado += enTotal(c, qForm); }
     else { qForm = c.valor; uForm = c.unidad; }
-    lineas.push({ insumoId: c.insumo.id, nombre: c.insumo.nombre, modo: c.modo, esActivo: c.esActivo, cantidadFormula: r6(qForm), unidadFormula: uForm,
-      cantidad: r6(convertir(qForm, uForm, c.insumo.unidadInventario, unidades, c.insumo.densidad, c.insumo.nombre)), unidad: c.insumo.unidadInventario });
+    lineas.push({ insumoId: c.insumo.id, nombre: c.insumo.nombre, modo: c.modo, esActivo: c.esActivo, cantidadFormula: r6(qForm), unidadFormula: uForm, ...aStock(c, qForm, uForm) });
   }
   if (csps.length) {
     const c = csps[0];
     const resto = total - ocupado;
     if (resto <= 1e-9) throw new ErrorFormula(`Los componentes ya ocupan ${r6(ocupado)} ${U.toLowerCase()} de ${total}: no queda espacio para ${c.insumo.nombre} (c.s.p.).`);
-    lineas.splice(componentes.indexOf(c), 0, { insumoId: c.insumo.id, nombre: c.insumo.nombre, modo: 'CSP', esActivo: c.esActivo, cantidadFormula: r6(resto), unidadFormula: U,
-      cantidad: r6(convertir(resto, U, c.insumo.unidadInventario, unidades, c.insumo.densidad, c.insumo.nombre)), unidad: c.insumo.unidadInventario });
+    lineas.splice(componentes.indexOf(c), 0, { insumoId: c.insumo.id, nombre: c.insumo.nombre, modo: 'CSP', esActivo: c.esActivo, cantidadFormula: r6(resto), unidadFormula: U, ...aStock(c, resto, U) });
   }
   return lineas;
 }
