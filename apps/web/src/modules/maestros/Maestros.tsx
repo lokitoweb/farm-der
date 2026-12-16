@@ -434,7 +434,7 @@ export function Insumos() {
             opciones: [{ valor: '', texto: 'Elige…' }, ...presCompra.map((p) => ({ valor: p.codigo, texto: p.nombre }))],
             alCambiar: (v) => { const p = presCompra.find((x) => x.codigo === v); return p ? { cantPresentacion: p.equivalencia, presentacion: p.nombre } : {}; },
             ayuda: 'Frasco x 1 kg, galonera x 4 L, caja x 100 envases… (Maestros → Tablas auxiliares → Presentaciones de compra)' },
-          { key: 'cantPresentacion', label: 'Equivalencia (unidad base que trae una presentación)', tipo: 'numero', requerido: true, ayuda: 'Mayor que 0. Frasco x 1 kg = 1 · caja x 100 envases = 100' },
+          { key: 'cantPresentacion', label: 'Equivalencia (unidad base que trae una presentación)', tipo: 'numero', ayuda: 'Obligatoria si escribes el precio de compra. Frasco x 1 kg = 1 · caja x 100 envases = 100' },
           { key: 'equivKg', label: 'Conversión a kg (por 1 unidad base)', tipo: 'numero', ayuda: 'Solo si se compra en L o unidad y el stock se lleva en kg' },
           { key: 'unidadInventario', label: 'Unidad en la que se lleva el stock', tipo: 'select', opciones: op(cat.unidades), ayuda: 'No se cambia si el insumo ya tiene stock' },
           { key: 'precioConIgv', label: 'Precio actual con IGV (S/)', tipo: 'numero', ayuda: 'Por presentación, como figura en el comprobante' },

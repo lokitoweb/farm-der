@@ -17,6 +17,7 @@ interface Detalle { id: string; codigo: string; numero: string; tipo: string; es
   fechaElaboracion: string | null; fechaVencimiento: string | null; checklist: Record<string, unknown>; observacionCalidad: string; verificadoEn: string | null; motivoAnulacion: string;
   costoInsumos?: number; costoManoObra?: number; costoTotal?: number; formula: string; formulaCodigo: string; version: number; formaFarmaceutica: string; instrucciones: string;
   vigenciaMeses: number; paciente: string | null; pacienteId: string | null; receta: string | null; agencia: string; preparador: string | null; qf: string | null; creadoPor: string; deMiAgencia: boolean;
+  precio?: number | null; magistral?: boolean;
   consumo: Consumo[]; impresiones: Array<{ copias: number; motivo: string; impresoEn: string; usuario: string }> }
 
 export const ESTADO_PREP: Record<Estado, { tono: 'neutral' | 'info' | 'warn' | 'ok' | 'danger'; texto: string }> = {
@@ -157,6 +158,7 @@ function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: { det: D
             <div><dt>Fórmula</dt><dd>{det.formulaCodigo} v{det.version} · {det.formaFarmaceutica}</dd></div>
             <div><dt>Elaboración (FF) · Vencimiento (FV)</dt><dd>{dia(det.fechaElaboracion)} · {dia(det.fechaVencimiento)}</dd></div>
             <div><dt>Preparó · Verificó</dt><dd>{det.preparador ?? '—'} · {det.qf ? `Q.F. ${det.qf}` : '—'}</dd></div>
+            {det.magistral && <div><dt>Precio de la preparación</dt><dd>{det.precio != null ? money(det.precio) : 'A indicar en el punto de venta'}</dd></div>}
             {det.indicaciones && <div style={{ gridColumn: '1 / -1' }}><dt>Indicaciones</dt><dd>{det.indicaciones}</dd></div>}
           </dl>
         </div>

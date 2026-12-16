@@ -8,7 +8,8 @@ import { fechaDia, leerArchivo, ESTADO_RECETA } from './comun';
 
 interface Paciente { id: string; codigo: string; tipoDoc: string; nroDoc: string; nombres: string; apellidos: string; consentimientoDatos: boolean; estado: string }
 interface Medico { id: string; cmp: string; nombres: string; apellidos: string; especialidad: string; estado: string }
-interface ItemForm { tipo: 'PRODUCTO' | 'FORMULA'; productoId: string; descripcion: string; cantidad: string; unidad: string; indicaciones: string }
+/** productoTxt: lo escrito en el buscador de productos (no se envía; manda productoId). */
+interface ItemForm { tipo: 'PRODUCTO' | 'FORMULA'; productoId: string; productoTxt?: string; descripcion: string; cantidad: string; unidad: string; indicaciones: string }
 interface Previa { id: string; codigo: string; fechaReceta: string; estado: string; medico: string | null; resumen: string | null; preparaciones: number }
 
 const itemVacio = (): ItemForm => ({ tipo: 'PRODUCTO', productoId: '', descripcion: '', cantidad: '1', unidad: 'UNIDAD', indicaciones: '' });
@@ -41,6 +42,9 @@ export function NuevaAtencion() {
 
   const productos = useMemo(() => dataset.productos.filter((p) => p.estado === 'ACTIVO' && !p.insumoId), [dataset.productos]);
   const tipoDe = (id: string) => productos.find((p) => p.id === id)?.tipo;
+  // Con el catálogo completo (más de 1 500 productos) se busca escribiendo, no en una lista desplegable.
+  const etiquetaProd = (p: (typeof productos)[number]) => `${p.nombre}${p.marca ? ` · ${p.marca}` : ''} [${p.codigo ?? ''}]`;
+  const textoProd = (it: ItemForm) => it.productoTxt ?? (() => { const p = productos.find((x) => x.id === it.productoId); return p ? etiquetaProd(p) : ''; })();
 
   useEffect(() => { api<Medico[]>('/medicos').then((m) => setMedicos(m.filter((x) => x.estado === 'ACTIVO'))).catch(() => {}); }, []);
   useEffect(() => {
@@ -101,7 +105,7 @@ export function NuevaAtencion() {
           <div className="atencion-ok">
             <span className="atencion-ok__icono"><Icon name="check" size={28} /></span>
             <h2>Receta {hecho.codigo} registrada</h2>
-            <p>{hecho.preparaciones ? `${hecho.preparaciones} ítem(s) requieren preparación: en la fase 3 pasarán a la bandeja del Q.F.` : 'Todos los ítems son productos terminados: pasan directo a la venta.'}</p>
+            <p>{hecho.preparaciones ? `${hecho.preparaciones} ítem(s) requieren preparación: ábrela con «Ver receta» y usa «Preparar» en cada uno.` : 'Todos los ítems son productos terminados: pasan directo a la venta.'}</p>
             <div className="acciones-fila">
               <Boton onClick={() => navegar(`/atencion/recetas?id=${hecho.id}`)}>Ver receta</Boton>
               <Boton variant="primary" icono="plus" onClick={reiniciar}>Nueva atención</Boton>
@@ -182,6 +186,7 @@ export function NuevaAtencion() {
           </div>
 
           <p className="form__seccion">Ítems</p>
+          <datalist id="dl-productos-receta">{productos.map((p) => <option key={p.id} value={etiquetaProd(p)} />)}</datalist>
           <div className="atencion__items">
             {items.map((it, i) => {
               const prepara = it.tipo === 'FORMULA' || tipoDe(it.productoId) === 'ELABORADO';
@@ -199,10 +204,8 @@ export function NuevaAtencion() {
                   </div>
                   <div className="atencion__item-campos">
                     {it.tipo === 'PRODUCTO' ? (
-                      <select className="field__input" value={it.productoId} onChange={(e) => setItem(i, { productoId: e.target.value })} aria-label="Producto">
-                        <option value="">Elige el producto…</option>
-                        {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.marca ? ` · ${p.marca}` : ''}</option>)}
-                      </select>
+                      <input className="field__input" list="dl-productos-receta" value={textoProd(it)} aria-label="Producto" placeholder="Escribe para buscar el producto (nombre o código)"
+                        onChange={(e) => { const v = e.target.value; setItem(i, { productoTxt: v, productoId: productos.find((p) => etiquetaProd(p) === v)?.id ?? '' }); }} />
                     ) : (
                       <input className="field__input" maxLength={500} value={it.descripcion} onChange={(e) => setItem(i, { descripcion: e.target.value })}
                         placeholder="Ej. Azufre 2% + ácido salicílico 3% loción csp 30 g" aria-label="Fórmula" />

@@ -170,11 +170,11 @@ function CrearPreparacion({ item, onCerrar }: { item: Detalle['items'][number]; 
   const crear = async () => {
     setGuardando(true); setError(null);
     try {
-      let body: Record<string, unknown> = { tipo: 'DEMANDA', recetaItemId: item.id, formulaId, cantidadTotal: Number(cantidad) };
+      let body: Record<string, unknown> = { tipo: 'DEMANDA', recetaItemId: Number(item.id), formulaId, cantidadTotal: Number(cantidad) };
       if (modo === 'ARMAR') {
         const c = aCuerpo(comp, listas);
         if ('error' in c) { setError(c.error); return; }
-        body = { tipo: 'DEMANDA', recetaItemId: item.id, composicion: c.composicion };
+        body = { tipo: 'DEMANDA', recetaItemId: Number(item.id), composicion: c.composicion };
       }
       const r = await api<{ id: string }>('/preparaciones', { method: 'POST', body }); onCerrar(r.id);
     }
