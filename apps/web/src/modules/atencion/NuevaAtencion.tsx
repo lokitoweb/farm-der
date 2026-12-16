@@ -5,11 +5,11 @@ import { useApp } from '@/core/app-state';
 import { Boton, Buscador, Encabezado, Insignia, Tarjeta, TarjetaTitulo } from '@/ui/primitives';
 import { Icon } from '@/ui/icons';
 import { fechaDia, leerArchivo, ESTADO_RECETA } from './comun';
+import { Autocompletar } from '@/ui/Autocompletar';
 
 interface Paciente { id: string; codigo: string; tipoDoc: string; nroDoc: string; nombres: string; apellidos: string; consentimientoDatos: boolean; estado: string }
 interface Medico { id: string; cmp: string; nombres: string; apellidos: string; especialidad: string; estado: string }
-/** productoTxt: lo escrito en el buscador de productos (no se envía; manda productoId). */
-interface ItemForm { tipo: 'PRODUCTO' | 'FORMULA'; productoId: string; productoTxt?: string; descripcion: string; cantidad: string; unidad: string; indicaciones: string }
+interface ItemForm { tipo: 'PRODUCTO' | 'FORMULA'; productoId: string; descripcion: string; cantidad: string; unidad: string; indicaciones: string }
 interface Previa { id: string; codigo: string; fechaReceta: string; estado: string; medico: string | null; resumen: string | null; preparaciones: number }
 
 const itemVacio = (): ItemForm => ({ tipo: 'PRODUCTO', productoId: '', descripcion: '', cantidad: '1', unidad: 'UNIDAD', indicaciones: '' });
@@ -43,8 +43,7 @@ export function NuevaAtencion() {
   const productos = useMemo(() => dataset.productos.filter((p) => p.estado === 'ACTIVO' && !p.insumoId), [dataset.productos]);
   const tipoDe = (id: string) => productos.find((p) => p.id === id)?.tipo;
   // Con el catálogo completo (más de 1 500 productos) se busca escribiendo, no en una lista desplegable.
-  const etiquetaProd = (p: (typeof productos)[number]) => `${p.nombre}${p.marca ? ` · ${p.marca}` : ''} [${p.codigo ?? ''}]`;
-  const textoProd = (it: ItemForm) => it.productoTxt ?? (() => { const p = productos.find((x) => x.id === it.productoId); return p ? etiquetaProd(p) : ''; })();
+  const opcionesProd = useMemo(() => productos.map((p) => ({ id: p.id, texto: `${p.nombre}${p.marca ? ` · ${p.marca}` : ''}`, detalle: p.codigo ?? '' })), [productos]);
 
   useEffect(() => { api<Medico[]>('/medicos').then((m) => setMedicos(m.filter((x) => x.estado === 'ACTIVO'))).catch(() => {}); }, []);
   useEffect(() => {
@@ -186,7 +185,6 @@ export function NuevaAtencion() {
           </div>
 
           <p className="form__seccion">Ítems</p>
-          <datalist id="dl-productos-receta">{productos.map((p) => <option key={p.id} value={etiquetaProd(p)} />)}</datalist>
           <div className="atencion__items">
             {items.map((it, i) => {
               const prepara = it.tipo === 'FORMULA' || tipoDe(it.productoId) === 'ELABORADO';
@@ -204,8 +202,8 @@ export function NuevaAtencion() {
                   </div>
                   <div className="atencion__item-campos">
                     {it.tipo === 'PRODUCTO' ? (
-                      <input className="field__input" list="dl-productos-receta" value={textoProd(it)} aria-label="Producto" placeholder="Escribe para buscar el producto (nombre o código)"
-                        onChange={(e) => { const v = e.target.value; setItem(i, { productoTxt: v, productoId: productos.find((p) => etiquetaProd(p) === v)?.id ?? '' }); }} />
+                      <Autocompletar opciones={opcionesProd} valor={it.productoId} onChange={(id) => setItem(i, { productoId: id })}
+                        ariaLabel="Producto" placeholder="Busca el producto por nombre o código" vacio="Ningún producto coincide" />
                     ) : (
                       <input className="field__input" maxLength={500} value={it.descripcion} onChange={(e) => setItem(i, { descripcion: e.target.value })}
                         placeholder="Ej. Azufre 2% + ácido salicílico 3% loción csp 30 g" aria-label="Fórmula" />
