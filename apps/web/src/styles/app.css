@@ -2179,7 +2179,8 @@ html[data-menu="claro"] .navitem.is-active { background: color-mix(in srgb, var(
   border: 1px solid var(--dm-border-default); background: var(--dm-surface-card); color: var(--dm-primario-texto); }
 .selector-agencia__boton:hover:not(:disabled) { border-color: var(--dm-primario); background: var(--dm-primario-suave); }
 .selector-agencia__boton:disabled { cursor: default; }
-.selector-agencia__txt { display: grid; line-height: 1.15; text-align: left; }
+.selector-agencia__txt { display: inline-flex; align-items: baseline; gap: 6px; line-height: 1; text-align: left; white-space: nowrap; }
+.selector-agencia__txt small::before { content: "·"; margin-right: 6px; }
 .selector-agencia__txt b { font-size: .78rem; color: var(--dm-text-primary); }
 .selector-agencia__txt small { font-size: .68rem; color: var(--dm-text-muted); }
 .selector-agencia__menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 250px; padding: 6px; border-radius: 12px;

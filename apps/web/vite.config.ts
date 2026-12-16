@@ -17,7 +17,7 @@ export default defineConfig({
     // y no hay CORS ni cookies entre dominios. En producción lo hace Caddy igual.
     // API_PROXY apunta la web a otra API (la de pruebas, 3022) sin tocar la base de uso diario.
     proxy: { '/api': { target: process.env.API_PROXY ?? 'http://127.0.0.1:3021', xfwd: true } },
-    allowedHosts: ['.trycloudflare.com', '.cfargotunnel.com'],
+    allowedHosts: ['.trycloudflare.com', '.cfargotunnel.com', '.lhr.life', '.pinggy.link', '.pinggy.online', '.pinggy.io', '.pinggy-free.link', '.pinggy.net', '.serveo.net', '.serveousercontent.com'],
     // OneDrive crea carpetas *.tmpdir al sincronizar; si Vite las vigila, el proceso cae con EBUSY.
     watch: {
       ignored: ['**/*.tmpdir/**', '**/node_modules/**', '**/.pnpm-store/**', '**/dist/**'],
