@@ -114,7 +114,7 @@ export function AppShell() {
                   aria-haspopup={agencias.length > 1 ? 'menu' : undefined} aria-expanded={menuAgencia}
                   title={agencias.length > 1 ? 'Cambiar de agencia' : 'Agencia de trabajo'} disabled={agencias.length < 2}>
                   <Icon name="store" size={15} />
-                  <span className="selector-agencia__txt"><b>{agencia.nombre}</b><small>{rol.nombre}</small></span>
+                  <span className="selector-agencia__txt"><b>{agencia.nombre}</b></span>
                   {agencias.length > 1 && <Icon name="down" size={13} />}
                 </button>
                 {menuAgencia && (
