@@ -2416,3 +2416,6 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .composicion__vista strong { font-size: 1.15rem; letter-spacing: .01em; color: var(--dm-primario-texto); }
 .composicion__vista span { font-size: .85rem; font-weight: 600; }
 .composicion__vista small { font-size: .75rem; color: var(--dm-text-muted); }
+
+/* Barra superior: empresa, agencia y estado de conexión con el mismo alto, borde y esquinas. */
+.topbar__right .chip, .topbar__right .selector-agencia__boton { height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--dm-border-default); box-sizing: border-box; }
