@@ -162,9 +162,9 @@ export function Productos() {
 
   const columnas: ColRep[] = [
     { key: 'codigo', label: 'Código' }, { key: 'nombre', label: 'Nombre' }, { key: 'categoria', label: 'Categoría' },
-    { key: 'tipoTxt', label: 'Tipo' }, { key: 'marca', label: 'Marca' }, { key: 'laboratorio', label: 'Laboratorio' },
-    { key: 'imagenes', label: 'Imágenes', tipo: 'num' },
-    { key: 'precioUnidad', label: 'Precio unidad', tipo: 'dinero' }, { key: 'presentacionesTxt', label: 'Otras presentaciones' },
+    { key: 'tipoTxt', label: 'Tipo' }, { key: 'marca', label: 'Marca', secundaria: true }, { key: 'laboratorio', label: 'Laboratorio', secundaria: true },
+    { key: 'imagenes', label: 'Imágenes', tipo: 'num', secundaria: true },
+    { key: 'precioUnidad', label: 'Precio unidad', tipo: 'dinero' }, { key: 'presentacionesTxt', label: 'Otras presentaciones', secundaria: true },
     // Stock actual (almacén) y lo que queda libre para vender: sin lo apartado para pedidos ni lo vencido.
     { key: 'stock', label: 'Stock actual', tipo: 'num' }, { key: 'disponible', label: 'Libre para vender', tipo: 'num' },
     ...(verCosto ? [{ key: 'costoUnitario', label: 'Costo', tipo: 'dinero' }, { key: 'margen', label: 'Margen', tipo: 'pct' }] as ColRep[] : []),

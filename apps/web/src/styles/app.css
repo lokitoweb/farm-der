@@ -2528,3 +2528,31 @@ html[data-modo="oscuro"] :is(.btn--secondary, .field__input) { box-shadow: none;
   .selrep__areas-t { display: none; }
   .selrep__areas button { flex: none; }
 }
+
+/* Menú «⋯» de las acciones de fila: menú contextual de escritorio, alineado a la derecha del botón y sobre todo lo demás. */
+.menu-fila__boton.is-abierto { color: var(--dm-sobre-primario); background: var(--dm-primario); border-color: var(--dm-primario); }
+.menu-fila {
+  position: fixed; z-index: 70; translate: -100% 0; min-width: 190px; padding: 4px;
+  background: var(--dm-surface-card); border: 1px solid var(--dm-border-default); border-radius: 5px;
+  box-shadow: 0 14px 32px -8px rgba(7, 28, 49, .28), 0 2px 6px rgba(7, 28, 49, .08);
+  animation: subir 120ms cubic-bezier(.2,.8,.2,1);
+}
+.menu-fila--arriba { translate: -100% -100%; }
+.menu-fila button { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border-radius: 4px; font-size: .8125rem; color: var(--dm-text-primary); text-align: left; white-space: nowrap; }
+.menu-fila button svg { color: var(--dm-text-muted); flex: none; }
+.menu-fila button:hover, .menu-fila button:focus-visible { outline: 0; background: var(--dm-primario); color: var(--dm-sobre-primario); }
+.menu-fila button:hover svg, .menu-fila button:focus-visible svg { color: inherit; }
+.menu-fila button.is-peligro { color: var(--dm-state-danger); }
+.menu-fila button.is-peligro svg { color: inherit; }
+.menu-fila button.is-peligro:hover, .menu-fila button.is-peligro:focus-visible { background: var(--dm-state-danger); color: #fff; }
+.menu-fila button.is-peligro:not(:first-child) { margin-top: 5px; position: relative; }
+.menu-fila button.is-peligro:not(:first-child)::before { content: ''; position: absolute; left: 6px; right: 6px; top: -3px; border-top: 1px solid var(--dm-border-subtle); }
+
+/* Tabla de maestros: ajustada al ancho. Encabezados en dos líneas, celdas más justas, números sin partir,
+   el nombre con espacio propio y las columnas secundarias que ceden cuando la tabla no cabe. */
+.table--maestro th { white-space: normal; line-height: 1.2; padding: 8px 10px; vertical-align: bottom; }
+.table--maestro th .th-orden { white-space: normal; text-align: inherit; }
+.table--maestro td { padding: 6px 10px; line-height: 1.3; }
+.table--maestro .col-nombre { min-width: 200px; }
+.table--maestro .t-acciones { width: 1%; padding: 2px 8px; }
+.table-wrap--maestro.is-cede .col-sec { display: none; }
