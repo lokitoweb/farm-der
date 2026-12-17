@@ -646,6 +646,10 @@ export async function rutasCobranza(app: FastifyInstance) {
     // RECIBO (cobranza) o un tipo de Maestros → Tablas auxiliares → Comprobantes de venta.
     const p = await z.object({ tipo: z.string().trim().toUpperCase().max(20).refine(async (t) => t === 'RECIBO' || !!(await uno('SELECT 1 FROM core.tipo_comprobante_venta WHERE codigo = $1', [t])), 'Tipo de comprobante inválido.'), serie: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4}$/, 'La serie tiene 4 letras o números') }).safeParseAsync(req.body);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Serie inválida.'));
+    // Boleta, factura y demás tipos con serie por agencia tienen un solo contador (Agencias → Series): aquí no se duplican.
+    if (await uno('SELECT 1 FROM core.serie_agencia WHERE tipo = $1', [p.data.tipo])) {
+      return reply.code(422).send(error(422, 'SERIE_POR_AGENCIA', 'Ese comprobante se numera por agencia: su serie se administra en Agencias → Series.'));
+    }
     try {
       await tx(async (c) => {
         if ((await c.query('SELECT 1 FROM core.serie_comprobante WHERE tipo = $1 AND serie = $2', [p.data.tipo, p.data.serie])).rowCount) throw fallo(409, 'Esa serie ya existe: no se reutiliza.');

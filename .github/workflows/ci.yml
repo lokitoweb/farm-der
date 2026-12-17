@@ -75,6 +75,7 @@ jobs:
           LOGIN_RATE_MAX: '500'
           MFA_OBLIGATORIO: 'false'   # las pruebas cambian roles a «dos pasos»; aquí se entra solo con la clave
           RATE_MAX: '20000'
+          PADRON_SUNAT_AUTO: '0'    # el padrón SUNAT (400 MB) no se descarga durante las pruebas
         run: |
           node apps/api/dist/src/server.js &
           for i in $(seq 1 30); do

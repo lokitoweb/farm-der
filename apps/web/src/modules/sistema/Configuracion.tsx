@@ -344,17 +344,24 @@ export function Configuracion() {
             <div className="form__acciones"><Boton variant="primary" onClick={() => void guardar('facturacion')} disabled={guardando}>Guardar facturación</Boton></div>
           </Tarjeta>
           <Tarjeta>
-            <TarjetaTitulo titulo="Consulta de DNI y RUC" subtitulo="Autocompleta nombres y razón social en el punto de venta. Si el servicio falla, se usa la caché o se escribe a mano." />
+            <TarjetaTitulo titulo="Consulta de DNI y RUC" subtitulo="Autocompleta nombres y razón social en el punto de venta. Primero busca en lo propio y en el padrón SUNAT; el proveedor externo es solo para lo que falte." />
             <div className="form form--grid">
               <Campo etiqueta="Proveedor"><select className="field__input" value={consultas.proveedor ?? 'NINGUNO'} onChange={(e) => campo('consultas', 'proveedor', e.target.value)}>
-                <option value="NINGUNO">Ninguno (solo caché y manual)</option><option value="HTTP">Servicio externo (HTTP)</option><option value="SIMULADO">Simulado (solo pruebas)</option></select></Campo>
+                <option value="NINGUNO">Ninguno (padrón SUNAT, guardados y manual)</option><option value="HTTP">Servicio externo (HTTP)</option><option value="SIMULADO">Simulado (solo pruebas)</option></select></Campo>
               <Campo etiqueta="Días de caché"><input className="field__input" type="number" min={1} max={365} value={consultas.diasCache ?? 30} onChange={(e) => campo('consultas', 'diasCache', Number(e.target.value))} /></Campo>
-              <Campo etiqueta="URL del servicio"><input className="field__input mono" placeholder="https://… (recibe ?tipo=dni|ruc&numero=…)" value={consultas.url ?? ''} onChange={(e) => campo('consultas', 'url', e.target.value.trim())} /></Campo>
+              <Campo etiqueta="URL del servicio"><input className="field__input mono" placeholder="https://…/reniec/{tipo}?numero={numero}" value={consultas.url ?? ''} onChange={(e) => campo('consultas', 'url', e.target.value.trim())} /></Campo>
               <Campo etiqueta="Token · secreto"><input className="field__input" type="password" autoComplete="new-password" value={consultas.token ?? ''} onChange={(e) => campo('consultas', 'token', e.target.value)} /></Campo>
+              {/* Respaldos: si el principal falla o se queda sin cuota gratis, se pregunta al siguiente. */}
+              <Campo etiqueta="Respaldo 1 · URL"><input className="field__input mono" placeholder="Opcional" value={consultas.url2 ?? ''} onChange={(e) => campo('consultas', 'url2', e.target.value.trim())} /></Campo>
+              <Campo etiqueta="Respaldo 1 · token"><input className="field__input" type="password" autoComplete="new-password" value={consultas.token2 ?? ''} onChange={(e) => campo('consultas', 'token2', e.target.value)} /></Campo>
+              <Campo etiqueta="Respaldo 2 · URL"><input className="field__input mono" placeholder="Opcional" value={consultas.url3 ?? ''} onChange={(e) => campo('consultas', 'url3', e.target.value.trim())} /></Campo>
+              <Campo etiqueta="Respaldo 2 · token"><input className="field__input" type="password" autoComplete="new-password" value={consultas.token3 ?? ''} onChange={(e) => campo('consultas', 'token3', e.target.value)} /></Campo>
             </div>
+            <p className="dialogo__nota">Orden de búsqueda: lo ya guardado → tus clientes y pacientes → padrón SUNAT local → proveedor principal → respaldos. Todo lo encontrado queda guardado: el mismo documento no se vuelve a pedir afuera. En la URL puedes usar {'{tipo}'} (dni/ruc) y {'{numero}'}.</p>
             <p className="dialogo__nota">Los datos de RENIEC son datos personales (Ley N.° 29733): úsalos solo para emitir el comprobante y registrar al paciente.</p>
             <div className="form__acciones"><Boton variant="primary" onClick={() => void guardar('consultas')} disabled={guardando}>Guardar consultas</Boton></div>
           </Tarjeta>
+          <PadronSunat />
           <Tarjeta>
             <TarjetaTitulo titulo="Plantillas de WhatsApp" subtitulo="Se abren con wa.me desde el sistema y quedan registradas en la ficha. Variables: {paciente} {nombre} {referencia} {agencia} {monto}." />
             <div className="form">
@@ -508,5 +515,40 @@ function SubirImagen({ etiqueta, id, cuadrado, onId, onError }: { etiqueta: stri
         {id && <Boton size="sm" variant="ghost" onClick={() => onId(null)}>Quitar</Boton>}
       </div>
     </div>
+  );
+}
+
+/** Padrón reducido del RUC de SUNAT guardado en el sistema: estado de la última carga y actualización a mano. */
+interface EstadoPadron { registros: number; enCurso: boolean; ultimaBuena: string | null; ultima: { estado: string; iniciadaEn: string; terminadaEn: string | null; filas: number; versionSunat: string; mensaje: string } | null }
+function PadronSunat() {
+  const [e, setE] = useState<EstadoPadron | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const leer = () => api<EstadoPadron>('/sistema/padron').then(setE).catch((x) => setAviso(x instanceof Error ? x.message : 'No se pudo leer el padrón.'));
+  useEffect(() => { void leer(); }, []);
+  // Mientras carga se revisa cada 5 s: la barra muestra cuántos RUC lleva.
+  useEffect(() => { if (!e?.enCurso) return; const t = setInterval(() => void leer(), 5000); return () => clearInterval(t); }, [e?.enCurso]);
+  const actualizar = async () => {
+    setAviso(null);
+    try { await api('/sistema/padron/actualizar', { method: 'POST' }); setTimeout(() => void leer(), 800); }
+    catch (x) { setAviso(x instanceof Error ? x.message : 'No se pudo iniciar.'); }
+  };
+  const u = e?.ultima;
+  const tono = !u ? 'neutral' : u.estado === 'OK' || u.estado === 'SIN_CAMBIOS' ? 'ok' : u.estado === 'EN_CURSO' ? 'info' : 'danger';
+  const texto: Record<string, string> = { OK: 'Actualizado', SIN_CAMBIOS: 'Sin cambios en SUNAT', EN_CURSO: 'Actualizando…', ERROR: 'Falló la última carga' };
+  return (
+    <Tarjeta>
+      <TarjetaTitulo titulo="Padrón SUNAT local" subtitulo="RUC de todo el país (y DNI de personas con RUC 10), descargado gratis de SUNAT y guardado en el sistema: consultas al instante y sin límite. Se actualiza solo cada madrugada." />
+      {!e ? <PilaEsqueleto lineas={2} /> : (
+        <div className="padron">
+          <div><span>Registros</span><b>{e.registros.toLocaleString('es-PE')}</b></div>
+          <div><span>Última carga buena</span><b>{e.ultimaBuena ? relativa(e.ultimaBuena) : 'Nunca'}</b></div>
+          <div><span>Estado</span><b>{u ? <Insignia tono={tono} punto>{texto[u.estado] ?? u.estado}</Insignia> : '—'}</b></div>
+          {u?.estado === 'EN_CURSO' && <div><span>Avance</span><b>{u.filas.toLocaleString('es-PE')} RUC</b></div>}
+        </div>
+      )}
+      {u?.mensaje && <p className="dialogo__nota">{u.mensaje}{u.versionSunat ? ` · versión SUNAT: ${u.versionSunat}` : ''}</p>}
+      {aviso && <p className="form__error">{aviso}</p>}
+      <div className="form__acciones"><Boton icono="sync" onClick={() => void actualizar()} disabled={!e || e.enCurso}>{e?.enCurso ? 'Actualizando…' : 'Actualizar ahora'}</Boton></div>
+    </Tarjeta>
   );
 }

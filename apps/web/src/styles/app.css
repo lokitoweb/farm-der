@@ -2556,3 +2556,9 @@ html[data-modo="oscuro"] :is(.btn--secondary, .field__input) { box-shadow: none;
 .table--maestro .col-nombre { min-width: 200px; }
 .table--maestro .t-acciones { width: 1%; padding: 2px 8px; }
 .table-wrap--maestro.is-cede .col-sec { display: none; }
+
+/* Padrón SUNAT (Configuración): cifras de la última carga en una franja horizontal. */
+.padron { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px; background: var(--dm-border-subtle); border: 1px solid var(--dm-border-subtle); border-radius: 5px; overflow: hidden; margin-bottom: 10px; }
+.padron > div { display: flex; flex-direction: column; gap: 3px; padding: 10px 14px; background: var(--dm-surface-card); }
+.padron span { font-size: .6875rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dm-text-muted); }
+.padron b { font-size: .9375rem; font-weight: 600; color: var(--dm-text-primary); }

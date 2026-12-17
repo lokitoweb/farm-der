@@ -19,6 +19,7 @@ import { rutasCotizaciones } from './routes/cotizaciones.js';
 import { rutasGestion } from './routes/gestion.js';
 import { rutasMigracion } from './routes/migracion.js';
 import { reintentarPendientes } from './sunat.js';
+import { actualizarPadron, tocaActualizar } from './padron.js';
 import { invalidar } from './cache.js';
 import { rutasAuth } from './routes/auth.js';
 import { rutasDatos } from './routes/datos.js';
@@ -252,6 +253,13 @@ try {
   setInterval(motor, 3_600_000).unref();
   // PED-05 / CP-36: los avisos de cada estado del pedido salen en segundos (meta del Excel: menos de 30 s).
   setInterval(enCadaEmpresa('avisos de pedido', () => despacharAvisosPedido()), 5_000).unref();
+  // Padrón SUNAT (RUC y DNI de personas con RUC 10): se revisa cada hora y se descarga de madrugada si hace falta.
+  // PADRON_SUNAT_AUTO=0 lo apaga (API de pruebas: no baja 400 MB cada noche).
+  if (process.env.PADRON_SUNAT_AUTO !== '0') {
+    const padron = async () => { if (await tocaActualizar().catch(() => false)) await actualizarPadron({ log: { info: (m: string) => app.log.info(m), error: (m: string) => app.log.error(m) } }); };
+    setInterval(() => void padron(), 3_600_000).unref();
+    setTimeout(() => void padron(), 60_000).unref();
+  }
   app.log.info(`Dermofarm Core en http://127.0.0.1:${PUERTO}/api/v1`);
 } catch (e) {
   app.log.error(e);

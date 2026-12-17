@@ -606,7 +606,12 @@ export async function rutasOperaciones(app: FastifyInstance) {
           // RN-31/32: comprobante con serie y correlativo únicos; base e IGV a 2 decimales (base + IGV = total).
           // El de un pedido es el que eligió el cliente (boleta, factura, nota de pedido); la venta directa, nota de venta.
           const tipoComp = pedidoId ? (await c.query<{ t: string }>('SELECT comprobante_tipo t FROM core.pedido WHERE id = $1', [pedidoId])).rows[0]?.t ?? 'NOTA_VENTA' : 'NOTA_VENTA';
-          const serie = (await c.query<{ serie: string; correlativo: number }>(`UPDATE core.serie_comprobante SET correlativo_actual = correlativo_actual + 1
+          // Un solo contador por serie: boleta y factura salen del correlativo de la agencia (el mismo que usa el punto de venta);
+          // dos contadores para la misma serie B001 emitirían dos veces el mismo número. La nota de venta (NV01) sigue en su serie.
+          const serie = (await c.query<{ serie: string; correlativo: number }>(`UPDATE core.serie_agencia SET correlativo = correlativo + 1
+            WHERE tipo = $1 AND activo AND agencia_id = (SELECT id FROM core.agencia ORDER BY principal DESC, creado_en LIMIT 1)
+            RETURNING serie, correlativo`, [tipoComp])).rows[0]
+            ?? (await c.query<{ serie: string; correlativo: number }>(`UPDATE core.serie_comprobante SET correlativo_actual = correlativo_actual + 1
             WHERE tipo = $1 AND activo RETURNING serie, correlativo_actual AS correlativo`, [tipoComp])).rows[0];
           if (!serie) throw Object.assign(new Error(`No hay una serie activa para ${tipoComp.replace('_', ' ').toLowerCase()}: configúrala en Parámetros → Series.`), { status: 409 });
           const base = Number((totalConIgv / (1 + igv)).toFixed(2));

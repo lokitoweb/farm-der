@@ -178,6 +178,61 @@ test('consulta DNI/RUC: validación, proveedor simulado y caché', async () => {
   assert.match((await pedir(ven, 'GET', `/consultas/dni/${dni}`)).b.fuente, /caché/);
 });
 
+/** RUC válido (dígito verificador módulo 11) con el prefijo dado. */
+function ruc(prefijo, ocho) {
+  const diez = `${prefijo}${ocho}`, pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  const r = 11 - ([...diez].reduce((s, d, i) => s + Number(d) * pesos[i], 0) % 11);
+  return `${diez}${r === 10 ? 0 : r === 11 ? 1 : r}`;
+}
+
+test('consulta DNI/RUC: padrón SUNAT local, DNI dentro del RUC 10, clientes propios y caché permanente', async () => {
+  const sa = await token('superadmin');
+  assert.equal((await pedir(sa, 'GET', '/sistema/padron')).s, 200, 'crea el esquema del padrón si no existe');
+  const ocho = String(randomInt(1e7, 1e8 - 1)), dni = String(randomInt(1e7, 1e8 - 1));
+  const empresa = ruc('20', ocho), persona = ruc('10', dni);
+  sql(`INSERT INTO padron.ruc (ruc, nombre, estado, condicion, direccion) VALUES
+       ('${empresa}', 'LABORATORIO PADRON S.A.C.', 'ACTIVO', 'HABIDO', 'AV. PRUEBA NRO. 1'),
+       ('${persona}', 'QUISPE MAMANI ROSA', 'ACTIVO', 'HABIDO', '') ON CONFLICT DO NOTHING`);
+  try {
+    const r = await pedir(ven, 'GET', `/consultas/ruc/${empresa}`);
+    assert.equal(r.s, 200, JSON.stringify(r.b));
+    assert.equal(r.b.nombre, 'LABORATORIO PADRON S.A.C.');
+    assert.equal(r.b.fuente, 'Padrón SUNAT');
+    // El DNI de una persona con RUC 10 sale del mismo padrón.
+    const d = await pedir(ven, 'GET', `/consultas/dni/${dni}`);
+    assert.equal(d.b.nombre, 'QUISPE MAMANI ROSA');
+    assert.equal(d.b.fuente, 'Padrón SUNAT');
+    // Queda guardado: la segunda vez no se busca de nuevo, aunque el padrón ya no lo tenga.
+    sql(`DELETE FROM padron.ruc WHERE ruc = '${persona}'`);
+    assert.match((await pedir(ven, 'GET', `/consultas/dni/${dni}`)).b.fuente, /Padrón SUNAT \(caché\)/);
+    // Un RUC que el padrón marca como no habido no se puede facturar.
+    sql(`UPDATE padron.ruc SET condicion = 'NO HABIDO' WHERE ruc = '${empresa}'`);
+    const f = await pedir(ven, 'GET', `/consultas/ruc/${empresa}`);
+    assert.equal(f.b.condicion, 'NO HABIDO', 'el padrón manda sobre lo guardado: el estado del RUC cambia');
+  } finally { sql(`DELETE FROM padron.ruc WHERE ruc IN ('${empresa}', '${persona}')`); }
+
+  // Un DNI que ya es cliente de la empresa se toma de ahí (sin pedirlo afuera ni duplicarlo en la caché).
+  const propio = String(randomInt(1e7, 1e8 - 1));
+  sql(`INSERT INTO core.cliente (codigo, nombre, doc_tipo, doc_numero) VALUES ('CLI-${propio}', 'Ana Torres Ríos', 'DNI', '${propio}')`);
+  const c = await pedir(ven, 'GET', `/consultas/dni/${propio}`);
+  assert.equal(c.b.fuente, 'Clientes');
+  assert.equal(c.b.nombre, 'ANA TORRES RÍOS');
+  assert.equal(sql(`SELECT count(*) FROM core.consulta_documento WHERE tipo = 'DNI' AND numero = '${propio}'`), '0');
+});
+
+test('consulta DNI/RUC: los respaldos guardan su token cifrado y rechazan direcciones internas', async () => {
+  const adm = await token('superadmin');
+  const actual = (await pedir(adm, 'GET', '/sistema/config')).b.consultas;
+  const base = { proveedor: actual.proveedor, url: actual.url ?? '', token: actual.token ?? '', diasCache: actual.diasCache ?? 30 };
+  const malo = await pedir(adm, 'PUT', '/sistema/config/consultas', { ...base, url2: 'https://127.0.0.1/dni/{numero}', token2: 'x' });
+  assert.equal(malo.s, 422, JSON.stringify(malo.b));
+  const r = await pedir(adm, 'PUT', '/sistema/config/consultas', { ...base, url2: 'https://example.com/v2/reniec/{tipo}?numero={numero}', token2: 'secreto-respaldo' });
+  assert.equal(r.s, 200, JSON.stringify(r.b));
+  assert.notEqual(r.b.token2, 'secreto-respaldo', 'el token no vuelve a mostrarse');
+  assert.doesNotMatch(sql("SELECT valor->>'token2' FROM core.configuracion WHERE clave = 'consultas'"), /secreto-respaldo/, 'se guarda cifrado');
+  await pedir(adm, 'PUT', '/sistema/config/consultas', { ...base, url2: '', token2: '' });
+});
+
 test('cierre de turno con arqueo por medio de pago', async () => {
   const t = (await pedir(ven, 'GET', '/caja/turno')).b;
   assert.ok(t.esperado.EFECTIVO > 100);

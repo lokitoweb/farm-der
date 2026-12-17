@@ -7,7 +7,7 @@ import { auditar } from '../auditoria.js';
 import { invalidar } from '../cache.js';
 import { docValido } from './auth.js';
 import { enviarComprobante } from '../sunat.js';
-import { consultarDocumento } from '../consultas.js';
+import { consultarDocumento, estadoRuc } from '../consultas.js';
 
 /**
  * Fase 4 · Punto de venta (RF-23/24), comprobantes (RF-25/26), medios de pago (RF-28), caja por turno (RF-30)
@@ -152,9 +152,10 @@ export async function rutasPos(app: FastifyInstance) {
       if (cli.tipoDoc !== 'RUC' || !docValido('RUC', cli.numero)) return reply.code(422).send(error(422, 'RUC_INVALIDO', 'La factura exige un RUC válido.'));
       if (!cli.nombre || !cli.direccion) return reply.code(422).send(error(422, 'DATOS_CLIENTE', 'La factura exige razón social y dirección.'));
       if (params.factura_exigir_ruc_activo !== 'false') {
-        const c = await uno<{ datos: { estado?: string; condicion?: string } }>("SELECT datos FROM core.consulta_documento WHERE tipo = 'RUC' AND numero = $1", [cli.numero]);
-        if (c && ((c.datos.estado && c.datos.estado !== 'ACTIVO') || (c.datos.condicion && c.datos.condicion !== 'HABIDO'))) {
-          return reply.code(422).send(error(422, 'RUC_NO_HABIDO', `El RUC figura ${c.datos.estado ?? ''} ${c.datos.condicion ?? ''} en SUNAT: no se puede facturar.`));
+        // Padrón SUNAT al día (o lo último guardado si el padrón no lo tiene).
+        const c = await estadoRuc(cli.numero);
+        if (c && ((c.estado && c.estado !== 'ACTIVO') || (c.condicion && c.condicion !== 'HABIDO'))) {
+          return reply.code(422).send(error(422, 'RUC_NO_HABIDO', `El RUC figura ${c.estado ?? ''} ${c.condicion ?? ''} en SUNAT: no se puede facturar.`));
         }
       }
     }

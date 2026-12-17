@@ -9,6 +9,7 @@ import { autenticar, exigir, error, hashClave, verificarClave, claveCorta } from
 import { auditar } from '../auditoria.js';
 import { recordar, invalidar } from '../cache.js';
 import { enviarCorreo } from '../correo.js';
+import { actualizarPadron, estadoPadron } from '../padron.js';
 
 /**
  * Sistema: todo lo que el superadministrador cambia sin desplegar.
@@ -20,7 +21,7 @@ type Config = Record<string, unknown>;
 const SECCIONES = ['marca', 'movil', 'legal', 'firebase', 'webhook', 'correo', 'facturacion', 'consultas', 'whatsapp'] as const;
 type Seccion = (typeof SECCIONES)[number];
 // Campos que nunca salen del servidor: se devuelven como "••••" si tienen valor.
-export const SECRETOS: Partial<Record<Seccion, string[]>> = { firebase: ['cuentaServicio'], webhook: ['secreto'], correo: ['clave'], movil: ['tokenGithub'], facturacion: ['token'], consultas: ['token'] };
+export const SECRETOS: Partial<Record<Seccion, string[]>> = { firebase: ['cuentaServicio'], webhook: ['secreto'], correo: ['clave'], movil: ['tokenGithub'], facturacion: ['token'], consultas: ['token', 'token2', 'token3'] };
 const MASCARA = '••••••••';
 
 /**
@@ -101,7 +102,9 @@ const ESQUEMAS: Record<Seccion, z.ZodTypeAny> = {
   // Plantillas de WhatsApp: {paciente}, {nombre}, {referencia}, {agencia}, {monto}.
   whatsapp: z.object({ PREPARACION_LISTA: z.string().trim().min(5).max(700), COMPROBANTE: z.string().trim().min(5).max(700),
     COTIZACION: z.string().trim().min(5).max(700), RECORDATORIO: z.string().trim().min(5).max(700) }),
-  consultas: z.object({ proveedor: z.enum(['NINGUNO', 'SIMULADO', 'HTTP']), url: urlHttps, token: z.string().max(500), diasCache: z.number().int().min(1).max(365) }),
+  // Respaldos: si el principal falla o se queda sin cuota, se pregunta al siguiente. La URL acepta {tipo} y {numero}.
+  consultas: z.object({ proveedor: z.enum(['NINGUNO', 'SIMULADO', 'HTTP']), url: urlHttps, token: z.string().max(500), diasCache: z.number().int().min(1).max(365),
+    url2: urlHttps.default(''), token2: z.string().max(500).default(''), url3: urlHttps.default(''), token3: z.string().max(500).default('') }),
   webhook: z.object({ habilitado: z.boolean(), url: urlHttps, secreto: z.string().max(200),
     eventos: z.array(z.enum(['venta.creada', 'cobro.registrado', 'pedido.estado', 'inventario.movimiento', 'usuario.eliminado'])) }),
 };
@@ -423,6 +426,20 @@ export async function rutasSistema(app: FastifyInstance) {
   });
 
   /* ------------------------------------------------- configuración (admin) */
+  // Padrón SUNAT local (src/padron.ts): estado de la última carga y actualización a mano (la automática corre de madrugada).
+  app.get('/sistema/padron', { preHandler: autenticar }, async (req, reply) => {
+    if (!exigir(req, reply, 'config.gestionar')) return;
+    return estadoPadron();
+  });
+  app.post('/sistema/padron/actualizar', { preHandler: autenticar, config: { rateLimit: { max: 3, timeWindow: '1 hour' } } }, async (req, reply) => {
+    if (!exigir(req, reply, 'config.gestionar')) return;
+    if ((await estadoPadron()).enCurso) return reply.code(409).send(error(409, 'EN_CURSO', 'El padrón ya se está actualizando.'));
+    // Tarda minutos: se lanza en segundo plano y la pantalla consulta el estado.
+    void actualizarPadron({ origen: `MANUAL · ${req.usuario!.nombre}`, forzar: true, log: req.log as unknown as Pick<Console, 'info' | 'error'> });
+    await auditar({ actorId: req.usuario!.id, actor: req.usuario!.nombre, rol: req.usuario!.rol, accion: 'PADRON_ACTUALIZAR', entidad: 'padron', entidadId: 'ruc', detalle: {}, ip: req.ip });
+    return reply.code(202).send({ iniciado: true });
+  });
+
   app.get('/sistema/config', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'config.gestionar')) return;
     const todo = await Promise.all(SECCIONES.map(async (s) => [s, enmascarar(s, await leerConfig(s))]));
@@ -441,7 +458,8 @@ export async function rutasSistema(app: FastifyInstance) {
     const p = ESQUEMAS[seccion].safeParse(entrada);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(' · ')));
     // Las URL configurables (webhook, OSE, consulta DNI/RUC) no pueden apuntar a la red interna del servidor.
-    if ((seccion === 'webhook' || seccion === 'facturacion' || seccion === 'consultas') && p.data.url && !(await destinoPublico(p.data.url))) {
+    const urls = [p.data.url, ...(seccion === 'consultas' ? [p.data.url2, p.data.url3] : [])].filter(Boolean) as string[];
+    if ((seccion === 'webhook' || seccion === 'facturacion' || seccion === 'consultas') && (await Promise.all(urls.map(destinoPublico))).includes(false)) {
       return reply.code(422).send(error(422, 'DESTINO_NO_PERMITIDO', 'La URL debe apuntar a un servidor público por https (no a direcciones internas).'));
     }
     if (seccion === 'movil' && versionMenor(p.data.versionActual, p.data.versionMinima)) {
