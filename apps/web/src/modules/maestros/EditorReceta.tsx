@@ -5,6 +5,7 @@ import { useApp } from '@/core/app-state';
 import { money } from '@/core/format';
 import { Boton } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
+import { confirmar } from '@/ui/Confirmar';
 import type { Receta } from '@/core/types';
 
 interface Linea { insumoId: string; cantidad: string; unidad: string }
@@ -41,10 +42,10 @@ export function EditorReceta({ receta, onCerrar }: { receta: Receta; onCerrar: (
     return { ...l, [k]: v };
   }));
   const otras = dataset.recetas.filter((r) => r.productoId !== receta.productoId && r.lineas.length > 0);
-  const copiar = (id: string) => {
+  const copiar = async (id: string) => {
     const o = otras.find((r) => r.id === id);
     if (!o) return;
-    if (lineas.some((l) => l.insumoId) && !window.confirm(`Se reemplazan los insumos de esta receta por los de «${o.producto}». ¿Continuar?`)) return;
+    if (lineas.some((l) => l.insumoId) && !(await confirmar(`Se reemplazan los insumos de esta receta por los de «${o.producto}». ¿Continuar?`, { titulo: 'Reemplazar insumos', aceptar: 'Reemplazar' }))) return;
     setLineas(aLineas(o));
     if (!desdeMasa) setRend(String(o.rendimiento));
     setMerma(String(Math.round(o.mermaEstandar * 1000) / 10));
@@ -76,7 +77,7 @@ export function EditorReceta({ receta, onCerrar }: { receta: Receta; onCerrar: (
       <div className="form form--2col form--dialogo">
         {otras.length > 0 && (
           <label className="field field--ancho"><span className="field__label">Copiar de la receta de…</span>
-            <select className="field__input" value="" onChange={(e) => copiar(e.target.value)}>
+            <select className="field__input" value="" onChange={(e) => void copiar(e.target.value)}>
               <option value="">{copiada ? `Copiada de ${copiada}` : 'Elige un producto (opcional)'}</option>
               {otras.map((r) => <option key={r.id} value={r.id}>{r.producto}</option>)}
             </select>

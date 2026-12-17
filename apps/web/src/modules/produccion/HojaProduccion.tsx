@@ -7,6 +7,7 @@ import { Dialogo } from '@/ui/Dialogo';
 import { InputNumero } from '@/ui/InputNumero';
 import { Boton, Encabezado, Insignia, PilaEsqueleto, Segmentado, Tarjeta, TarjetaTitulo, Vacio } from '@/ui/primitives';
 import { useCatalogos } from '@/core/catalogos';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 const aNumero = (x: string): number | '' => (x === '' ? '' : Number(x));
 
@@ -136,7 +137,7 @@ export function HojaProduccion() {
                 subtitulo={`Entrega ${dma(hoja.fecha)}${t?.entrega ? ` en la ${t.entrega.toLowerCase()}` : ''} · el código de lote se asigna al cerrar los pedidos`} />;
             })()}
             <div className="fila-acciones">
-              <input className="field__input" type="date" aria-label="Fecha de entrega" value={hoja.fecha} onChange={(e) => setFecha(e.target.value)} />
+              <CampoFecha aria-label="Fecha de entrega" value={hoja.fecha} onChange={(v) => setFecha(v)} />
               <Boton icono="download" disabled={!hoja.filas.length} onClick={() => aExcel(archivoHoja(hoja.fecha), hoja.clientes, hoja.filas)}>Excel</Boton>
               <Boton icono="report" disabled={!hoja.filas.length} onClick={() => imprimirSolo('hoja-abierta', archivoHoja(hoja.fecha))}>PDF</Boton>
               {turnosProduccion.length > 0 && <select className="field__input" aria-label="Turno" value={turno} onChange={(e) => { setTurno(e.target.value); setFecha(''); }}>

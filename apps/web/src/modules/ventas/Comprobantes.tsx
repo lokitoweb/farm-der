@@ -8,6 +8,7 @@ import { money } from '@/core/format';
 import { exportarExcel } from '@/core/exportar';
 import { enviarWhatsapp } from '@/modules/atencion/comun';
 import { CSS_TICKET, htmlTicket, imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 interface Fila { id: string; ventaId: string; tipo: string; serie: string; numero: number; fecha: string; clienteDoc: string; cliente: string; total: string; gratuita: string;
   estado: string; estadoSunat: string; sunatMensaje: string; intentos: number; agencia: string; venta: string; estadoVenta: string; emitidoPor: string }
@@ -42,8 +43,8 @@ export function Comprobantes() {
       <Tarjeta padding="none">
         <div className="card__head card__head--padded" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div className="acciones-fila" style={{ justifyContent: 'flex-start' }}>
-            <input className="field__input" type="date" value={desde} max={hasta} onChange={(e) => setDesde(e.target.value)} aria-label="Desde" />
-            <input className="field__input" type="date" value={hasta} min={desde} max={hoy()} onChange={(e) => setHasta(e.target.value)} aria-label="Hasta" />
+            <CampoFecha value={desde} max={hasta} onChange={(v) => setDesde(v)} aria-label="Desde" />
+            <CampoFecha value={hasta} min={desde} max={hoy()} onChange={(v) => setHasta(v)} aria-label="Hasta" />
             <Segmentado valor={estado} onChange={setEstado} opciones={[{ id: '', etiqueta: 'Todos' }, { id: 'ACEPTADO', etiqueta: 'Aceptados' }, { id: 'PENDIENTE', etiqueta: 'Pendientes' }, { id: 'RECHAZADO', etiqueta: 'Rechazados' }]} />
           </div>
           <Buscador valor={q} onChange={setQ} placeholder="Serie-número, documento o cliente…" />

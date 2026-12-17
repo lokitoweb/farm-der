@@ -1,14 +1,11 @@
 import { useState } from 'react';
 import { Icon } from '@/ui/icons';
 import { useCerrarAfuera } from './useCerrarAfuera';
+import { deIso, dmy, iso, Mes } from './Calendario';
 
 /** Rango en ISO (AAAA-MM-DD), ambos días incluidos. */
 export interface Rango { desde: string; hasta: string }
 
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const deIso = (s: string) => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); };
-const dmy = (s: string) => s.split('-').reverse().join('/');
-const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 /** Accesos rápidos: se calculan al abrir, así "Hoy" siempre es hoy. */
 function atajos(): Array<[string, Rango]> {
@@ -38,7 +35,6 @@ export function SelectorFechas({ valor, onChange }: { valor: Rango; onChange: (r
   const [borrador, setBorrador] = useState<Rango>(valor);
   const [eligiendoFin, setEligiendoFin] = useState(false);
   const [mes, setMes] = useState(() => { const d = deIso(valor.hasta); return new Date(d.getFullYear(), d.getMonth(), 1); });
-  const hoy = iso(new Date());
 
   const abrir = () => { setBorrador(valor); setEligiendoFin(false); const d = deIso(valor.hasta); setMes(new Date(d.getFullYear(), d.getMonth(), 1)); setAbierto(true); };
   const aplicar = (r = borrador) => { onChange(r); setAbierto(false); };
@@ -48,14 +44,11 @@ export function SelectorFechas({ valor, onChange }: { valor: Rango; onChange: (r
     setEligiendoFin(false);
   };
 
-  // Semanas de lunes a domingo, con los días de los meses vecinos atenuados.
-  const inicio = new Date(mes.getFullYear(), mes.getMonth(), 1 - ((mes.getDay() + 6) % 7));
-  const dias = Array.from({ length: 42 }, (_, i) => new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + i));
 
   return (
     <div className="fechas" ref={ref}>
       <button type="button" className="fechas__boton" onClick={abrir} aria-haspopup="dialog" aria-expanded={abierto}>
-        <Icon name="clock" size={15} />
+        <Icon name="calendar" size={15} />
         <b>{etiquetaRango(valor)}</b>
         <span className="fechas__sep" />{dmy(valor.desde)}
         <span className="fechas__sep" />{dmy(valor.hasta)}
@@ -78,24 +71,10 @@ export function SelectorFechas({ valor, onChange }: { valor: Rango; onChange: (r
                 <button type="button" className={!eligiendoFin ? 'is-activo' : ''} onClick={() => setEligiendoFin(false)}><span>Desde</span><b>{dmy(borrador.desde)}</b></button>
                 <button type="button" className={eligiendoFin ? 'is-activo' : ''} onClick={() => setEligiendoFin(true)}><span>Hasta</span><b>{dmy(borrador.hasta)}</b></button>
               </div>
-              <div className="fechas__mes">
-                <button type="button" aria-label="Mes anterior" onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() - 1, 1))}><Icon name="chevron" size={16} /></button>
-                <b>{MESES[mes.getMonth()]} de {mes.getFullYear()}</b>
-                <button type="button" aria-label="Mes siguiente" onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() + 1, 1))}><Icon name="chevron" size={16} /></button>
-              </div>
-              <div className="fechas__grilla">
-                {['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => <span key={d} className="fechas__dsem">{d}</span>)}
-                {dias.map((d) => {
-                  const s = iso(d);
-                  const clase = [
-                    d.getMonth() !== mes.getMonth() && 'is-fuera',
-                    s >= borrador.desde && s <= borrador.hasta && 'is-rango',
-                    (s === borrador.desde || s === borrador.hasta) && 'is-borde',
-                    s === hoy && 'is-hoy',
-                  ].filter(Boolean).join(' ');
-                  return <button key={s} type="button" className={clase} onClick={() => elegir(s)}>{d.getDate()}</button>;
-                })}
-              </div>
+              <Mes mes={mes} onMes={setMes} onElegir={elegir} clase={(d) => [
+                d >= borrador.desde && d <= borrador.hasta && 'is-rango',
+                (d === borrador.desde || d === borrador.hasta) && 'is-borde',
+              ].filter(Boolean).join(' ')} />
               <div className="fechas__pie">
                 <span>{eligiendoFin ? 'Elige el día final' : 'Elige el día inicial'}</span>
                 <button type="button" className="btn btn--primary btn--sm" onClick={() => aplicar()}>Aplicar</button>

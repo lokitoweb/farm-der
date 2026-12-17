@@ -19,7 +19,9 @@ const ficha = async (t, id) => (await api(t, 'GET', `/reportes/M-01?producto=${i
 test('CIF: subir un costo indirecto sube el costo de los productos, al instante', async () => {
   const adm = await login('lbermudez');
   const ger = await login('osquilcate');
-  const prod = (await api(ger, 'GET', '/reportes-filtros')).b.productos[0];
+  // Un producto con receta: el costo indirecto se prorratea en la producción (uno sin receta, p. ej. del catálogo importado, no cambia).
+  const conReceta = new Set((await api(adm, 'GET', '/datos')).b.recetas.map((r) => r.productoId));
+  const prod = (await api(ger, 'GET', '/reportes-filtros')).b.productos.find((p) => conReceta.has(p.id));
   const antes = await ficha(ger, prod.id);
   const nuevo = await api(adm, 'POST', '/costos-indirectos', { concepto: 'Prueba ' + Date.now(), tipo: 'FIJO', montoMensual: 5000, activo: true });
   assert.equal(nuevo.s, 201);

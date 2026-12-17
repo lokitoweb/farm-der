@@ -3,6 +3,7 @@ import { api } from '@/core/api';
 import { useApp } from '@/core/app-state';
 import { Boton, Encabezado, Insignia, PilaEsqueleto, Tarjeta, Vacio } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
+import { confirmar } from '@/ui/Confirmar';
 
 const BASE = new Set(['SUPERADMIN', 'GERENTE', 'ADMINISTRADOR', 'PRODUCCION', 'ALMACEN', 'VENDEDOR', 'CLIENTE', 'SOPORTE']);
 
@@ -34,7 +35,7 @@ export function Roles() {
     finally { setGuardando(false); }
   };
   const eliminarRol = async () => {
-    if (!window.confirm('¿Eliminar este rol? Solo se puede si ningún usuario lo tiene.')) return;
+    if (!(await confirmar('¿Eliminar este rol? Solo se puede si ningún usuario lo tiene.', { titulo: 'Eliminar rol', aceptar: 'Eliminar', peligro: true }))) return;
     try { await api(`/sistema/roles/${rolId}`, { method: 'DELETE' }); setRolId(''); await cargar(); setAviso({ tono: 'ok', texto: 'Rol eliminado.' }); }
     catch (e) { setAviso({ tono: 'danger', texto: e instanceof Error ? e.message : 'No se pudo eliminar.' }); }
   };
@@ -68,7 +69,7 @@ export function Roles() {
   const elegirRol = async (id: string) => {
     if (id === rolId) return;
     if (sucio) {
-      if (!window.confirm('Hay permisos marcados sin guardar en este rol. ¿Descartarlos?')) return;
+      if (!(await confirmar('Hay permisos marcados sin guardar en este rol. ¿Descartarlos?', { titulo: 'Cambios sin guardar', aceptar: 'Descartar' }))) return;
       await cargar().catch(() => {});
       setSucio(false);
     }

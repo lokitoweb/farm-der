@@ -99,22 +99,31 @@ export async function rutasDatos(app: FastifyInstance) {
         ) x ON true
         ORDER BY c.orden, c.nombre`)),
 
+      // Stock libre y vencido en un solo paso para todo el catálogo (antes core.stock_libre() y
+      // core.producto_vencido() se llamaban por cada producto: ~2 s con 1.600 productos). Mismo cálculo.
       recordar('cat:productos', CATALOGO_MS, () => q<Record<string, string>>(`
+        WITH prm AS (
+          SELECT (SELECT valor::numeric FROM core.parametro WHERE clave = 'igv') AS igv,
+                 coalesce((SELECT valor FROM core.parametro WHERE clave = 'excluir_pan_vencido'), 'true') = 'true' AS excluir
+        ), venc AS (
+          SELECT producto_id, sum(saldo) AS saldo FROM core.lote_producto
+          WHERE saldo > 0 AND vence_en < (now() AT TIME ZONE 'America/Lima')::date GROUP BY producto_id
+        )
         SELECT p.id, p.codigo, p.nombre, p.categoria_id, p.unidad,
                p.precio_con_igv, p.costo_unitario, p.merma_pct, p.vendidos_30d, p.stock, p.estado,
-               p.peso_masa_g, p.perdida_coccion, p.horas_hombre_lote, p.horas_horno_lote, p.reservado, core.stock_libre(p.id) libre, core.producto_vencido(p.id) vencido, p.anticipacion_horas, p.imagen_id, p.insumo_id, p.peso_final_g, p.unidades_lote, p.vida_util_dias, p.sku, p.presentacion_codigo,
+               p.peso_masa_g, p.perdida_coccion, p.horas_hombre_lote, p.horas_horno_lote, p.reservado, greatest(p.stock - p.reservado - CASE WHEN prm.excluir THEN coalesce(vz.saldo, 0) ELSE 0 END, 0) libre, coalesce(vz.saldo, 0) vencido, p.anticipacion_horas, p.imagen_id, p.insumo_id, p.peso_final_g, p.unidades_lote, p.vida_util_dias, p.sku, p.presentacion_codigo,
                p.tipo, p.marca, p.laboratorio, p.afectacion_igv, p.requiere_receta, p.registro_sanitario, p.principio_activo,
                (SELECT count(*) FROM core.producto_imagen pi WHERE pi.producto_id = p.id) imagenes,
                (SELECT json_build_object('nombre', v.nombre, 'equivalencia', v.equivalencia) FROM core.presentacion_venta v WHERE v.codigo = p.presentacion_codigo) sku1,
                coalesce((SELECT json_agg(json_build_object('presentacion', pp.presentacion_codigo, 'nombre', v.nombre, 'equivalencia', v.equivalencia,
                  'sku', coalesce(pp.sku, ''), 'precioConIgv', pp.precio_con_igv, 'activo', pp.activo) ORDER BY pp.orden)
                  FROM core.producto_presentacion pp JOIN core.presentacion_venta v ON v.codigo = pp.presentacion_codigo WHERE pp.producto_id = p.id), '[]') presentaciones,
-               p.precio_con_igv / (1 + (SELECT valor::numeric FROM core.parametro WHERE clave = 'igv')) AS precio_neto,
+               p.precio_con_igv / (1 + prm.igv) AS precio_neto,
                CASE WHEN p.precio_con_igv > 0
-                    THEN (p.precio_con_igv / (1 + (SELECT valor::numeric FROM core.parametro WHERE clave = 'igv')) - p.costo_unitario) / (p.precio_con_igv / (1 + (SELECT valor::numeric FROM core.parametro WHERE clave = 'igv')))
+                    THEN (p.precio_con_igv / (1 + prm.igv) - p.costo_unitario) / (p.precio_con_igv / (1 + prm.igv))
                     ELSE NULL END AS margen,
                (SELECT c.margen_objetivo FROM core.categoria c WHERE c.id = p.categoria_id) AS margen_objetivo
-        FROM core.producto p
+        FROM core.producto p CROSS JOIN prm LEFT JOIN venc vz ON vz.producto_id = p.id
         ORDER BY p.nombre`)),
 
       agg('3', () => q<Record<string, string>>(`
@@ -133,7 +142,8 @@ export async function rutasDatos(app: FastifyInstance) {
 
       recordar('cat:insumos', CATALOGO_MS, () => q<Record<string, string>>(`
         SELECT id, codigo, nombre, unidad, cpp, stock, minimo, proveedor, estado,
-               tipo, presentacion, precio_compra, cant_presentacion, equiv_kg, activo, unidad_inventario, core.factor_inventario(id) factor,
+               tipo, presentacion, precio_compra, cant_presentacion, equiv_kg, activo, unidad_inventario,
+               core.factor_unidades(unidad, unidad_inventario, equiv_kg) factor, -- = core.factor_inventario(id), sin releer la fila
                maneja_stock, presentacion_codigo, costo_formula, consumo_entero, requiere_lote, fiscalizado, maximo, densidad,
                precio_venta, via_aplicacion, (cpp * stock) AS valorizado
         FROM core.insumo ORDER BY estado DESC, nombre`)),

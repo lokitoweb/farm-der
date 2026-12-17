@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '@/core/app-state';
 import { Avatar, BrandMark } from '@/ui/primitives';
@@ -167,7 +167,30 @@ export function AppShell() {
         <main className="content" id="contenido" tabIndex={-1}>
           <Outlet />
         </main>
+        <BarraEstado />
       </div>
     </div>
+  );
+}
+
+/** Barra de estado inferior, como en un programa de escritorio: atajos de teclado y hora. No repite lo de la barra superior. */
+function BarraEstado() {
+  const [ahora, setAhora] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setAhora(new Date()), 30_000); return () => clearInterval(t); }, []);
+  return (
+    <footer className="barra-estado" aria-label="Barra de estado">
+      <span className="barra-estado__listo"><i /> Listo</span>
+      <span className="barra-estado__atajos">
+        <span><kbd>Enter</kbd> siguiente campo</span>
+        <span><kbd>F2</kbd> nuevo</span>
+        <span><kbd>F3</kbd> buscar</span>
+        <span><kbd>F10</kbd> guardar</span>
+        <span><kbd>F4</kbd> calendario</span>
+        <span><kbd>Esc</kbd> cerrar</span>
+      </span>
+      <span className="barra-estado__hora">
+        {ahora.toLocaleDateString('es-PE', { weekday: 'short', day: '2-digit', month: 'short' })} · {ahora.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}
+      </span>
+    </footer>
   );
 }

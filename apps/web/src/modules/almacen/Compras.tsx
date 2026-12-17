@@ -7,6 +7,7 @@ import { money } from '@/core/format';
 import { Dialogo } from '@/ui/Dialogo';
 import { Boton, Encabezado, Insignia, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
 import type { Insumo } from '@/core/types';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 interface Proveedor { id: string; codigo: string; razonSocial: string; ruc: string; estado: string; direccion: string; cuentas: Array<{ bancoNombre: string; numero: string }> }
 interface PrecioAnterior { precio: number; fecha: string; proveedor: string; sinIgv: boolean }
@@ -170,7 +171,7 @@ export function Compras() {
               </div>
             )}
             <label className="field"><span className="field__label">Fecha de emisión</span>
-              <input className="field__input" type="date" max={hoy()} value={form.fechaCompra} onChange={(e) => setForm({ ...form, fechaCompra: e.target.value })} /></label>
+              <CampoFecha max={hoy()} value={form.fechaCompra} onChange={(v) => setForm({ ...form, fechaCompra: v })} /></label>
             <label className="field"><span className="field__label">Serie{fiscal ? '' : ' (opcional)'}</span>
               <input className="field__input" maxLength={4} placeholder="E001" value={form.serie} onChange={(e) => setForm({ ...form, serie: e.target.value.toUpperCase() })} /></label>
             <label className="field"><span className="field__label">N.° de documento</span>
@@ -180,7 +181,7 @@ export function Compras() {
                 <option value="CONTADO">Contado</option><option value="CREDITO">Crédito</option></select></label>
             {form.condicion === 'CREDITO' && (
               <label className="field"><span className="field__label">Fecha de vencimiento del pago</span>
-                <input className="field__input" type="date" min={form.fechaCompra} value={form.vencePago} onChange={(e) => setForm({ ...form, vencePago: e.target.value })} /></label>
+                <CampoFecha min={form.fechaCompra} value={form.vencePago} onChange={(v) => setForm({ ...form, vencePago: v })} /></label>
             )}
             {fiscal && (
               <label className="check field--ancho"><input type="checkbox" checked={form.preciosConIgv} onChange={(e) => setForm({ ...form, preciosConIgv: e.target.checked })} />
@@ -217,7 +218,7 @@ export function Compras() {
                   <label className="field"><span className="field__label">Lote (opcional)</span>
                     <input className="field__input" maxLength={40} value={l.lote} onChange={(e) => linea(i, { lote: e.target.value.toUpperCase() })} /></label>
                   <label className="field"><span className="field__label">Vence (opcional)</span>
-                    <input className="field__input" type="date" min={hoy()} value={l.venceEn} onChange={(e) => linea(i, { venceEn: e.target.value })} /></label>
+                    <CampoFecha min={hoy()} value={l.venceEn} onChange={(v) => linea(i, { venceEn: v })} /></label>
                 </div>
                 {ins && cant > 0 && (
                   <p className="linea-compra__conv">

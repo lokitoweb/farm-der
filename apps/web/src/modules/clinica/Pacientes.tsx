@@ -7,6 +7,7 @@ import { Boton, Buscador, Encabezado, Insignia, Tarjeta, TablaEsqueleto, Vacio }
 import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
 import { fechaHora } from '@/core/format';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 interface Fila {
   id: string; codigo: string; tipoDoc: string; nroDoc: string; nombres: string; apellidos: string; fechaNac: string | null;
@@ -193,7 +194,7 @@ export function Pacientes() {
               <label className="field"><span className="field__label">Apellidos</span><input className="field__input" maxLength={80} value={form.apellidos} onChange={(e) => set('apellidos', e.target.value)} /></label>
             </div>
             <div className="form__fila">
-              <label className="field"><span className="field__label">Fecha de nacimiento</span><input className="field__input" type="date" value={form.fechaNac} onChange={(e) => set('fechaNac', e.target.value)} /></label>
+              <label className="field"><span className="field__label">Fecha de nacimiento</span><CampoFecha value={form.fechaNac} onChange={(v) => set('fechaNac', v)} /></label>
               <label className="field"><span className="field__label">Sexo</span>
                 <select className="field__input" value={form.sexo} onChange={(e) => set('sexo', e.target.value)}><option value="">—</option><option value="F">Femenino</option><option value="M">Masculino</option></select></label>
             </div>

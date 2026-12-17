@@ -9,6 +9,7 @@ import { Dialogo } from '@/ui/Dialogo';
 import { Boton, Encabezado, Insignia, Kpi, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
 import { SelectorOrigen, disponible, origenInicial, useCajas } from './OrigenPago';
 import { ComprobanteInput } from './Deudas';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 interface PagoCosto {
   codigo: string; concepto: string; cif: string | null; fecha: string; periodoMes: number; periodoAnio: number; monto: number; caja: 'CHICA' | 'GRANDE';
@@ -121,7 +122,7 @@ export function PagosCostos() {
             <label className="field field--ancho"><span className="field__label">Concepto</span>
               <input className="field__input" maxLength={120} value={form.concepto} onChange={(e) => setForm({ ...form, concepto: e.target.value })} placeholder="Alquiler del local" /></label>
             <label className="field"><span className="field__label">Fecha de la operación</span>
-              <input className="field__input" type="date" max={hoy()} value={form.fechaOperacion} onChange={(e) => setForm({ ...form, fechaOperacion: e.target.value })} /></label>
+              <CampoFecha max={hoy()} value={form.fechaOperacion} onChange={(v) => setForm({ ...form, fechaOperacion: v })} /></label>
             <label className="field"><span className="field__label">Período (mes y año)</span>
               <div style={{ display: 'flex', gap: 8 }}>
                 <select className="field__input" value={form.periodoMes} onChange={(e) => setForm({ ...form, periodoMes: Number(e.target.value) })}>{MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select>

@@ -6,6 +6,7 @@ import { money } from '@/core/format';
 import { Boton } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
 import { SelectorDireccion, type Direccion } from './VentaStock';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 export interface ItemPedido { productoId: string; cantidad: number; presentacion?: string; promocionId?: string; nombre?: string; precio?: number }
 const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
@@ -128,7 +129,7 @@ export function NuevoPedido({ inicial = [], elegirCliente, onCerrar }: {
           ))}
           <Boton size="sm" icono="plus" onClick={() => setItems([...items, { productoId: productos[0]?.id ?? '', cantidad: '1', presentacion: '' }])}>Agregar producto</Boton>
         </div>
-        {elegirCliente && <label className="field"><span className="field__label">Fecha de entrega (opcional)</span><input className="field__input" type="date" min={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value)} /><span className="field__ayuda">Sin fecha: {estimada ? estimada.split('-').reverse().join('/') : 'según la hora de corte'}</span></label>}
+        {elegirCliente && <label className="field"><span className="field__label">Fecha de entrega (opcional)</span><CampoFecha min={hoy()} value={fecha} onChange={(v) => setFecha(v)} /><span className="field__ayuda">Sin fecha: {estimada ? estimada.split('-').reverse().join('/') : 'según la hora de corte'}</span></label>}
         {turnos.length > 0 && <label className="field"><span className="field__label">Entrega</span>
           <select className="field__input" required value={opciones.some((o) => o.valor === franjaSel) ? franjaSel : ''} onChange={(e) => setFranjaSel(e.target.value)}>
             <option value="">Elige la entrega…</option>

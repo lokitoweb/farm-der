@@ -7,6 +7,7 @@ import { ComprobanteInput } from '@/modules/almacen/Deudas';
 import { Dialogo } from '@/ui/Dialogo';
 import { InputNumero } from '@/ui/InputNumero';
 import { Boton, Encabezado, Insignia, PilaEsqueleto, Tarjeta, Vacio } from '@/ui/primitives';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 const aNumero = (x: string): number | '' => (x === '' ? '' : Number(x));
 
@@ -57,7 +58,7 @@ export function Gastos() {
       <Dialogo abierto={form !== null} titulo="Registrar gasto" descripcion="Se registra en la caja chica abierta y en su liquidación del día." onCerrar={() => setForm(null)}
         acciones={<><Boton onClick={() => setForm(null)}>Cancelar</Boton><Boton variant="primary" disabled={!valido || guardando} onClick={() => void guardar()}>{guardando ? 'Registrando…' : 'Registrar gasto'}</Boton></>}>
         {form && <div className="form form--2col form--dialogo">
-          <label className="field"><span className="field__label">Fecha</span><input className="field__input" type="date" max={hoy()} value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} /></label>
+          <label className="field"><span className="field__label">Fecha</span><CampoFecha max={hoy()} value={form.fecha} onChange={(v) => setForm({ ...form, fecha: v })} /></label>
           <label className="field"><span className="field__label">Tipo de gasto</span>
             <select className="field__input" value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}><option value="">Elige</option>{tipos.map((t) => <option key={t.codigo} value={t.codigo}>{t.nombre}</option>)}</select></label>
           <label className="field"><span className="field__label">Documento</span>

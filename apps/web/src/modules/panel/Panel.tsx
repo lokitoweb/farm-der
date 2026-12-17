@@ -39,7 +39,7 @@ export function Panel() {
   const accesos = navegacionVisible.flatMap((g) => g.items).filter((i) => i.ruta !== '/panel').slice(0, 4);
 
   return (
-    <>
+    <div className="inicio">
       <div className="saludo">
         <div>
           <h1 className="saludo__title">{saludo}, {primerNombre}</h1>
@@ -212,13 +212,13 @@ export function Panel() {
                   <div><dt>Perfil</dt><dd>{rol.nombre}</dd></div>
                   <div><dt>Acceso</dt><dd>{rol.perfil === 'web' ? 'Navegador' : rol.perfil === 'tablet' ? 'Tablet de planta' : 'App móvil'}</dd></div>
                   <div><dt>Permisos</dt><dd>{rol.permisos.length}</dd></div>
-                  <div><dt>Última sincronización</dt><dd>hace 2 min</dd></div>
+                  <div><dt>Última sincronización</dt><dd>{hace === null ? 'cargando…' : hace < 5 ? 'recién' : hace < 60 ? `hace ${hace} s` : `hace ${Math.floor(hace / 60)} min`}</dd></div>
                 </dl>
               </Tarjeta>
             </div>
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

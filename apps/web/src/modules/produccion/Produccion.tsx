@@ -8,6 +8,7 @@ import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
 import { desdeIso } from '@/core/fecha';
 import type { Op } from '@/core/types';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 const COLUMNAS = [
   { id: 'PENDIENTE', titulo: 'Pendientes', tono: 'neutral' as const },
@@ -206,7 +207,7 @@ export function Produccion() {
             <label className="field"><span className="field__label">Cantidad (unidades)</span>
               <input className="field__input" type="number" min="1" step="1" value={nueva.cantidad} onChange={(e) => setNueva({ ...nueva, cantidad: e.target.value })} /></label>
             <label className="field"><span className="field__label">Fecha de entrega</span>
-              <input className="field__input" type="date" min={hoy()} value={nueva.entrega} onChange={(e) => setNueva({ ...nueva, entrega: e.target.value })} /></label>
+              <CampoFecha min={hoy()} value={nueva.entrega} onChange={(v) => setNueva({ ...nueva, entrega: v })} /></label>
             <label className="field field--ancho"><span className="field__label">Criterio de preparación</span>
               <select className="field__input" value={nueva.criterio} onChange={(e) => setNueva({ ...nueva, criterio: e.target.value as 'PROPORCIONAL' })}>
                 <option value="PROPORCIONAL">Proporcional: sale exacto lo que pides (puede ser media masa)</option>

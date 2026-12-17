@@ -4,6 +4,7 @@ import { useCatalogos } from '@/core/catalogos';
 import { money } from '@/core/format';
 import { Boton } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 interface Disponible { id: string; codigo: string; nombre: string; precio: number; stock: number; apartado: number; vencido: number; libre: number; venceHoy: number;
@@ -145,7 +146,7 @@ export function VentaStock({ onCerrar }: { onCerrar: (codigo?: string) => void }
             </select></label>
         </div>
 
-        <label className="field"><span className="field__label">Fecha de entrega</span><input className="field__input" type="date" min={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>
+        <label className="field"><span className="field__label">Fecha de entrega</span><CampoFecha min={hoy()} value={fecha} onChange={(v) => setFecha(v)} /></label>
         <label className="field"><span className="field__label">Comprobante</span>
           <select className="field__input" value={comprobante} onChange={(e) => setComprobante(e.target.value)}>
             {comprobantesVenta.map((t) => <option key={t.codigo} value={t.codigo}>{t.nombre}{t.requiereRuc ? ' (requiere RUC)' : ''}</option>)}</select></label>

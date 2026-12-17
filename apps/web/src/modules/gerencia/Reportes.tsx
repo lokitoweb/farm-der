@@ -44,7 +44,7 @@ function SelectorReporte({ catalogo, codigo, cargando, onElegir }: { catalogo: C
           <div className="selrep__buscar">
             <Icon name="search" size={18} />
             <input ref={entrada} value={busca} placeholder="Buscar reporte por nombre o código…" aria-label="Buscar reporte"
-              onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && visibles[0]) elegir(visibles[0].codigo); }} />
+              onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && visibles[0]) { e.preventDefault(); elegir(visibles[0].codigo); } }} />
             <span className="selrep__total">{visibles.length} de {catalogo.length}</span>
           </div>
           <div className="selrep__chips" role="group" aria-label="Área">

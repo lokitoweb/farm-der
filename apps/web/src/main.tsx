@@ -9,9 +9,12 @@ import './styles/fonts.css';
 import '@dermofarm/tokens/tokens.css';
 import './styles/app.css';
 import { leerConfigPublica } from '@/core/api';
+import { ConfirmarHost } from '@/ui/Confirmar';
+import { activarTecladoEscritorio } from '@/ui/teclado';
 
 // Los colores de la marca (Configuración → Marca) se aplican desde el arranque, en todas las pantallas.
 void leerConfigPublica().catch(() => {});
+activarTecladoEscritorio();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -21,6 +24,7 @@ createRoot(document.getElementById('root')!).render(
       : <BrowserRouter>
           <AppProvider>
             <App />
+            <ConfirmarHost />
           </AppProvider>
         </BrowserRouter>}
   </StrictMode>,

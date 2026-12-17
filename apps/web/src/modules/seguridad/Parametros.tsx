@@ -175,7 +175,7 @@ export function Parametros() {
                 <textarea className="field__input" rows={4} value={valor} onChange={(e) => setValor(e.target.value)} autoFocus />
               ) : (
                 <input className="field__input" value={valor} onChange={(e) => setValor(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') void guardar(); }} autoFocus />
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void guardar(); } }} autoFocus />
               )}
             </label>
             <p className="t-muted">Valor actual: <strong>{formatear(actual)}</strong> · clave <span className="mono">{actual.clave}</span></p>

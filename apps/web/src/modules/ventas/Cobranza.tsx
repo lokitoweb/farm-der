@@ -11,6 +11,7 @@ import { DialogoEstadoCuenta, type EstadoCuenta } from './EstadoCuenta';
 import { LineasPago, useMediosCobro, type LineaPago } from './LineasPago';
 import { ComprobanteInput } from '@/modules/almacen/Deudas';
 import { DialogoLiquidacion } from '@/ui/Liquidacion';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 interface Rendicion { id: string; estado: 'PENDIENTE' | 'RECIBIDA'; fecha: string; porMedio: Record<string, number>; recibidoEn: string | null; total: number; efectivoEsperado: number; efectivoEntregado: number; efectivoRecibido: number | null;
   nota: string | null; notaCaja: string | null; recibidoPor: string | null; diferencia: number; desactualizada: boolean }
@@ -267,7 +268,7 @@ export function Cobranza() {
               {mio && mio.porRendir.total > 0 && puede('cobranza.registrar') &&
                 <Boton variant="primary" icono="wallet" onClick={() => setRendir({ efectivo: (mio.rendicion?.estado === 'PENDIENTE' ? mio.rendicion.efectivoEntregado : mio.porRendir.efectivo).toFixed(2), nota: mio.rendicion?.estado === 'PENDIENTE' ? mio.rendicion.nota ?? '' : '' })}>
                   {mio.rendicion?.estado === 'PENDIENTE' ? 'Actualizar mi rendición' : mio.rendicion ? `Rendir lo cobrado después (${money(mio.porRendir.total)})` : 'Rendir mi día'}</Boton>}
-              <input className="field__input" type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} />
+              <CampoFecha value={fecha} max={hoy()} onChange={(v) => setFecha(v)} />
             </div>} />
           {cierreError ? <Vacio titulo="No se pudo cargar" detalle={cierreError} onReintentar={cargarCierre} />
             : cierre === null ? <PilaEsqueleto lineas={3} />

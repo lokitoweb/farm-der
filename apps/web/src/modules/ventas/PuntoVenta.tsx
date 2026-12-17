@@ -185,7 +185,7 @@ export function PuntoVenta() {
         <div className="pos__barra">
           <div className="pos__buscar">
             <Icon name="search" size={18} />
-            <input ref={buscar} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && alEnter()}
+            <input ref={buscar} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); alEnter(); } }}
               placeholder="Nombre, marca, código o escanea el código de barras (F4)" aria-label="Buscar producto" />
           </div>
           <Segmentado valor={vista} onChange={setVista} opciones={[{ id: 'productos', etiqueta: 'Productos' }, { id: 'preparaciones', etiqueta: `Preparaciones listas${preps.length ? ` (${preps.length})` : ''}` }]} />
@@ -253,7 +253,7 @@ export function PuntoVenta() {
               <option value="-">Sin documento</option><option value="DNI">DNI</option><option value="CE">CE</option><option value="RUC">RUC</option></select>
             {cli.tipoDoc !== '-' && <>
               <input className="field__input" inputMode="numeric" maxLength={cli.tipoDoc === 'RUC' ? 11 : cli.tipoDoc === 'DNI' ? 8 : 12} value={cli.numero}
-                onChange={(e) => setCli({ ...cli, numero: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '') })} onKeyDown={(e) => e.key === 'Enter' && void consultar()} placeholder="Número" aria-label="Número de documento" />
+                onChange={(e) => setCli({ ...cli, numero: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '') })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void consultar(); } }} placeholder="Número" aria-label="Número de documento" />
               {puede('consultas.documento') && (cli.tipoDoc === 'DNI' || cli.tipoDoc === 'RUC') && <Boton size="sm" icono="search" disabled={consultando} onClick={() => void consultar()}>{consultando ? '…' : 'Buscar'}</Boton>}
             </>}
           </div>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/core/api';
 import { Boton, Buscador, Encabezado, Insignia, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 interface Evento { id: number; actor: string; rol: string; accion: string; entidad: string; entidadId: string | null; detalle: unknown; creadoEn: string }
 interface Verificacion { ok: boolean; total: number; roto?: number }
@@ -49,8 +50,8 @@ export function Auditoria() {
         <div className="card__head card__head--padded">
           <div className="filtros">
             <Buscador valor={texto} onChange={setTexto} placeholder="Usuario o registro…" />
-            <label className="filtros__campo"><span>Desde</span><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
-            <label className="filtros__campo"><span>Hasta</span><input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
+            <label className="filtros__campo"><span>Desde</span><CampoFecha value={desde} onChange={(v) => setDesde(v)} /></label>
+            <label className="filtros__campo"><span>Hasta</span><CampoFecha value={hasta} onChange={(v) => setHasta(v)} /></label>
           </div>
         </div>
         {cargaError ? <Vacio titulo="No se pudo cargar" detalle={cargaError} onReintentar={() => { setCargaError(null); setEventos(null); void cargar(); }} />

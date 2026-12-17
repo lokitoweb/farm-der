@@ -4,6 +4,8 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import cookie from '@fastify/cookie';
 import { AsyncResource } from 'node:async_hooks';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { pool, q, abrirContexto, enBase, cerrarPools } from './db.js';
 import { listarEmpresas, entrarEmpresa, idEmpresaValido, COOKIE_EMPRESA } from './empresas.js';
 import { rutasEmpresas } from './routes/empresas.js';
@@ -38,6 +40,7 @@ import { rutasFlujo, despacharAvisosTurno } from './routes/flujo.js';
 import { rutasReclamos } from './routes/reclamos.js';
 import { protegerCartera } from './cartera.js';
 
+const gzipAsync = promisify(gzip);
 const PUERTO = Number(process.env.PORT ?? 3021);
 const ORIGENES = (process.env.CORS_ORIGINS ??
   'http://127.0.0.1:5190,http://localhost:5190,http://127.0.0.1:4173,https://www.dermofarm.pe')
@@ -108,6 +111,16 @@ export async function construir() {
   // recarga justo después de su venta, cobro o ajuste ya ve el dato nuevo.
   app.addHook('onSend', async (req, reply) => {
     if (req.method !== 'GET' && req.method !== 'HEAD' && reply.statusCode < 400) { invalidar('agg:'); invalidar('cat:'); }
+  });
+
+  // JSON grande comprimido (gzip de Node, sin dependencias): /datos baja de ~1,8 MB a ~150 KB,
+  // lo que más pesa por el túnel o una red lenta. Lo pequeño no compensa comprimirlo.
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (typeof payload !== 'string' || payload.length < 16_384 || reply.getHeader('content-encoding')
+      || !String(reply.getHeader('content-type') ?? '').includes('json')
+      || !/\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) return payload;
+    reply.header('content-encoding', 'gzip').header('vary', 'Accept-Encoding').removeHeader('content-length');
+    return gzipAsync(payload, { level: 6 });
   });
 
   // Respuesta de error uniforme (RFC 9457). Nunca se filtra el mensaje crudo de PostgreSQL.

@@ -13,6 +13,7 @@ import { NuevoPedido } from './NuevoPedido';
 import { VentaStock } from './VentaStock';
 import { FacturaPedido, type Factura } from '@/ui/FacturaPedido';
 import { LineasPago, useMediosCobro, type LineaPago } from './LineasPago';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 const aNumero = (x: string): number | '' => (x === '' ? '' : Number(x));
 
@@ -336,7 +337,7 @@ export function Pedidos() {
                 {puede('cobranza.registrar') && <ComprobanteInput valor={entrega.voucher} onChange={(voucher) => setEntrega({ ...entrega, voucher })} onError={(texto) => setAviso({ tono: 'danger', texto })} />}
                 {puede('cobranza.registrar') && <LineasPago lineas={entrega.lineas} onChange={(lineas) => setEntrega({ ...entrega, lineas })} debe={debeEntrega(sel)} />}
                 {sel.plazoPago && <label className="field field--ancho"><span className="field__label">Si queda saldo, el cliente paga el</span>
-                  <input className="field__input" type="date" required min={enDias(0)} max={enDias(sel.plazoPago.maximo)} value={entrega.pagaEl} onChange={(e) => setEntrega({ ...entrega, pagaEl: e.target.value })} />
+                  <CampoFecha required min={enDias(0)} max={enDias(sel.plazoPago.maximo)} value={entrega.pagaEl} onChange={(v) => setEntrega({ ...entrega, pagaEl: v })} />
                   <span className="field__ayuda">Hasta {sel.plazoPago.maximo} días · el saldo vence ese día</span></label>}
                 <label className="field field--ancho"><span className="field__label">Nota de la entrega (quién recibió, hora…)</span>
                   <input className="field__input" maxLength={200} value={entrega.nota} onChange={(e) => setEntrega({ ...entrega, nota: e.target.value })} /></label>

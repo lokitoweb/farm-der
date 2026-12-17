@@ -5,6 +5,7 @@ import { exportarExcel, exportarPdf } from '@/core/exportar';
 import { useApp } from '@/core/app-state';
 import { money, money3, num, num2, num4 } from '@/core/format';
 import { Boton, Encabezado, Insignia, Kpi, Tarjeta, TablaEsqueleto, Vacio, Buscador } from '@/ui/primitives';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 interface Mov { fecha: string; tipo: string; documento: string; almacen?: string; lote?: string; vence?: string; cantidad: number; costoUnitario?: number; valor?: number; saldoCantidad: number; saldoValor?: number; cpp?: number }
 
@@ -78,9 +79,9 @@ export function Kardex() {
             <datalist id="kardex-items">{items.map((i) => <option key={i.codigo} value={etiqueta(i)}>{i.tipo}</option>)}</datalist>
           </label>
           <label className="filtros__campo"><span>Desde</span>
-            <input type="date" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} /></label>
+            <CampoFecha value={desde} max={hasta || undefined} onChange={(v) => setDesde(v)} /></label>
           <label className="filtros__campo"><span>Hasta</span>
-            <input type="date" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} /></label>
+            <CampoFecha value={hasta} min={desde || undefined} onChange={(v) => setHasta(v)} /></label>
           {item && <div className="kardex__actual"><span>Viendo</span><b>{item.nombre}</b><Insignia>{item.tipo} · {item.codigo}</Insignia></div>}
         </div>
       </Tarjeta>

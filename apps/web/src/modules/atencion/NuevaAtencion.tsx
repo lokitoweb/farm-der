@@ -6,6 +6,7 @@ import { Boton, Buscador, Encabezado, Insignia, Tarjeta, TarjetaTitulo } from '@
 import { Icon } from '@/ui/icons';
 import { fechaDia, leerArchivo, ESTADO_RECETA } from './comun';
 import { Autocompletar } from '@/ui/Autocompletar';
+import { CampoFecha } from '@/ui/CampoFecha';
 
 interface Paciente { id: string; codigo: string; tipoDoc: string; nroDoc: string; nombres: string; apellidos: string; consentimientoDatos: boolean; estado: string }
 interface Medico { id: string; cmp: string; nombres: string; apellidos: string; especialidad: string; estado: string }
@@ -173,13 +174,13 @@ export function NuevaAtencion() {
                   {medicos.map((m) => <option key={m.id} value={m.id}>{m.apellidos} {m.nombres} · CMP {m.cmp}</option>)}
                 </select></label>
               <label className="field"><span className="field__label">Fecha de la receta</span>
-                <input className="field__input" type="date" max={hoyLima()} value={fechaReceta} onChange={(e) => setFechaReceta(e.target.value)} /></label>
+                <CampoFecha max={hoyLima()} value={fechaReceta} onChange={(v) => setFechaReceta(v)} /></label>
             </div>
             <div className="form__fila">
               <label className="field"><span className="field__label">Diagnóstico (opcional)</span>
                 <input className="field__input" maxLength={500} value={diagnostico} onChange={(e) => setDiagnostico(e.target.value)} placeholder="Se guarda cifrado" /></label>
               <label className="field"><span className="field__label">Vigente hasta (opcional)</span>
-                <input className="field__input" type="date" min={fechaReceta} value={vigenteHasta} onChange={(e) => setVigenteHasta(e.target.value)} />
+                <CampoFecha min={fechaReceta} value={vigenteHasta} onChange={(v) => setVigenteHasta(v)} />
                 <span className="field__ayuda">Vacío = según Parámetros (30 días)</span></label>
             </div>
           </div>

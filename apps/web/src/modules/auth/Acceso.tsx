@@ -150,7 +150,11 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
 
       <main className="ingreso__lado">
         <div className="ingreso__caja">
-          <div className="ingreso__sello" aria-hidden><Icon name="mortar" size={26} /></div>
+          <div className="ingreso__barra" aria-hidden>
+            <span className="ingreso__barra-icono"><Icon name="mortar" size={13} /></span>
+            <span>Inicio de sesión</span>
+            <i /><i /><i />
+          </div>
           <header className="ingreso__cabeza">
             <h1>{titulo}</h1>
             <p>{subtitulo}</p>
