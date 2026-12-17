@@ -132,8 +132,9 @@ export function RecetasMedicas() {
             {det.estado === 'REGISTRADA' && puede('recetas_medicas.anular') && (
               <div className="ficha__bloque">
                 <p className="ficha__titulo"><Icon name="ban" size={15} /> Anular receta</p>
-                <div className="acciones-fila">
-                  <input className="field__input" maxLength={300} value={anular} onChange={(e) => setAnular(e.target.value)} placeholder="Motivo (mínimo 5 caracteres)" />
+                <div className="acciones-fila acciones-fila--campo">
+                  <label className="field"><span className="field__label">Motivo de la anulación</span>
+                    <input className="field__input" maxLength={300} value={anular} onChange={(e) => setAnular(e.target.value)} placeholder="Mínimo 5 caracteres" /></label>
                   <Boton variant="danger" disabled={trabajando || anular.trim().length < 5} onClick={() => void confirmarAnulacion()}>Anular</Boton>
                 </div>
               </div>

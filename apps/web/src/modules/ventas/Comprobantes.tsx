@@ -101,11 +101,15 @@ function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComproba
             <div className="segmentado segmentado--sm">{(['BOLETA', 'FACTURA'] as const).map((t) => <button key={t} type="button" className={conv.tipo === t ? 'is-activo' : ''}
               onClick={() => setConv({ ...conv, tipo: t, tipoDoc: t === 'FACTURA' ? 'RUC' : conv.tipoDoc })}>{t === 'BOLETA' ? 'Boleta' : 'Factura'}</button>)}</div>
             <div className="form__fila">
-              <select className="field__input" value={conv.tipoDoc} disabled={conv.tipo === 'FACTURA'} onChange={(e) => setConv({ ...conv, tipoDoc: e.target.value })}><option value="-">Sin documento</option><option value="DNI">DNI</option><option value="RUC">RUC</option></select>
-              <input className="field__input" value={conv.numero} onChange={(e) => setConv({ ...conv, numero: e.target.value.replace(/\D/g, '') })} placeholder="Número" />
+              <label className="field field--corto"><span className="field__label">Documento</span>
+                <select className="field__input" value={conv.tipoDoc} disabled={conv.tipo === 'FACTURA'} onChange={(e) => setConv({ ...conv, tipoDoc: e.target.value })}><option value="-">Sin documento</option><option value="DNI">DNI</option><option value="RUC">RUC</option></select></label>
+              <label className="field"><span className="field__label">Número</span>
+                <input className="field__input" value={conv.numero} onChange={(e) => setConv({ ...conv, numero: e.target.value.replace(/\D/g, '') })} placeholder={conv.tipoDoc === 'RUC' ? '11 dígitos' : conv.tipoDoc === 'DNI' ? '8 dígitos' : '—'} /></label>
             </div>
-            <input className="field__input" value={conv.nombre} onChange={(e) => setConv({ ...conv, nombre: e.target.value })} placeholder="Nombre o razón social" />
-            {conv.tipo === 'FACTURA' && <input className="field__input" value={conv.direccion} onChange={(e) => setConv({ ...conv, direccion: e.target.value })} placeholder="Dirección fiscal" />}
+            <label className="field"><span className="field__label">{conv.tipo === 'FACTURA' ? 'Razón social' : 'Nombre del cliente'}</span>
+              <input className="field__input" value={conv.nombre} onChange={(e) => setConv({ ...conv, nombre: e.target.value })} /></label>
+            {conv.tipo === 'FACTURA' && <label className="field"><span className="field__label">Dirección fiscal</span>
+              <input className="field__input" value={conv.direccion} onChange={(e) => setConv({ ...conv, direccion: e.target.value })} /></label>}
             <Boton variant="primary" disabled={trabajando} onClick={() => void hacer(() => api(`/facturacion/comprobantes/${c.id}/convertir`, { method: 'POST', body: { tipo: conv.tipo, cliente: { tipoDoc: conv.tipoDoc, numero: conv.numero, nombre: conv.nombre, direccion: conv.direccion } } }))}>
               Emitir {conv.tipo === 'BOLETA' ? 'boleta' : 'factura'}</Boton>
           </div>
@@ -114,8 +118,9 @@ function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComproba
           <div className="ficha__bloque">
             <p className="ficha__titulo"><Icon name="ban" size={15} /> Anular la venta {c.venta}</p>
             <p className="ficha__texto">{c.codigoSunat ? 'Se emitirá una nota de crédito por el total; ' : ''}el stock vuelve a su lote y la devolución sale de tu turno de caja.</p>
-            <div className="acciones-fila">
-              <input className="field__input" maxLength={250} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (mínimo 5 caracteres)" />
+            <div className="acciones-fila acciones-fila--campo">
+              <label className="field"><span className="field__label">Motivo de la anulación</span>
+                <input className="field__input" maxLength={250} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Mínimo 5 caracteres" /></label>
               <Boton variant="danger" disabled={trabajando || motivo.trim().length < 5} onClick={() => void hacer(() => api(`/pos/ventas/${c.ventaId}/anular`, { method: 'POST', body: { motivo } }))}>Anular</Boton>
             </div>
           </div>

@@ -40,8 +40,9 @@ export function CajaTurno() {
 
       {turno === undefined ? <TablaEsqueleto columnas={3} /> : !turno ? (
         puede('caja.turno') && <Tarjeta><TarjetaTitulo titulo="No tienes un turno abierto" subtitulo="Indica el sencillo con el que empiezas" />
-          <div className="acciones-fila" style={{ justifyContent: 'flex-start' }}>
-            <input className="field__input" style={{ width: 140, textAlign: 'right' }} type="number" min="0" step="0.1" value={inicial} onChange={(e) => setInicial(e.target.value)} aria-label="Monto inicial" />
+          <div className="acciones-fila acciones-fila--campo">
+            <label className="field field--fijo"><span className="field__label">Sencillo inicial (S/)</span>
+              <input className="field__input" style={{ width: 160, textAlign: 'right' }} type="number" min="0" step="0.1" value={inicial} onChange={(e) => setInicial(e.target.value)} placeholder="0.00" /></label>
             <Boton variant="primary" icono="check" disabled={trabajando} onClick={() => void hacer(() => api('/caja/turno/abrir', { method: 'POST', body: { montoInicial: Number(inicial) || 0 } }))}>Abrir turno</Boton>
           </div></Tarjeta>
       ) : (
@@ -57,10 +58,13 @@ export function CajaTurno() {
               <TarjetaTitulo titulo="Ingresos y egresos" subtitulo="Sencillo, retiro a bóveda, gasto menor" />
               <div className="form form--compacto">
                 <div className="form__fila">
-                  <select className="field__input" value={mov.tipo} onChange={(e) => setMov({ ...mov, tipo: e.target.value })}><option value="EGRESO">Egreso</option><option value="INGRESO">Ingreso</option></select>
-                  <input className="field__input" type="number" min="0" step="0.1" value={mov.monto} onChange={(e) => setMov({ ...mov, monto: e.target.value })} placeholder="Monto" />
+                  <label className="field"><span className="field__label">Movimiento</span>
+                    <select className="field__input" value={mov.tipo} onChange={(e) => setMov({ ...mov, tipo: e.target.value })}><option value="EGRESO">Egreso</option><option value="INGRESO">Ingreso</option></select></label>
+                  <label className="field"><span className="field__label">Monto (S/)</span>
+                    <input className="field__input" type="number" min="0" step="0.1" value={mov.monto} onChange={(e) => setMov({ ...mov, monto: e.target.value })} placeholder="0.00" /></label>
                 </div>
-                <input className="field__input" maxLength={150} value={mov.concepto} onChange={(e) => setMov({ ...mov, concepto: e.target.value })} placeholder="Concepto" />
+                <label className="field"><span className="field__label">Concepto</span>
+                  <input className="field__input" maxLength={150} value={mov.concepto} onChange={(e) => setMov({ ...mov, concepto: e.target.value })} placeholder="Sencillo, retiro a bóveda, gasto menor…" /></label>
                 <Boton disabled={trabajando || !(Number(mov.monto) > 0) || mov.concepto.trim().length < 3}
                   onClick={() => void hacer(async () => { await api('/caja/turno/movimientos', { method: 'POST', body: { tipo: mov.tipo, monto: Number(mov.monto), concepto: mov.concepto } }); setMov({ tipo: 'EGRESO', monto: '', concepto: '' }); })}>Registrar</Boton>
               </div>

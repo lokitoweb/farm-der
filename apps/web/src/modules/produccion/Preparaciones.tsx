@@ -216,9 +216,11 @@ function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: { det: D
             {etiqueta.sinWhatsapp && <p className="form__error"><Icon name="alert" size={14} /> La agencia no tiene WhatsApp: la etiqueta sale sin QR (Agencias → WhatsApp).</p>}
             <style>{CSS_ETIQUETA}</style>
             <div className="etiqueta-previa" dangerouslySetInnerHTML={{ __html: htmlEtiqueta(etiqueta) }} />
-            <div className="acciones-fila" style={{ justifyContent: 'flex-start', marginTop: 10 }}>
-              <input className="field__input" style={{ width: 70 }} type="number" min="1" max="500" value={copias} onChange={(e) => setCopias(e.target.value)} aria-label="Copias" />
-              {yaImpresa && <input className="field__input" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo de la reimpresión" />}
+            <div className="acciones-fila acciones-fila--campo" style={{ marginTop: 10 }}>
+              <label className="field field--fijo"><span className="field__label">Copias</span>
+                <input className="field__input" style={{ width: 80 }} type="number" min="1" max="500" value={copias} onChange={(e) => setCopias(e.target.value)} /></label>
+              {yaImpresa && <label className="field"><span className="field__label">Motivo de la reimpresión</span>
+                <input className="field__input" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Mínimo 5 caracteres" /></label>}
               <Boton variant="primary" icono="download" disabled={trabajando || (yaImpresa && (!puede('etiquetas.reimprimir') || motivo.trim().length < 5))} onClick={() => void imprimir()}>
                 {yaImpresa ? 'Reimprimir' : 'Imprimir'}</Boton>
             </div>
@@ -227,8 +229,9 @@ function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: { det: D
         )}
 
         {mia && ['PENDIENTE', 'EN_PREPARACION'].includes(det.estado) && puede('produccion.planificar') && (
-          <div className="acciones-fila">
-            <input className="field__input" maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo para anular" />
+          <div className="acciones-fila acciones-fila--campo">
+            <label className="field"><span className="field__label">Motivo para anular</span>
+              <input className="field__input" maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Mínimo 5 caracteres" /></label>
             <Boton variant="danger" disabled={trabajando || motivo.trim().length < 5} onClick={() => void hacer(() => api(`/preparaciones/${det.id}/anular`, { method: 'POST', body: { motivo } }))}>Anular</Boton>
           </div>
         )}

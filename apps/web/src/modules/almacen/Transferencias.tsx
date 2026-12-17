@@ -200,8 +200,9 @@ function DetalleTransferencia({ det, fila, onCerrar }: { det: Detalle; fila?: Tr
         {recibe && <label className="field"><span className="field__label">Observación de recepción {difs > 0 && '(obligatoria: hay diferencias)'}</span>
           <input className="field__input" maxLength={300} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Qué llegó distinto y por qué" /></label>}
         {anula && (
-          <div className="acciones-fila">
-            <input className="field__input" maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo para anular el envío" />
+          <div className="acciones-fila acciones-fila--campo">
+            <label className="field"><span className="field__label">Motivo para anular el envío</span>
+              <input className="field__input" maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Mínimo 5 caracteres" /></label>
             <Boton variant="danger" disabled={trabajando || motivo.trim().length < 5} onClick={() => void hacer(() => api(`/transferencias/${det.id}/anular`, { method: 'POST', body: { motivo } }))}>Anular envío</Boton>
           </div>
         )}

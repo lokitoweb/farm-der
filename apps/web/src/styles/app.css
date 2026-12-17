@@ -809,6 +809,11 @@ body:has(.dialogo__fondo) .aviso--danger:not(.dialogo *) {
 /* ---------------- Utilidades ---------------- */
 
 .acciones-fila { display: flex; gap: 5px; justify-content: flex-end; }
+/* Campo con su botón al lado (motivo + Anular, copias + Imprimir): el campo ocupa el ancho y el botón queda a su altura. */
+.acciones-fila--campo { justify-content: flex-start; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.acciones-fila--campo > .field { flex: 1 1 220px; min-width: 0; }
+.acciones-fila--campo > .field--fijo { flex: none; }
+.acciones-fila--campo > .btn { height: 34px; }
 .field__input--mini { height: 30px; width: 118px; text-align: right; font-variant-numeric: tabular-nums; padding: 0 9px; }
 .tabla-cargando { padding: 34px; text-align: center; color: var(--dm-text-muted); font-size: 0.8125rem; }
 

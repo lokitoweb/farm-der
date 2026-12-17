@@ -83,7 +83,8 @@ export function Incentivos() {
         <Dialogo abierto titulo="Registrar entrega" descripcion="Qué se entregó al médico: queda en su historial y en la auditoría." onCerrar={() => setEntregar(null)}
           acciones={<><Boton onClick={() => setEntregar(null)}>Cancelar</Boton><Boton variant="primary" disabled={entregar.texto.trim().length < 3}
             onClick={() => { const e = entregar; setEntregar(null); void hacer(() => api(`/incentivos/${e.id}/entregar`, { method: 'POST', body: { entrega: e.texto } }), 'Entrega registrada.'); }}>Registrar</Boton></>}>
-          <input className="field__input" autoFocus maxLength={300} value={entregar.texto} onChange={(e) => setEntregar({ ...entregar, texto: e.target.value })} placeholder="Ej.: transferencia BCP op. 123456, vale de consumo…" />
+          <label className="field"><span className="field__label">Qué se entregó</span>
+            <input className="field__input" autoFocus maxLength={300} value={entregar.texto} onChange={(e) => setEntregar({ ...entregar, texto: e.target.value })} placeholder="Ej.: transferencia BCP op. 123456, vale de consumo…" /></label>
         </Dialogo>
       )}
       <p className="field__ayuda" style={{ marginTop: 10 }}><Icon name="shield" size={12} /> El ranking también está en Reportes → F-21, con filtro por agencia y exportación.</p>
@@ -107,16 +108,22 @@ function EditarRegla({ r, onCerrar, onListo }: { r: Regla; onCerrar: () => void;
       acciones={<><Boton onClick={onCerrar}>Cancelar</Boton><Boton variant="primary" disabled={f.nombre.trim().length < 3 || !(f.valor > 0)} onClick={() => void guardar()}>Guardar</Boton></>}>
       <div className="form form--compacto">
         {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
-        <input className="field__input" maxLength={120} value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} placeholder="Nombre (p. ej. Comisión dermatólogos)" />
+        <label className="field"><span className="field__label">Nombre de la regla</span>
+          <input className="field__input" maxLength={120} value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} placeholder="P. ej. Comisión dermatólogos" /></label>
         <div className="form__fila">
-          <select className="field__input" value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value as Regla['tipo'] })}>{Object.entries(TIPO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-          <input className="field__input" type="number" min={0} step="0.1" value={f.valor} onChange={(e) => setF({ ...f, valor: Number(e.target.value) })} aria-label="Valor" />
+          <label className="field field--ancho"><span className="field__label">Tipo de incentivo</span>
+            <select className="field__input" value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value as Regla['tipo'] })}>{Object.entries(TIPO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label className="field field--corto"><span className="field__label">Valor ({f.tipo === 'PORCENTAJE' ? '%' : 'S/'})</span>
+            <input className="field__input" type="number" min={0} step="0.1" value={f.valor} onChange={(e) => setF({ ...f, valor: Number(e.target.value) })} /></label>
         </div>
         <div className="form__fila">
-          <select className="field__input" value={f.metaTipo} onChange={(e) => setF({ ...f, metaTipo: e.target.value as Regla['metaTipo'] })}><option value="VENTAS">Meta en soles vendidos</option><option value="RECETAS">Meta en recetas</option></select>
-          <input className="field__input" type="number" min={0} value={f.metaMinima} onChange={(e) => setF({ ...f, metaMinima: Number(e.target.value) || 0 })} placeholder="Meta mínima del mes (0 = sin meta)" />
+          <label className="field field--ancho"><span className="field__label">La meta se mide en</span>
+            <select className="field__input" value={f.metaTipo} onChange={(e) => setF({ ...f, metaTipo: e.target.value as Regla['metaTipo'] })}><option value="VENTAS">Soles vendidos</option><option value="RECETAS">Recetas</option></select></label>
+          <label className="field field--corto"><span className="field__label">Meta mínima del mes</span>
+            <input className="field__input" type="number" min={0} value={f.metaMinima} onChange={(e) => setF({ ...f, metaMinima: Number(e.target.value) || 0 })} placeholder="0 = sin meta" /></label>
         </div>
-        <input className="field__input" type="number" min={0} value={f.tope ?? ''} onChange={(e) => setF({ ...f, tope: Number(e.target.value) > 0 ? Number(e.target.value) : null })} placeholder="Tope por médico y mes (opcional)" />
+        <label className="field"><span className="field__label">Tope por médico y mes (S/) <small className="t-muted">(opcional)</small></span>
+          <input className="field__input" type="number" min={0} value={f.tope ?? ''} onChange={(e) => setF({ ...f, tope: Number(e.target.value) > 0 ? Number(e.target.value) : null })} placeholder="Sin tope" /></label>
         <label className="check"><input type="checkbox" checked={f.activo} onChange={(e) => setF({ ...f, activo: e.target.checked })} /> Activa</label>
         <p className="dialogo__nota">Los incentivos a prescriptores deben respetar la normativa sanitaria y la política de la empresa: valídalo con Gerencia y el Q.F. responsable.</p>
       </div>

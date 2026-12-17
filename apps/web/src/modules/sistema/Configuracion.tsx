@@ -405,7 +405,7 @@ export function Configuracion() {
             </div>
             <div className="form__acciones form__acciones--entre">
               <div className="campo-boton">
-                <input className="field__input" placeholder="Usuario o correo (vacío = tú)" value={destinatario} onChange={(e) => setDestinatario(e.target.value)} />
+                <input className="field__input" placeholder="Usuario o correo (vacío = tú)" aria-label="Enviar la prueba a" title="Enviar la prueba a" value={destinatario} onChange={(e) => setDestinatario(e.target.value)} />
                 <Boton onClick={() => void probar('/sistema/push/probar', (r) => `Push enviado a ${r.enviados} teléfono(s) de ${r.destinatario}.`, { destinatario })}>Enviar push de prueba</Boton>
               </div>
               <Boton variant="primary" onClick={() => void guardar('firebase')} disabled={guardando}>Guardar Firebase</Boton>

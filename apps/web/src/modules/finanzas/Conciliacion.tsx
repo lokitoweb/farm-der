@@ -121,13 +121,18 @@ function EditarCuenta({ c, onCerrar, onListo }: { c: Partial<Cuenta>; onCerrar: 
       <div className="form form--compacto">
         {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
         <div className="form__fila">
-          <input className="field__input" value={f.banco} onChange={(e) => setF({ ...f, banco: e.target.value })} placeholder="Banco (BCP, Interbank, BBVA…)" />
-          <input className="field__input" value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} placeholder="Nombre (p. ej. Yape empresa)" />
+          <label className="field"><span className="field__label">Banco</span>
+            <input className="field__input" value={f.banco} onChange={(e) => setF({ ...f, banco: e.target.value })} placeholder="BCP, Interbank, BBVA…" /></label>
+          <label className="field"><span className="field__label">Nombre de la cuenta</span>
+            <input className="field__input" value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} placeholder="P. ej. Yape empresa" /></label>
         </div>
         <div className="form__fila">
-          <input className="field__input mono" value={f.numero} onChange={(e) => setF({ ...f, numero: e.target.value })} placeholder="Número de cuenta" />
-          <input className="field__input mono" value={f.cci} onChange={(e) => setF({ ...f, cci: e.target.value.replace(/\D/g, '').slice(0, 20) })} placeholder="CCI (20 dígitos)" />
-          <select className="field__input" value={f.moneda} onChange={(e) => setF({ ...f, moneda: e.target.value as 'PEN' | 'USD' })}><option value="PEN">Soles</option><option value="USD">Dólares</option></select>
+          <label className="field"><span className="field__label">Número de cuenta</span>
+            <input className="field__input mono" value={f.numero} onChange={(e) => setF({ ...f, numero: e.target.value })} /></label>
+          <label className="field"><span className="field__label">CCI</span>
+            <input className="field__input mono" value={f.cci} onChange={(e) => setF({ ...f, cci: e.target.value.replace(/\D/g, '').slice(0, 20) })} placeholder="20 dígitos" /></label>
+          <label className="field field--corto"><span className="field__label">Moneda</span>
+            <select className="field__input" value={f.moneda} onChange={(e) => setF({ ...f, moneda: e.target.value as 'PEN' | 'USD' })}><option value="PEN">Soles</option><option value="USD">Dólares</option></select></label>
         </div>
         <p className="field__label">Medios de pago que se depositan aquí</p>
         <div className="acciones-fila" style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>
