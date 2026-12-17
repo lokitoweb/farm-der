@@ -9,68 +9,103 @@ import { TablaReporte, type ColRep } from '@/ui/TablaReporte';
 import { Dialogo } from '@/ui/Dialogo';
 import { useApp } from '@/core/app-state';
 import { Icon } from '@/ui/icons';
-import { useCerrarAfuera } from '@/ui/useCerrarAfuera';
 
 interface Catalogo { codigo: string; titulo: string; columnas: ColRep[] }
 interface Resultado extends Catalogo { filas: Array<Record<string, unknown>>; resumen?: Record<string, unknown>; generadoEn: string }
 
-/* ------------- Selector de reporte: arriba, con buscador y grupos (reemplaza la lista lateral) ------------- */
+/* ------------- Selector de reporte: ventana de escritorio con áreas a la izquierda, buscador y lista a la derecha ------------- */
 function SelectorReporte({ catalogo, codigo, cargando, onElegir }: { catalogo: Catalogo[]; codigo: string; cargando: boolean; onElegir: (codigo: string) => void }) {
   const [abierto, setAbierto] = useState(false);
   const [busca, setBusca] = useState('');
   const [grupo, setGrupo] = useState('');
-  const cerrar = () => { setAbierto(false); setBusca(''); };
-  const ref = useCerrarAfuera(abierto, cerrar);
-  const entrada = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (abierto) entrada.current?.focus(); }, [abierto]);
+  const [marcado, setMarcado] = useState(codigo);
+  const lista = useRef<HTMLDivElement>(null);
+  const boton = useRef<HTMLButtonElement>(null);
   const actual = catalogo.find((c) => c.codigo === codigo);
   const grupos = [...new Set(catalogo.map((c) => c.codigo[0]))];
   // Sin tildes ni mayúsculas: «rentabilidad», «g-16» o «categoria» encuentran lo mismo.
   const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const visibles = useMemo(() => catalogo.filter((c) => (!grupo || c.codigo[0] === grupo) && (!busca || norm(`${c.codigo} ${c.titulo} ${GRUPOS[c.codigo[0]] ?? ''}`).includes(norm(busca)))),
     [catalogo, grupo, busca]);
-  const elegir = (c: string) => { onElegir(c); cerrar(); };
+  // El marcado sigue siempre dentro de lo visible: al buscar o cambiar de área pasa al primero.
+  const sel = visibles.find((c) => c.codigo === marcado) ?? visibles[0];
+  useEffect(() => { lista.current?.querySelector('.is-marcado')?.scrollIntoView({ block: 'nearest' }); }, [sel?.codigo]);
+
+  const abrir = () => { setBusca(''); setGrupo(''); setMarcado(codigo); setAbierto(true); };
+  // Al cerrar, el cursor vuelve al botón que abrió la ventana.
+  const cerrar = () => { setAbierto(false); setTimeout(() => boton.current?.focus(), 0); };
+  const elegir = (c?: string) => { if (c) onElegir(c); cerrar(); };
+  // Flechas, Inicio/Fin y Enter, desde el buscador o desde la lista, como en una ventana de escritorio.
+  const teclas = (e: React.KeyboardEvent) => {
+    const i = visibles.findIndex((c) => c.codigo === sel?.codigo);
+    const ir = (n: number) => { e.preventDefault(); const c = visibles[Math.max(0, Math.min(visibles.length - 1, n))]; if (c) setMarcado(c.codigo); };
+    if (e.key === 'ArrowDown') ir(i + 1);
+    else if (e.key === 'ArrowUp') ir(i - 1);
+    else if (e.key === 'PageDown') ir(i + 8);
+    else if (e.key === 'PageUp') ir(i - 8);
+    else if ((e.key === 'Home' || e.key === 'End') && e.target !== e.currentTarget.querySelector('input')) ir(e.key === 'Home' ? 0 : visibles.length - 1);
+    else if (e.key === 'Enter') { e.preventDefault(); elegir(sel?.codigo); }
+  };
 
   return (
-    <div className="filtros__campo selrep" ref={ref}>
+    <>
+    <div className="filtros__campo selrep">
       <span>Reporte</span>
-      <button type="button" className="selrep__boton" aria-haspopup="dialog" aria-expanded={abierto} disabled={cargando && !actual} onClick={() => (abierto ? cerrar() : setAbierto(true))}>
+      <button ref={boton} type="button" className="selrep__boton" aria-haspopup="dialog" aria-expanded={abierto} disabled={cargando && !actual} onClick={abrir} title="Elegir reporte">
         <span className="selrep__codigo mono">{actual?.codigo ?? '—'}</span>
         <b className="selrep__titulo">{actual?.titulo ?? (cargando ? 'Cargando reportes…' : 'Elige un reporte')}</b>
-        <Icon name="chevron" size={16} className="selrep__flecha" />
+        <Icon name="search" size={15} className="selrep__flecha" />
       </button>
-      {abierto && (
-        <div className="selrep__panel" role="dialog" aria-label="Elegir reporte">
-          <div className="selrep__buscar">
-            <Icon name="search" size={18} />
-            <input ref={entrada} value={busca} placeholder="Buscar reporte por nombre o código…" aria-label="Buscar reporte"
-              onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && visibles[0]) { e.preventDefault(); elegir(visibles[0].codigo); } }} />
-            <span className="selrep__total">{visibles.length} de {catalogo.length}</span>
-          </div>
-          <div className="selrep__chips" role="group" aria-label="Área">
-            <button type="button" className={!grupo ? 'is-active' : ''} aria-pressed={!grupo} onClick={() => setGrupo('')}>Todos</button>
-            {grupos.map((g) => (
-              <button key={g} type="button" className={grupo === g ? 'is-active' : ''} aria-pressed={grupo === g} onClick={() => setGrupo(grupo === g ? '' : g)}>
-                {GRUPOS[g] ?? g}<span>{catalogo.filter((c) => c.codigo[0] === g).length}</span>
+    </div>
+      <Dialogo abierto={abierto} titulo="Elegir reporte" onCerrar={cerrar}
+        acciones={<>
+          <Boton onClick={cerrar}>Cancelar</Boton>
+          <Boton variant="primary" icono="check" disabled={!sel} onClick={() => elegir(sel?.codigo)}>Abrir reporte</Boton>
+        </>}>
+        <div className="selrep__ventana" onKeyDown={teclas}>
+          <nav className="selrep__areas" aria-label="Área">
+            <p className="selrep__areas-t">Áreas</p>
+            {['', ...grupos].map((g) => (
+              <button key={g || 'todos'} type="button" className={grupo === g ? 'is-active' : ''} aria-pressed={grupo === g} onClick={() => setGrupo(g)}>
+                <span>{g ? GRUPOS[g] ?? g : 'Todos los reportes'}</span>
+                <b>{g ? catalogo.filter((c) => c.codigo[0] === g).length : catalogo.length}</b>
               </button>
             ))}
-          </div>
-          <div className="selrep__lista">
-            {visibles.length === 0 && <p className="selrep__vacio">Ningún reporte coincide con «{busca}».</p>}
-            {grupos.filter((g) => visibles.some((c) => c.codigo[0] === g)).map((g) => (
-              <section key={g} className="selrep__grupo">
-                <p className="selrep__grupo-t">{GRUPOS[g] ?? g}</p>
-                {visibles.filter((c) => c.codigo[0] === g).map((c) => (
-                  <button key={c.codigo} type="button" className={`selrep__item ${c.codigo === codigo ? 'is-active' : ''}`} onClick={() => elegir(c.codigo)}>
-                    <span className="mono">{c.codigo}</span>{c.titulo}{GRAFICOS[c.codigo] && <em className="selrep__marca">Gráfico</em>}
-                  </button>
-                ))}
-              </section>
-            ))}
+          </nav>
+          <div className="selrep__der">
+            <label className="field__grupo field__grupo--icono selrep__buscar">
+              <Icon name="search" size={16} />
+              <input className="field__input" value={busca} placeholder="Buscar por nombre o código…" aria-label="Buscar reporte"
+                onChange={(e) => setBusca(e.target.value)} />
+              <span className="selrep__total">{visibles.length} de {catalogo.length}</span>
+            </label>
+            <div className="selrep__lista" ref={lista} role="listbox" aria-label="Reportes">
+              {visibles.length === 0 && <p className="selrep__vacio">Ningún reporte coincide con «{busca}».</p>}
+              {grupos.filter((g) => visibles.some((c) => c.codigo[0] === g)).map((g) => (
+                <section key={g} className="selrep__grupo">
+                  <p className="selrep__grupo-t">{GRUPOS[g] ?? g}</p>
+                  {visibles.filter((c) => c.codigo[0] === g).map((c) => (
+                    <button key={c.codigo} type="button" role="option" aria-selected={c.codigo === sel?.codigo} tabIndex={-1}
+                      className={`selrep__item ${c.codigo === sel?.codigo ? 'is-marcado' : ''} ${c.codigo === codigo ? 'is-active' : ''}`}
+                      onClick={() => setMarcado(c.codigo)} onDoubleClick={() => elegir(c.codigo)}>
+                      <span className="mono">{c.codigo}</span><span className="selrep__nombre">{c.titulo}</span>
+                      {GRAFICOS[c.codigo] && <em className="selrep__marca">Gráfico</em>}
+                      {c.codigo === codigo && <em className="selrep__marca selrep__marca--actual">Abierto</em>}
+                    </button>
+                  ))}
+                </section>
+              ))}
+            </div>
+            {sel && (
+              <div className="selrep__detalle" aria-live="polite">
+                <b><span className="mono">{sel.codigo}</span> {sel.titulo}</b>
+                <small>{GRUPOS[sel.codigo[0]] ?? ''} · {sel.columnas.length} columnas: {sel.columnas.map((k) => k.label).join(', ')}</small>
+              </div>
+            )}
           </div>
         </div>
-      )}
-    </div>
+      </Dialogo>
+    </>
   );
 }
 

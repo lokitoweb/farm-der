@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 
 /** Primer campo editable de un contenedor (para poner el cursor ahí al abrir, como una ventana de escritorio). */
@@ -45,7 +46,8 @@ export function Dialogo({ abierto, titulo, descripcion, children, onCerrar, acci
     window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar);
   };
 
-  return (
+  // Sobre el body: ninguna tarjeta, animación o tabla con capa propia puede taparla ni recortarla.
+  return createPortal(
     <div
       className="dialogo__fondo"
       role="dialog"
@@ -72,6 +74,7 @@ export function Dialogo({ abierto, titulo, descripcion, children, onCerrar, acci
         </div>
         {acciones && <footer className="dialogo__pie">{acciones}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
