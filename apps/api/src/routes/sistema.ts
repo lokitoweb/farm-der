@@ -9,7 +9,7 @@ import { autenticar, exigir, error, hashClave, verificarClave, claveCorta } from
 import { auditar } from '../auditoria.js';
 import { recordar, invalidar } from '../cache.js';
 import { enviarCorreo } from '../correo.js';
-import { actualizarPadron, estadoPadron } from '../padron.js';
+import { actualizarPadron, estadoPadron, guardarAjustePadron } from '../padron.js';
 
 /**
  * Sistema: todo lo que el superadministrador cambia sin desplegar.
@@ -434,10 +434,18 @@ export async function rutasSistema(app: FastifyInstance) {
   app.post('/sistema/padron/actualizar', { preHandler: autenticar, config: { rateLimit: { max: 3, timeWindow: '1 hour' } } }, async (req, reply) => {
     if (!exigir(req, reply, 'config.gestionar')) return;
     if ((await estadoPadron()).enCurso) return reply.code(409).send(error(409, 'EN_CURSO', 'El padrón ya se está actualizando.'));
-    // Tarda minutos: se lanza en segundo plano y la pantalla consulta el estado.
-    void actualizarPadron({ origen: `MANUAL · ${req.usuario!.nombre}`, forzar: true, log: req.log as unknown as Pick<Console, 'info' | 'error'> });
+    // Revisa si SUNAT publicó una versión nueva y aplica solo los cambios; tarda minutos: va en segundo plano y la pantalla consulta el estado.
+    void actualizarPadron({ origen: `MANUAL · ${req.usuario!.nombre}`, log: req.log as unknown as Pick<Console, 'info' | 'error'> });
     await auditar({ actorId: req.usuario!.id, actor: req.usuario!.nombre, rol: req.usuario!.rol, accion: 'PADRON_ACTUALIZAR', entidad: 'padron', entidadId: 'ruc', detalle: {}, ip: req.ip });
     return reply.code(202).send({ iniciado: true });
+  });
+  app.put('/sistema/padron/ajustes', { preHandler: autenticar }, async (req, reply) => {
+    if (!exigir(req, reply, 'config.gestionar')) return;
+    const p = z.object({ automatico: z.boolean(), hora: z.number().int().min(0).max(23) }).safeParse(req.body);
+    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Ajuste inválido: hora de 0 a 23.'));
+    await guardarAjustePadron(p.data);
+    await auditar({ actorId: req.usuario!.id, actor: req.usuario!.nombre, rol: req.usuario!.rol, accion: 'PADRON_AJUSTES', entidad: 'padron', entidadId: 'ruc', detalle: p.data, ip: req.ip });
+    return estadoPadron();
   });
 
   app.get('/sistema/config', { preHandler: autenticar }, async (req, reply) => {

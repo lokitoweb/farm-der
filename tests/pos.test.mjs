@@ -213,7 +213,8 @@ test('consulta DNI/RUC: padrón SUNAT local, DNI dentro del RUC 10, clientes pro
 
   // Un DNI que ya es cliente de la empresa se toma de ahí (sin pedirlo afuera ni duplicarlo en la caché).
   const propio = String(randomInt(1e7, 1e8 - 1));
-  sql(`INSERT INTO core.cliente (codigo, nombre, doc_tipo, doc_numero) VALUES ('CLI-${propio}', 'Ana Torres Ríos', 'DNI', '${propio}')`);
+  // Código fuera de la numeración CLI-0001… (que sigue al máximo): así la prueba no altera los códigos del sistema.
+  sql(`INSERT INTO core.cliente (codigo, nombre, doc_tipo, doc_numero) VALUES ('TEST-${propio}', 'Ana Torres Ríos', 'DNI', '${propio}')`);
   const c = await pedir(ven, 'GET', `/consultas/dni/${propio}`);
   assert.equal(c.b.fuente, 'Clientes');
   assert.equal(c.b.nombre, 'ANA TORRES RÍOS');

@@ -519,7 +519,8 @@ function SubirImagen({ etiqueta, id, cuadrado, onId, onError }: { etiqueta: stri
 }
 
 /** Padrón reducido del RUC de SUNAT guardado en el sistema: estado de la última carga y actualización a mano. */
-interface EstadoPadron { registros: number; enCurso: boolean; ultimaBuena: string | null; ultima: { estado: string; iniciadaEn: string; terminadaEn: string | null; filas: number; versionSunat: string; mensaje: string } | null }
+interface EstadoPadron { registros: number; enCurso: boolean; ultimaBuena: string | null; ultimaRevision: string | null; ajuste: { automatico: boolean; hora: number };
+  ultima: { estado: string; iniciadaEn: string; terminadaEn: string | null; filas: number; versionSunat: string; mensaje: string; nuevos: number; actualizados: number } | null }
 function PadronSunat() {
   const [e, setE] = useState<EstadoPadron | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -532,23 +533,41 @@ function PadronSunat() {
     try { await api('/sistema/padron/actualizar', { method: 'POST' }); setTimeout(() => void leer(), 800); }
     catch (x) { setAviso(x instanceof Error ? x.message : 'No se pudo iniciar.'); }
   };
+  const ajustar = async (cambio: Partial<EstadoPadron['ajuste']>) => {
+    if (!e) return;
+    setAviso(null);
+    try { setE(await api<EstadoPadron>('/sistema/padron/ajustes', { method: 'PUT', body: { ...e.ajuste, ...cambio } })); }
+    catch (x) { setAviso(x instanceof Error ? x.message : 'No se pudo guardar.'); }
+  };
   const u = e?.ultima;
   const tono = !u ? 'neutral' : u.estado === 'OK' || u.estado === 'SIN_CAMBIOS' ? 'ok' : u.estado === 'EN_CURSO' ? 'info' : 'danger';
   const texto: Record<string, string> = { OK: 'Actualizado', SIN_CAMBIOS: 'Sin cambios en SUNAT', EN_CURSO: 'Actualizando…', ERROR: 'Falló la última carga' };
   return (
     <Tarjeta>
-      <TarjetaTitulo titulo="Padrón SUNAT local" subtitulo="RUC de todo el país (y DNI de personas con RUC 10), descargado gratis de SUNAT y guardado en el sistema: consultas al instante y sin límite. Se actualiza solo cada madrugada." />
+      <TarjetaTitulo titulo="Padrón SUNAT local" subtitulo="RUC de todo el país (y DNI de personas con RUC 10), descargado gratis de SUNAT y guardado en el sistema: consultas al instante y sin límite. Cada día revisa si SUNAT publicó una versión nueva y aplica solo lo que cambió: RUC nuevos y datos actualizados, sin duplicar ni borrar." />
       {!e ? <PilaEsqueleto lineas={2} /> : (
         <div className="padron">
-          <div><span>Registros</span><b>{e.registros.toLocaleString('es-PE')}</b></div>
-          <div><span>Última carga buena</span><b>{e.ultimaBuena ? relativa(e.ultimaBuena) : 'Nunca'}</b></div>
+          <div><span>RUC guardados (aprox.)</span><b>{e.registros.toLocaleString('es-PE')}</b></div>
+          <div><span>Última revisión</span><b>{e.ultimaRevision ? relativa(e.ultimaRevision) : 'Nunca'}</b></div>
+          {u?.estado === 'OK' && <div><span>Último cambio</span><b>{u.nuevos.toLocaleString('es-PE')} nuevos · {u.actualizados.toLocaleString('es-PE')} act.</b></div>}
           <div><span>Estado</span><b>{u ? <Insignia tono={tono} punto>{texto[u.estado] ?? u.estado}</Insignia> : '—'}</b></div>
           {u?.estado === 'EN_CURSO' && <div><span>Avance</span><b>{u.filas.toLocaleString('es-PE')} RUC</b></div>}
         </div>
       )}
       {u?.mensaje && <p className="dialogo__nota">{u.mensaje}{u.versionSunat ? ` · versión SUNAT: ${u.versionSunat}` : ''}</p>}
       {aviso && <p className="form__error">{aviso}</p>}
-      <div className="form__acciones"><Boton icono="sync" onClick={() => void actualizar()} disabled={!e || e.enCurso}>{e?.enCurso ? 'Actualizando…' : 'Actualizar ahora'}</Boton></div>
+      {e && (
+        <div className="acciones-fila acciones-fila--campo">
+          <label className="field field--fijo"><span className="field__label">Actualización automática</span>
+            <select className="field__input" value={e.ajuste.automatico ? 'si' : 'no'} onChange={(x) => void ajustar({ automatico: x.target.value === 'si' })}>
+              <option value="si">Sí, cada día</option><option value="no">No (solo con el botón)</option></select></label>
+          <label className="field field--fijo"><span className="field__label">Hora de la revisión</span>
+            <select className="field__input" value={e.ajuste.hora} disabled={!e.ajuste.automatico} onChange={(x) => void ajustar({ hora: Number(x.target.value) })}>
+              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
+          <Boton icono="sync" onClick={() => void actualizar()} disabled={e.enCurso}>{e.enCurso ? 'Actualizando…' : 'Revisar ahora'}</Boton>
+        </div>
+      )}
+      <p className="dialogo__nota">Hora de Lima. Conviene de madrugada: la revisión con cambios usa la base unos minutos. Si SUNAT no publicó nada nuevo, no descarga.</p>
     </Tarjeta>
   );
 }

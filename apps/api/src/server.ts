@@ -253,7 +253,7 @@ try {
   setInterval(motor, 3_600_000).unref();
   // PED-05 / CP-36: los avisos de cada estado del pedido salen en segundos (meta del Excel: menos de 30 s).
   setInterval(enCadaEmpresa('avisos de pedido', () => despacharAvisosPedido()), 5_000).unref();
-  // Padrón SUNAT (RUC y DNI de personas con RUC 10): se revisa cada hora y se descarga de madrugada si hace falta.
+  // Padrón SUNAT (RUC y DNI de personas con RUC 10): cada hora se mira si toca la revisión diaria (hora elegida en Configuración).
   // PADRON_SUNAT_AUTO=0 lo apaga (API de pruebas: no baja 400 MB cada noche).
   if (process.env.PADRON_SUNAT_AUTO !== '0') {
     const padron = async () => { if (await tocaActualizar().catch(() => false)) await actualizarPadron({ log: { info: (m: string) => app.log.info(m), error: (m: string) => app.log.error(m) } }); };

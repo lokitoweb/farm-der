@@ -33,7 +33,13 @@ async function asegurarEsquema(): Promise<void> {
     CREATE TABLE IF NOT EXISTS padron.carga (
       id bigserial PRIMARY KEY, iniciada_en timestamptz NOT NULL DEFAULT now(), terminada_en timestamptz,
       estado text NOT NULL DEFAULT 'EN_CURSO' CHECK (estado IN ('EN_CURSO','OK','ERROR','SIN_CAMBIOS')),
-      filas bigint NOT NULL DEFAULT 0, version_sunat text NOT NULL DEFAULT '', mensaje text NOT NULL DEFAULT '', origen text NOT NULL DEFAULT '');`);
+      filas bigint NOT NULL DEFAULT 0, version_sunat text NOT NULL DEFAULT '', mensaje text NOT NULL DEFAULT '', origen text NOT NULL DEFAULT '');
+    ALTER TABLE padron.ruc ADD COLUMN IF NOT EXISTS actualizado_en timestamptz NOT NULL DEFAULT now();
+    ALTER TABLE padron.carga ADD COLUMN IF NOT EXISTS nuevos bigint NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS actualizados bigint NOT NULL DEFAULT 0;
+    -- Ajustes del padrón (administrables en Configuración): uno solo para todas las empresas, como el padrón.
+    CREATE TABLE IF NOT EXISTS padron.ajuste (id boolean PRIMARY KEY DEFAULT true CHECK (id), automatico boolean NOT NULL DEFAULT true,
+      hora smallint NOT NULL DEFAULT 3 CHECK (hora BETWEEN 0 AND 23));
+    INSERT INTO padron.ajuste DEFAULT VALUES ON CONFLICT DO NOTHING;`);
   esquemaListo = true;
 }
 
@@ -94,20 +100,27 @@ export async function* renglonesDelZip(ruta: string): AsyncGenerator<string> {
 const celda = (v: string) => v.replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replace(/\n/g, '\\n').replace(/\r/g, '\\r');
 export const renglonCopy = (f: FilaPadron) => `${[f.ruc, f.nombre, f.estado, f.condicion, f.ubigeo, f.direccion].map(celda).join('\t')}\n`;
 
-export interface EstadoPadron { registros: number; ultima: { estado: string; iniciadaEn: string; terminadaEn: string | null; filas: number; versionSunat: string; mensaje: string } | null; ultimaBuena: string | null; enCurso: boolean }
+export interface AjustePadron { automatico: boolean; hora: number }
+export interface EstadoPadron { registros: number; ultima: { estado: string; iniciadaEn: string; terminadaEn: string | null; filas: number; versionSunat: string; mensaje: string; nuevos: number; actualizados: number } | null;
+  ultimaBuena: string | null; ultimaRevision: string | null; enCurso: boolean; ajuste: AjustePadron }
 
 export async function estadoPadron(): Promise<EstadoPadron> {
   await asegurarEsquema();
-  const [{ rows: [n] }, { rows: [u] }, { rows: [b] }] = await Promise.all([
+  const [{ rows: [n] }, { rows: [u] }, { rows: [b] }, { rows: [a] }] = await Promise.all([
     // Conteo estimado de la estadística (instantáneo); exacto sería contar 15 millones de filas.
     pool.query<{ n: string }>("SELECT greatest(reltuples, 0)::bigint AS n FROM pg_class WHERE oid = 'padron.ruc'::regclass"),
-    pool.query("SELECT estado, iniciada_en, terminada_en, filas, version_sunat, mensaje FROM padron.carga ORDER BY id DESC LIMIT 1"),
-    pool.query("SELECT max(terminada_en) AS t FROM padron.carga WHERE estado = 'OK'"),
+    pool.query("SELECT estado, iniciada_en, terminada_en, filas, version_sunat, mensaje, nuevos, actualizados FROM padron.carga ORDER BY id DESC LIMIT 1"),
+    // Última carga buena y última revisión (una revisión sin cambios en SUNAT también cuenta como «al día»).
+    pool.query("SELECT max(terminada_en) FILTER (WHERE estado = 'OK') AS t, max(terminada_en) FILTER (WHERE estado IN ('OK','SIN_CAMBIOS')) AS r FROM padron.carga"),
+    pool.query<AjustePadron>('SELECT automatico, hora FROM padron.ajuste'),
   ]);
   return {
     registros: Number(n?.n ?? 0),
-    ultima: u ? { estado: u.estado, iniciadaEn: u.iniciada_en, terminadaEn: u.terminada_en, filas: Number(u.filas), versionSunat: u.version_sunat, mensaje: u.mensaje } : null,
+    ultima: u ? { estado: u.estado, iniciadaEn: u.iniciada_en, terminadaEn: u.terminada_en, filas: Number(u.filas), versionSunat: u.version_sunat, mensaje: u.mensaje,
+      nuevos: Number(u.nuevos), actualizados: Number(u.actualizados) } : null,
     ultimaBuena: b?.t ?? null,
+    ultimaRevision: b?.r ?? null,
+    ajuste: a ?? { automatico: true, hora: 3 },
     enCurso: u?.estado === 'EN_CURSO',
   };
 }
@@ -165,9 +178,8 @@ export async function actualizarPadron({ origen = 'AUTOMATICO', forzar = false, 
     // Un padrón casi vacío es un archivo malo: no reemplaza al bueno.
     if (filas < 1_000_000 && url === URL_PADRON) throw new Error(`El archivo trajo solo ${filas} RUC: no se reemplaza el padrón actual.`);
 
-    log.info(`padrón SUNAT: ${filas} renglones, armando la tabla final`);
-    // Lo normal: SUNAT no repite RUC y la clave única se crea sobre la misma tabla cargada (ordena solo las claves,
-    // no las filas completas: minutos en vez de un ordenamiento de gigas a disco).
+    log.info(`padrón SUNAT: ${filas} renglones leídos`);
+    // Lo normal: SUNAT no repite RUC y la clave única se crea sobre la misma tabla cargada (ordena solo las claves).
     try {
       await conexion.query('ALTER TABLE padron.ruc_carga ADD CONSTRAINT ruc_carga_pkey PRIMARY KEY (ruc)');
     } catch (e) {
@@ -178,16 +190,39 @@ export async function actualizarPadron({ origen = 'AUTOMATICO', forzar = false, 
         AND ((d.estado = 'ACTIVO' AND c.estado <> 'ACTIVO') OR ((d.estado = 'ACTIVO') = (c.estado = 'ACTIVO') AND c.ctid < d.ctid))`);
       await conexion.query('ALTER TABLE padron.ruc_carga ADD CONSTRAINT ruc_carga_pkey PRIMARY KEY (ruc)');
     }
-    // Pasa a tabla normal (sobrevive a un reinicio de la base) y se cambia de golpe por la vieja:
-    // las consultas pasan de una a otra sin ver nada a medias.
-    // Sin mantenimiento automático (VACUUM): la tabla es de solo lectura y se reemplaza entera en cada carga; ANALYZE basta.
-    await conexion.query('ALTER TABLE padron.ruc_carga SET LOGGED; ANALYZE padron.ruc_carga');
-    await conexion.query(`BEGIN; DROP TABLE padron.ruc; ALTER TABLE padron.ruc_carga RENAME TO ruc;
-      ALTER INDEX padron.ruc_carga_pkey RENAME TO ruc_pkey; COMMIT;`);
+
+    let nuevos = 0, actualizados = 0;
+    const vacio = !(await conexion.query('SELECT 1 FROM padron.ruc LIMIT 1')).rowCount;
+    if (vacio) {
+      // Primera carga: la tabla cargada pasa a ser el padrón, de golpe (sin reescribir 18 millones de filas).
+      log.info('padrón SUNAT: primera carga, armando el padrón');
+      await conexion.query('ALTER TABLE padron.ruc_carga SET LOGGED, ADD COLUMN actualizado_en timestamptz NOT NULL DEFAULT now(); ANALYZE padron.ruc_carga');
+      await conexion.query(`BEGIN; DROP TABLE padron.ruc; ALTER TABLE padron.ruc_carga RENAME TO ruc;
+        ALTER INDEX padron.ruc_carga_pkey RENAME TO ruc_pkey; COMMIT;`);
+      nuevos = filas;
+    } else {
+      // Actualización: solo lo que cambió. RUC nuevos se agregan; los existentes se tocan solo si cambió algún dato
+      // (estado, condición, dirección…). Nada se borra: un RUC dado de baja queda con su estado. Todo en una transacción:
+      // quien consulta ve el padrón de antes o el de después, nunca uno a medias.
+      log.info('padrón SUNAT: comparando con el padrón guardado');
+      await conexion.query('BEGIN');
+      nuevos = (await conexion.query(`INSERT INTO padron.ruc (ruc, nombre, estado, condicion, ubigeo, direccion)
+        SELECT c.ruc, c.nombre, c.estado, c.condicion, c.ubigeo, c.direccion FROM padron.ruc_carga c
+        WHERE NOT EXISTS (SELECT 1 FROM padron.ruc r WHERE r.ruc = c.ruc)`)).rowCount ?? 0;
+      actualizados = (await conexion.query(`UPDATE padron.ruc r SET nombre = c.nombre, estado = c.estado, condicion = c.condicion,
+          ubigeo = c.ubigeo, direccion = c.direccion, actualizado_en = now()
+        FROM padron.ruc_carga c WHERE r.ruc = c.ruc
+          AND (r.nombre, r.estado, r.condicion, r.ubigeo, r.direccion) IS DISTINCT FROM (c.nombre, c.estado, c.condicion, c.ubigeo, c.direccion)`)).rowCount ?? 0;
+      await conexion.query('COMMIT');
+      await conexion.query('DROP TABLE padron.ruc_carga');
+      // Limpia lo que dejaron las filas cambiadas (pocas: recorre solo esas páginas) y actualiza la estadística.
+      await conexion.query('VACUUM (ANALYZE) padron.ruc');
+    }
     const finales = Number((await conexion.query<{ n: string }>("SELECT reltuples::bigint AS n FROM pg_class WHERE oid = 'padron.ruc'::regclass")).rows[0].n);
-    await conexion.query("UPDATE padron.carga SET estado = 'OK', terminada_en = now(), filas = $2, version_sunat = $3, mensaje = $4 WHERE id = $1",
-      [cargaId, finales, version, `${filas} renglones leídos · ${finales} RUC únicos`]);
-    log.info(`padrón SUNAT: listo (${finales} RUC)`);
+    await conexion.query("UPDATE padron.carga SET estado = 'OK', terminada_en = now(), filas = $2, version_sunat = $3, nuevos = $4, actualizados = $5, mensaje = $6 WHERE id = $1",
+      [cargaId, finales, version, nuevos, actualizados,
+        vacio ? `Primera carga: ${filas.toLocaleString('es-PE')} RUC` : `${nuevos.toLocaleString('es-PE')} RUC nuevos · ${actualizados.toLocaleString('es-PE')} actualizados · ${filas.toLocaleString('es-PE')} revisados`]);
+    log.info(`padrón SUNAT: listo (${finales} RUC · ${nuevos} nuevos · ${actualizados} actualizados)`);
     return 'OK';
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
@@ -211,14 +246,23 @@ export async function buscarRuc(ruc: string): Promise<FilaPadron | null> {
   } catch { return null; }
 }
 
-/** Tarea diaria: de madrugada (2 a 5 a. m.), si la última carga buena tiene más de 20 horas. */
+/** Guarda los ajustes del padrón (automático sí/no y hora de la revisión diaria). */
+export async function guardarAjustePadron(a: AjustePadron): Promise<void> {
+  await asegurarEsquema();
+  await pool.query('UPDATE padron.ajuste SET automatico = $1, hora = $2', [a.automatico, a.hora]);
+}
+
+/**
+ * Tarea diaria (ajustable en Configuración): si está en automático, a partir de la hora elegida (hora de Lima, con tres horas
+ * de margen) revisa si SUNAT publicó una versión nueva, una vez al día. Sin versión nueva no descarga nada.
+ */
 export async function tocaActualizar(ahora = new Date()): Promise<boolean> {
-  const h = Number(new Intl.DateTimeFormat('es-PE', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Lima' }).format(ahora));
-  if (h < 2 || h >= 5) return false;
   const e = await estadoPadron();
-  if (e.enCurso) return false;
+  if (!e.ajuste.automatico || e.enCurso) return false;
+  const h = Number(new Intl.DateTimeFormat('es-PE', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Lima' }).format(ahora));
+  if ((h - e.ajuste.hora + 24) % 24 >= 3) return false;
   const ultimoIntento = e.ultima ? new Date(e.ultima.iniciadaEn).getTime() : 0;
   // Un intento fallido se reintenta a la hora siguiente, no en cada vuelta.
-  if (Date.now() - ultimoIntento < 55 * 60_000) return false;
-  return !e.ultimaBuena || Date.now() - new Date(e.ultimaBuena).getTime() > 20 * 3_600_000;
+  if (ahora.getTime() - ultimoIntento < 55 * 60_000) return false;
+  return !e.ultimaRevision || ahora.getTime() - new Date(e.ultimaRevision).getTime() > 20 * 3_600_000;
 }
