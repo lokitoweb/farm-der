@@ -2266,7 +2266,7 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 
 /* ---------------- Punto de venta ---------------- */
 .pos { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; align-items: start; min-height: calc(100vh - 120px); }
-@media (max-width: 1100px) { .pos { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .pos { grid-template-columns: minmax(0, 1fr); } }
 /* Buscador y pestañas en una sola franja y con la misma altura (40 px), como la barra de un programa de escritorio. */
 .pos__barra { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; margin-bottom: 12px; }
 .pos__barra > .segmented { flex: none; height: 40px; }
@@ -2312,18 +2312,27 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .pos-linea__desc { width: 64px; height: 22px; font-size: .7rem; text-align: right; border: 1px dashed var(--dm-border-default); border-radius: 4px; background: transparent; }
 .pos-linea__quitar { color: var(--dm-text-muted); padding: 4px; border-radius: 4px; }
 .pos-linea__quitar:hover { color: var(--dm-state-danger); background: var(--dm-state-danger-bg); }
-.pos__comprobante { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--dm-border-subtle); }
+.pos__comprobante { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-top: 8px; border-top: 1px solid var(--dm-border-subtle); }
 /* Comprobantes en una sola línea: cada botón toma el ancho de su texto y reparte el sobrante; si el carrito se angosta, se recorta y no se parte. */
 .pos__tipos { display: flex; width: 100%; }
 .pos__tipos > button { flex: 1 1 auto; height: 30px; padding: 0 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Panel de cobro: cada fila llega a los dos bordes y todos los controles miden 34 px; rótulos de sección como en una ficha de escritorio. */
+.pos__rotulo { font-size: .6875rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dm-text-muted); margin-top: 2px; }
 .pos__cliente { display: flex; gap: 6px; }
-.pos__cliente select { width: 130px; }
+.pos__cliente > select { flex: 0 0 132px; }
+.pos__cliente > select:only-child { flex: 1 1 auto; }
+.pos__cliente > input { flex: 1 1 0; min-width: 0; }
+.pos__cliente > .btn { flex: none; height: 34px; }
 .pos__totales { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--dm-border-subtle); }
 .pos__totales > div { display: flex; justify-content: space-between; font-size: .8rem; color: var(--dm-text-secondary); }
 .pos__total b { font-size: 1.6rem; color: var(--dm-ink-800); letter-spacing: -.02em; }
 .pos__total span { font-size: 1rem; font-weight: 650; align-self: center; }
-.pos__pagos { display: grid; gap: 6px; }
-.pos-pago { display: grid; grid-template-columns: 120px 1fr 1fr auto; gap: 6px; align-items: center; }
+.pos__pagos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.pos-pago { display: flex; gap: 6px; align-items: center; }
+.pos-pago > select { flex: 0 0 132px; }
+.pos-pago > input { flex: 1 1 0; min-width: 0; }
+.pos__pago-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pos__pago-acciones > .btn { width: 100%; height: 32px; justify-content: center; }
 .pos__vuelto { text-align: right; font-weight: 800; font-size: 1rem; color: var(--dm-state-ok); }
 .pos__vuelto.is-falta { color: var(--dm-state-danger); }
 .pos__cobrar { height: 58px; border-radius: 6px; font-size: 1.1rem; font-weight: 800; color: #fff; background: linear-gradient(120deg, #0F3A63, #185991 55%, #2E86C1);
@@ -2564,3 +2573,10 @@ html[data-modo="oscuro"] :is(.btn--secondary, .field__input) { box-shadow: none;
 .padron > div { display: flex; flex-direction: column; gap: 3px; padding: 10px 14px; background: var(--dm-surface-card); }
 .padron span { font-size: .6875rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dm-text-muted); }
 .padron b { font-size: .9375rem; font-weight: 600; color: var(--dm-text-primary); }
+/* Estado de la búsqueda automática de DNI/RUC: lupa en espera, gira mientras busca, ✓ al encontrar. */
+.pos__doc-estado { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--dm-radius-sm); border: 1px solid var(--dm-border-subtle); background: var(--dm-neutral-50); color: var(--dm-text-muted); }
+.pos__doc-estado.is-buscando svg { animation: doc-girar .8s linear infinite; color: var(--dm-primario); }
+.pos__doc-estado.is-ok { color: var(--dm-state-success, #2e7d32); border-color: color-mix(in srgb, var(--dm-state-success, #2e7d32) 40%, transparent); background: color-mix(in srgb, var(--dm-state-success, #2e7d32) 8%, transparent); }
+@keyframes doc-girar { to { rotate: 360deg; } }
+/* El panel de cobro nunca se ensancha por su contenido: cada fila se ajusta a su ancho (sin barra lateral). */
+.pos__carrito, .pos__carrito > * { min-width: 0; }

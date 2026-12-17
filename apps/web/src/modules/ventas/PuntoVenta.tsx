@@ -127,16 +127,27 @@ export function PuntoVenta() {
   const listo = Boolean(turno) && lineas.length > 0 && !faltaReceta && (cortesia || pagado >= total - 0.001) && lineas.every((l) => !l.precioEditable || l.precio > 0 || cortesia)
     && (comp !== 'FACTURA' || (cli.tipoDoc === 'RUC' && cli.numero.length === 11 && cli.nombre && cli.direccion));
 
-  const consultar = async () => {
-    if (cli.tipoDoc !== 'DNI' && cli.tipoDoc !== 'RUC') return;
-    setConsultando(true); setError(null);
+  const [encontrado, setEncontrado] = useState('');
+  const consultar = async (tipo = cli.tipoDoc, numero = cli.numero) => {
+    if (tipo !== 'DNI' && tipo !== 'RUC') return;
+    setConsultando(true); setError(null); setEncontrado('');
     try {
-      const d = await api<{ nombre: string; direccion: string; estado: string; condicion: string; simulado?: boolean }>(`/consultas/${cli.tipoDoc.toLowerCase()}/${cli.numero}`);
-      setCli((c) => ({ ...c, nombre: d.nombre, direccion: d.direccion || c.direccion }));
-      if (cli.tipoDoc === 'RUC' && d.estado && (d.estado !== 'ACTIVO' || (d.condicion && d.condicion !== 'HABIDO'))) setError(`RUC ${d.estado} / ${d.condicion}: no se podrá facturar.`);
+      const d = await api<{ nombre: string; direccion: string; estado: string; condicion: string; simulado?: boolean }>(`/consultas/${tipo.toLowerCase()}/${numero}`);
+      setCli((c) => (c.numero === numero ? { ...c, nombre: d.nombre, direccion: d.direccion || c.direccion } : c));
+      setEncontrado(`${tipo}${numero}`);
+      if (tipo === 'RUC' && d.estado && (d.estado !== 'ACTIVO' || (d.condicion && d.condicion !== 'HABIDO'))) setError(`RUC ${d.estado} / ${d.condicion}: no se podrá facturar.`);
     } catch (e) { setError(e instanceof Error ? e.message : 'Sin datos: escríbelos a mano.'); }
     finally { setConsultando(false); }
   };
+  // Búsqueda automática: apenas el número está completo (DNI 8 dígitos, RUC 11) se consulta solo, una vez por número.
+  const consultado = useRef('');
+  useEffect(() => {
+    const completo = (cli.tipoDoc === 'DNI' && /^\d{8}$/.test(cli.numero)) || (cli.tipoDoc === 'RUC' && /^\d{11}$/.test(cli.numero));
+    const clave = `${cli.tipoDoc}${cli.numero}`;
+    if (!completo || !puede('consultas.documento') || consultado.current === clave) return;
+    consultado.current = clave;
+    void consultar(cli.tipoDoc, cli.numero);
+  }, [cli.tipoDoc, cli.numero]);
 
   const cobrar = async () => {
     if (!listo || cobrando) return;
@@ -248,17 +259,21 @@ export function PuntoVenta() {
                 onClick={() => { setComp(t); if (t === 'FACTURA') setCli((c) => ({ ...c, tipoDoc: 'RUC' })); }}>
                 {t === 'NOTA_PEDIDO' ? 'Nota de pedido' : t === 'CORTESIA' ? 'Cortesía' : t === 'BOLETA' ? 'Boleta' : 'Factura'}</button>))}
           </div>
+          <span className="pos__rotulo">Cliente</span>
           <div className="pos__cliente">
             <select className="field__input" value={cli.tipoDoc} onChange={(e) => setCli({ ...cli, tipoDoc: e.target.value })} aria-label="Tipo de documento" disabled={comp === 'FACTURA'}>
               <option value="-">Sin documento</option><option value="DNI">DNI</option><option value="CE">CE</option><option value="RUC">RUC</option></select>
             {cli.tipoDoc !== '-' && <>
               <input className="field__input" inputMode="numeric" maxLength={cli.tipoDoc === 'RUC' ? 11 : cli.tipoDoc === 'DNI' ? 8 : 12} value={cli.numero}
                 onChange={(e) => setCli({ ...cli, numero: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '') })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void consultar(); } }} placeholder="Número" aria-label="Número de documento" />
-              {puede('consultas.documento') && (cli.tipoDoc === 'DNI' || cli.tipoDoc === 'RUC') && <Boton size="sm" icono="search" disabled={consultando} onClick={() => void consultar()}>{consultando ? '…' : 'Buscar'}</Boton>}
+              {puede('consultas.documento') && (cli.tipoDoc === 'DNI' || cli.tipoDoc === 'RUC') && (
+                <span className={`pos__doc-estado ${consultando ? 'is-buscando' : encontrado === cli.tipoDoc + cli.numero ? 'is-ok' : ''}`}
+                  title={consultando ? 'Buscando…' : encontrado === cli.tipoDoc + cli.numero ? 'Datos encontrados' : 'Se busca solo al completar el número (Enter para reintentar)'}>
+                  <Icon name={encontrado === cli.tipoDoc + cli.numero && !consultando ? 'check' : 'search'} size={16} /></span>)}
             </>}
           </div>
           {cli.tipoDoc !== '-' && <input className="field__input" value={cli.nombre} onChange={(e) => setCli({ ...cli, nombre: e.target.value })} placeholder={cli.tipoDoc === 'RUC' ? 'Razón social' : 'Nombre'} aria-label="Nombre o razón social" />}
-          {comp === 'FACTURA' && <input className="field__input" value={cli.direccion} onChange={(e) => setCli({ ...cli, direccion: e.target.value })} placeholder="Dirección fiscal" aria-label="Dirección" />}
+          {(comp === 'FACTURA' || cli.tipoDoc === 'RUC') && <input className="field__input" value={cli.direccion} onChange={(e) => setCli({ ...cli, direccion: e.target.value })} placeholder="Dirección fiscal" aria-label="Dirección" />}
         </div>
 
         <div className="pos__totales">
@@ -269,6 +284,7 @@ export function PuntoVenta() {
 
         {!cortesia && (
           <div className="pos__pagos">
+            <span className="pos__rotulo">Pago</span>
             {pagos.map((p, i) => {
               const m = MEDIOS.find((x) => x.id === p.medio);
               return (
@@ -282,7 +298,7 @@ export function PuntoVenta() {
                 </div>
               );
             })}
-            <div className="acciones-fila" style={{ justifyContent: 'space-between' }}>
+            <div className="pos__pago-acciones">
               <Boton size="sm" onClick={() => setPagos((l) => [...l, { medio: 'YAPE', monto: '', referencia: '' }])}>+ Otro medio</Boton>
               <Boton size="sm" onClick={() => setPagos([{ medio: 'EFECTIVO', monto: String(total), referencia: '' }])}>Efectivo exacto</Boton>
             </div>
