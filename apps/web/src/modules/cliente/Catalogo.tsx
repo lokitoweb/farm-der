@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/core/app-state';
 import { money } from '@/core/format';
-import { Boton, Encabezado, Insignia, Tarjeta } from '@/ui/primitives';
+import { Boton, Buscador, Encabezado, Insignia, Tarjeta, Vacio } from '@/ui/primitives';
+import { Paginador, usePaginado } from '@/ui/Paginador';
 import { Icon } from '@/ui/icons';
 import { NuevoPedido } from '@/modules/ventas/NuevoPedido';
 import { api, urlApi } from '@/core/api';
@@ -12,6 +13,7 @@ interface Promo { id: string; productoId: string; producto: string; titulo: stri
 export function Catalogo() {
   const { dataset, puede, refrescarDatos } = useApp();
   const [cat, setCat] = useState('todas');
+  const [q, setQ] = useState('');
   const [carrito, setCarrito] = useState<Record<string, number>>({});
   const [confirmando, setConfirmando] = useState(false);
   const [registrado, setRegistrado] = useState<string | null>(null);
@@ -26,7 +28,24 @@ export function Catalogo() {
     dataset.productos.filter((p) => p.categoriaId === c.id && p.estado === 'ACTIVO' && !p.insumoId).map((p) => ({ ...p, categoria: c.nombre })),
   );
 
-  const lista = cat === 'todas' ? productos : productos.filter((p) => p.categoriaId === cat);
+  const normal = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const buscado = normal(q.trim());
+  const lista = productos.filter((p) => (cat === 'todas' || p.categoriaId === cat)
+    && (!buscado || normal(`${p.nombre} ${p.codigo ?? ''} ${p.categoria}`).includes(buscado)));
+  // Cada hoja trae 4 filas completas según las columnas que caben (7 columnas → 28), así no quedan huecos.
+  const rejilla = useRef<HTMLDivElement>(null);
+  const [columnas, setColumnas] = useState(6);
+  useEffect(() => {
+    const el = rejilla.current;
+    if (!el) return;
+    const medir = () => setColumnas(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length));
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const pag = usePaginado(lista, columnas * 4);
+  useEffect(() => { document.querySelector('.main')?.scrollTo({ top: 0, behavior: 'smooth' }); }, [pag.pagina]);
   const items = [...Object.values(carrito), ...Object.values(enPromo)].reduce((s, n) => s + n, 0);
   const total = useMemo(
     () => productos.reduce((s, p) => s + (carrito[p.id] ?? 0) * p.precioConIgv, 0) + promos.reduce((s, x) => s + (enPromo[x.id] ?? 0) * x.precioConIgv, 0),
@@ -60,15 +79,20 @@ export function Catalogo() {
         </section>
       )}
 
-      <div className="chips chips--fila">
-        <button className={`chipfilter ${cat === 'todas' ? 'is-active' : ''}`} onClick={() => setCat('todas')}>Todo</button>
-        {dataset.categorias.map((c) => (
-          <button key={c.id} className={`chipfilter ${cat === c.id ? 'is-active' : ''}`} onClick={() => setCat(c.id)}>{c.nombre}</button>
+      <div className="catalogo__barra">
+      <div className="chips">
+        <button className={`chipfilter ${cat === 'todas' ? 'is-active' : ''}`} onClick={() => setCat('todas')}>Todo <b>{productos.length}</b></button>
+        {/* Solo las categorías con productos a la venta: una vacía (aún sin clasificar nada en ella) no se ofrece como filtro. */}
+        {dataset.categorias.map((c) => ({ ...c, n: productos.filter((p) => p.categoriaId === c.id).length })).filter((c) => c.n > 0).map((c) => (
+          <button key={c.id} className={`chipfilter ${cat === c.id ? 'is-active' : ''}`} onClick={() => setCat(c.id)}>{c.nombre} <b>{c.n}</b></button>
         ))}
       </div>
+        <Buscador valor={q} onChange={setQ} placeholder="Buscar producto o código…" />
+      </div>
 
-      <div className="grid grid--auto">
-        {lista.map((p) => (
+      {pag.total === 0 && <Vacio titulo="Sin resultados" detalle={q ? `Nada coincide con «${q}».` : 'No hay productos en esta categoría.'} icono="search" />}
+      <div className="grid grid--auto catalogo__rejilla" ref={rejilla}>
+        {pag.visibles.map((p) => (
           <article className="prod" key={p.id}>
             <div className={`prod__tile prod__tile--${p.categoriaId}`}>
               {p.imagenUrl ? <img className="prod__img" src={urlApi(p.imagenUrl)} alt={p.nombre} loading="lazy" /> : <span className="prod__inicial">{p.nombre.charAt(0)}</span>}
@@ -87,6 +111,7 @@ export function Catalogo() {
           </article>
         ))}
       </div>
+      <Paginador {...pag} />
 
       {items > 0 && (
         <div className="carrito">

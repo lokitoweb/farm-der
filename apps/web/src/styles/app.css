@@ -1612,6 +1612,9 @@ textarea.field__input { resize: vertical; min-height: 90px; font-size: 0.75rem; 
 .kpi__icon svg { width: 22px; height: 22px; }
 .kpi__value { grid-column: 2; }
 .kpi__foot { grid-column: 2; }
+/* Misma altura en toda la fila aunque la tarjeta venga envuelta (col-3, botón) o tenga una nota menos. */
+.grid > * > .kpi:only-child, .kpi-boton, .kpi-boton > .kpi { height: 100%; }
+.kpi { align-content: center; }
 .kpi:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--kpi) 30%, var(--dm-tarjeta-borde)); box-shadow: 0 2px 4px rgba(16, 24, 40, 0.05), 0 14px 28px -10px color-mix(in srgb, var(--kpi) 35%, transparent); }
 .kpi:hover .kpi__icon { transform: scale(1.08) rotate(-4deg); background: var(--kpi); color: #FFFFFF; }
 
@@ -2503,3 +2506,12 @@ html[data-modo="oscuro"] :is(.btn--secondary, .field__input) { box-shadow: none;
   select:not([multiple]) option::checkmark { color: var(--dm-primario); }
   select:not([multiple]) option:disabled { opacity: .45; }
 }
+
+/* Catálogo: categorías a la izquierda y buscador a la derecha en una sola franja; en pantallas angostas el buscador baja a todo el ancho. */
+.catalogo__barra { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.catalogo__barra > .chips { flex: 1 1 auto; min-width: 0; }
+.catalogo__barra > .search { flex: 0 1 300px; }
+@media (max-width: 640px) { .catalogo__barra > .search { flex-basis: 100%; } }
+/* auto-fill: con pocos resultados las tarjetas guardan su tamaño en lugar de estirarse a todo el ancho. */
+.catalogo__rejilla { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
+@media (max-width: 640px) { .catalogo__rejilla { grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); } }
