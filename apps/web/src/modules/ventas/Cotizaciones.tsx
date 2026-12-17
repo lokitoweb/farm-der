@@ -96,15 +96,22 @@ function NuevaCotizacion({ onCerrar, onCreada }: { onCerrar: () => void; onCread
       <div className="form form--compacto">
         {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
         <div className="form__fila">
-          <select className="field__input" value={cli.tipoDoc} onChange={(e) => setCli({ ...cli, tipoDoc: e.target.value })} aria-label="Tipo de documento"><option value="-">Sin documento</option><option>DNI</option><option>CE</option><option>RUC</option></select>
-          <input className="field__input" value={cli.numero} disabled={cli.tipoDoc === '-'} onChange={(e) => setCli({ ...cli, numero: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '') })} placeholder="Número" />
-          <input className="field__input" value={cli.nombre} onChange={(e) => setCli({ ...cli, nombre: e.target.value })} placeholder="Nombre o razón social" />
+          <label className="field field--corto"><span className="field__label">Documento</span>
+            <select className="field__input" value={cli.tipoDoc} onChange={(e) => setCli({ ...cli, tipoDoc: e.target.value })}><option value="-">Sin documento</option><option>DNI</option><option>CE</option><option>RUC</option></select></label>
+          <label className="field field--corto"><span className="field__label">Número</span>
+            <input className="field__input" value={cli.numero} disabled={cli.tipoDoc === '-'} onChange={(e) => setCli({ ...cli, numero: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '') })} placeholder={cli.tipoDoc === 'RUC' ? '11 dígitos' : cli.tipoDoc === '-' ? '—' : '8 dígitos'} /></label>
+          <label className="field field--ancho"><span className="field__label">Cliente</span>
+            <input className="field__input" value={cli.nombre} onChange={(e) => setCli({ ...cli, nombre: e.target.value })} placeholder="Nombre o razón social" /></label>
         </div>
         <div className="form__fila">
-          <input className="field__input" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="WhatsApp con código de país (51…)" inputMode="tel" />
-          <input className="field__input" type="number" min={1} max={90} value={dias} onChange={(e) => setDias(e.target.value)} placeholder="Días de vigencia (por defecto en Parámetros)" />
+          <label className="field"><span className="field__label">WhatsApp</span>
+            <input className="field__input" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="51 987 654 321" inputMode="tel" /></label>
+          <label className="field field--corto"><span className="field__label">Vigencia (días)</span>
+            <input className="field__input" type="number" min={1} max={90} value={dias} onChange={(e) => setDias(e.target.value)} placeholder="Según Parámetros" /></label>
         </div>
-        <div className="pos__buscar" style={{ height: 42 }}><Icon name="search" size={16} /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Busca un producto o una fórmula…" /></div>
+        <label className="field"><span className="field__label">Agregar producto o fórmula</span>
+          <div className="field__grupo field__grupo--icono"><Icon name="search" size={16} />
+            <input className="field__input" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Escribe el nombre o el código…" /></div></label>
         {busca.trim() && (
           <ul className="receta-items">
             {cat.productos.slice(0, 6).map((p) => <li key={p.id} className="is-clickable" onClick={() => { setLineas((l) => [...l, { productoId: p.id, descripcion: p.nombre, cantidad: 1, precio: p.precio, precioLibre: false, descuento: 0 }]); setBusca(''); }}>
@@ -127,7 +134,8 @@ function NuevaCotizacion({ onCerrar, onCreada }: { onCerrar: () => void; onCread
               </tr>))}</tbody>
           </table></div>
         )}
-        <input className="field__input" maxLength={500} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observación (opcional)" />
+        <label className="field"><span className="field__label">Observación <small className="t-muted">(opcional)</small></span>
+          <input className="field__input" maxLength={500} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Aparece en la cotización impresa" /></label>
       </div>
     </Dialogo>
   );

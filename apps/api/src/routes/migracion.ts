@@ -110,6 +110,12 @@ export async function rutasMigracion(app: FastifyInstance) {
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Envía entre 1 y 3000 filas.'));
     const creados: Array<{ fila: number; nombre: string }> = [];
     const errores: Array<{ fila: number; nombre: string; motivo: string }> = [];
+    // Los productos terminados del catálogo entran en «Por clasificar» (la crea la migración 101; aquí se
+    // repone si alguien la borró, p. ej. una semilla que vacía categorías). Solo quien puede editar maestros.
+    if (entidad === 'catalogo' && req.usuario!.permisos.has('maestros.editar')) {
+      await q(`INSERT INTO core.categoria (id, nombre, orden, codigo) SELECT 'POR_CLASIFICAR', 'Por clasificar', 99, 'POR_CLASIFICAR'
+               WHERE NOT EXISTS (SELECT 1 FROM core.categoria WHERE id = 'POR_CLASIFICAR' OR upper(codigo) = 'POR_CLASIFICAR')`);
+    }
     for (const x of await cuerpos(entidad, p.data.filas)) {
       if ('error' in x) { errores.push({ fila: x.fila, nombre: x.nombre, motivo: x.error }); continue; }
       const r = await app.inject({ method: 'POST', url: `/api/v1${x.ruta}`, payload: x.cuerpo as object, remoteAddress: req.ip,

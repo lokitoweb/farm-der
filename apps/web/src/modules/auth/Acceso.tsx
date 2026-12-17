@@ -28,7 +28,9 @@ type Paso =
 const iniciales = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 
 export function Acceso({ onSesion }: { onSesion: () => void }) {
-  const esDev = import.meta.env.DEV;
+  // Usuarios de la semilla y «admin» precargado: solo en el servidor de desarrollo abierto en esta misma PC.
+  // Por un dominio o un túnel nunca se muestran (no se publican nombres de usuario).
+  const esDev = import.meta.env.DEV && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   const [paso, setPaso] = useState<Paso>({ tipo: 'credenciales' });
   const [empresas, setEmpresas] = useState<EmpresaPublica[]>([]);
   const [empresa, setEmpresa] = useState<string | null>(() => empresaRecordada());
@@ -150,11 +152,7 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
 
       <main className="ingreso__lado">
         <div className="ingreso__caja">
-          <div className="ingreso__barra" aria-hidden>
-            <span className="ingreso__barra-icono"><Icon name="mortar" size={13} /></span>
-            <span>Inicio de sesión</span>
-            <i /><i /><i />
-          </div>
+          <div className="ingreso__sello" aria-hidden><Icon name="mortar" size={22} /></div>
           <header className="ingreso__cabeza">
             <h1>{titulo}</h1>
             <p>{subtitulo}</p>
@@ -401,9 +399,9 @@ function PanelMarca() {
           ))}
         </ol>
         <ul className="ingreso__beneficios">
-          <li><Icon name="flask" size={16} /> Fórmulas magistrales, lotes y vencimientos</li>
-          <li><Icon name="store" size={16} /> Multiempresa y multiagencia en una sola plataforma</li>
-          <li><Icon name="shield" size={16} /> Permisos por rol y auditoría inmutable</li>
+          <li><span><Icon name="flask" size={18} /></span><b>Fórmulas magistrales</b><small>Lotes, vencimientos y etiqueta</small></li>
+          <li><span><Icon name="store" size={18} /></span><b>Multiempresa</b><small>Varias agencias, una plataforma</small></li>
+          <li><span><Icon name="shield" size={18} /></span><b>Seguro y auditado</b><small>Permisos por rol, bitácora inmutable</small></li>
         </ul>
       </div>
 

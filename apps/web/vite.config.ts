@@ -20,7 +20,8 @@ export default defineConfig({
     allowedHosts: ['.trycloudflare.com', '.cfargotunnel.com', '.lhr.life', '.pinggy.link', '.pinggy.online', '.pinggy.io', '.pinggy-free.link', '.pinggy.net', '.serveo.net', '.serveousercontent.com'],
     // OneDrive crea carpetas *.tmpdir al sincronizar; si Vite las vigila, el proceso cae con EBUSY.
     watch: {
-      ignored: ['**/*.tmpdir/**', '**/node_modules/**', '**/.pnpm-store/**', '**/dist/**'],
+      // Las carpetas dist/ se ignoran, salvo la de los tokens de diseño: si no, un cambio en tokens.json no llega a la web.
+      ignored: ['**/*.tmpdir/**', '**/node_modules/**', '**/.pnpm-store/**', (p: string) => /[\\/]dist[\\/]/.test(p) && !/packages[\\/]tokens[\\/]dist/.test(p)],
     },
   },
 });

@@ -8,6 +8,7 @@ import { CAMPOS } from './Dialogo';
  * - F2 Nuevo (botón «Nuevo…/Registrar…/Agregar…» del encabezado), F3 o Ctrl+F Buscar,
  *   F10 o Ctrl+S Guardar (botón principal de la ventana abierta, o «Guardar…» de la pantalla).
  * - ↑ ↓ recorren las filas de una tabla; Enter abre la fila (lo hace cada tabla).
+ * - En un buscador con resultados debajo (lista .receta-items), ↓ baja a los resultados, ↑ ↓ se mueven y Enter elige.
  */
 const VISIBLE = (el: HTMLElement) => el.getClientRects().length > 0;
 const ventana = () => [...document.querySelectorAll<HTMLElement>('.dialogo')].pop() ?? null;
@@ -33,7 +34,25 @@ function alPresionar(e: KeyboardEvent) {
   const v = ventana();
   const ctrl = e.ctrlKey && !e.shiftKey;
 
+  // Resultados de un buscador: ↓ desde el campo baja al primero; ↑ ↓ entre ellos; Enter elige; ↑ en el primero vuelve al campo.
+  const items = (z: ParentNode) => [...z.querySelectorAll<HTMLElement>('.receta-items li.is-clickable')].filter(VISIBLE);
+  if (t instanceof HTMLLIElement && t.matches('.receta-items li.is-clickable')) {
+    if (e.key === 'Enter') { e.preventDefault(); t.click(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const lista = items(t.closest('.dialogo, .content') ?? document), i = lista.indexOf(t);
+      const otro = lista[i + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (otro) { otro.tabIndex = -1; otro.focus(); }
+      else if (e.key === 'ArrowUp') (t.closest('.dialogo, .content')?.querySelector<HTMLElement>('[data-buscador], .field__grupo--icono input') ?? null)?.focus();
+      return;
+    }
+  }
   if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey) return siguienteCampo(e, t);
+  if (e.key === 'ArrowDown' && t instanceof HTMLInputElement && !t.matches('[role=combobox], [type=number]')) {
+    const zona = t.closest('.dialogo, .content');
+    const primero = zona && items(zona).find((li) => t.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING);
+    if (primero) { e.preventDefault(); primero.tabIndex = -1; primero.focus(); return; }
+  }
 
   // Filas de tabla con el teclado
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && t instanceof HTMLTableRowElement && t.tabIndex >= 0) {
@@ -62,6 +81,17 @@ function alPresionar(e: KeyboardEvent) {
   }
 }
 
+/** Al elegir un resultado (clic o Enter), el cursor vuelve al buscador que está antes de la lista, para seguir agregando. */
+function alElegir(e: MouseEvent) {
+  const li = (e.target as HTMLElement).closest?.<HTMLElement>('.receta-items li.is-clickable');
+  const zona = li?.closest('.dialogo, .content');
+  if (!li || !zona) return;
+  const buscador = [...zona.querySelectorAll<HTMLInputElement>('input:not([type=number]):not([type=checkbox])')]
+    .filter((i) => i.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
+  setTimeout(() => { if (buscador?.isConnected && !zona.contains(document.activeElement)) { buscador.focus(); buscador.select(); } }, 0);
+}
+
 export function activarTecladoEscritorio() {
   document.addEventListener('keydown', alPresionar);
+  document.addEventListener('click', alElegir);
 }
