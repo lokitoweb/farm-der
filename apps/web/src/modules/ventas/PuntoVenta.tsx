@@ -244,7 +244,7 @@ export function PuntoVenta() {
         <div className="pos__comprobante">
           <div className="segmentado segmentado--sm pos__tipos" role="group" aria-label="Comprobante">
             {(['BOLETA', 'FACTURA', 'NOTA_PEDIDO', ...(puede('pos.cortesia') ? ['CORTESIA'] : [])] as Comp[]).map((t) => (
-              <button key={t} type="button" className={comp === t ? 'is-activo' : ''} aria-pressed={comp === t}
+              <button key={t} type="button" className={comp === t ? 'is-activo' : ''} aria-pressed={comp === t} title={t === 'NOTA_PEDIDO' ? 'Nota de pedido' : undefined}
                 onClick={() => { setComp(t); if (t === 'FACTURA') setCli((c) => ({ ...c, tipoDoc: 'RUC' })); }}>
                 {t === 'NOTA_PEDIDO' ? 'Nota de pedido' : t === 'CORTESIA' ? 'Cortesía' : t === 'BOLETA' ? 'Boleta' : 'Factura'}</button>))}
           </div>

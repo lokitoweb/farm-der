@@ -216,17 +216,20 @@ input, select, textarea { font-family: inherit; }
 
 /* ---------------- Segmentado ---------------- */
 
-.segmented {
+/* Control segmentado (pestañas de vista y botones de opción): un solo aspecto para .segmented (componente Segmentado) y .segmentado (botones sueltos). */
+.segmented, .segmentado {
   display: inline-flex; padding: 2px; gap: 1px;
   background: var(--dm-neutral-100); border: 1px solid var(--dm-border-subtle);
   border-radius: var(--dm-radius-sm);
 }
-.segmented__item {
+.segmented__item, .segmentado > button {
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
   padding: 5px 11px; border-radius: 4px; font-size: 0.8125rem; font-weight: 550;
   color: var(--dm-text-muted); transition: background 120ms ease, color 120ms ease;
 }
-.segmented__item:hover { color: var(--dm-text-primary); }
-.segmented__item.is-active { background: var(--dm-surface-card); color: var(--dm-text-primary); box-shadow: var(--dm-shadow-xs); }
+.segmentado--sm > button { padding: 3px 9px; }
+.segmented__item:hover, .segmentado > button:hover { color: var(--dm-text-primary); }
+.segmented__item.is-active, .segmentado > button.is-active, .segmentado > button.is-activo { background: var(--dm-surface-card); color: var(--dm-primario-texto); font-weight: 600; box-shadow: var(--dm-shadow-xs); }
 
 /* ---------------- Buscador ---------------- */
 
@@ -1048,9 +1051,6 @@ textarea.field__input { resize: vertical; min-height: 90px; font-size: 0.75rem; 
 .equilibrio { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .equilibrio b { font-size: 1.75rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .equilibrio > span { font-size: 0.75rem; color: var(--dm-text-muted); }
-.segmentado { display: inline-flex; padding: 3px; border-radius: 5px; background: var(--dm-cream-100, #F6F1EA); gap: 2px; }
-.segmentado button { padding: 6px 12px; border-radius: 4px; font-size: 0.75rem; font-weight: 600; color: var(--dm-text-muted); }
-.segmentado button.is-active { background: var(--dm-surface-card); color: var(--dm-text-primary); box-shadow: var(--dm-shadow-xs); }
 .form--dialogo { margin-top: 4px; }
 .field__ayuda { font-size: 0.6875rem; color: var(--dm-text-muted); margin-top: 4px; }
 .form__acciones--centro { justify-content: center; padding: 14px; margin: 0; }
@@ -2219,8 +2219,6 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .atencion__unidad { width: 92px; }
 .atencion__quitar { margin-left: auto; color: var(--dm-text-muted); padding: 4px; border-radius: 4px; }
 .atencion__quitar:hover { color: var(--dm-state-danger); background: var(--dm-state-danger-bg); }
-.segmentado--sm button { padding: 4px 10px; }
-.segmentado button.is-activo { background: var(--dm-surface-card); color: var(--dm-primario-texto); box-shadow: var(--dm-shadow-xs); }
 .atencion__archivos { display: flex; align-items: center; gap: 8px; padding: 14px; border-radius: 6px; border: 1.5px dashed var(--dm-border-strong);
   font-size: .8rem; color: var(--dm-text-secondary); cursor: pointer; }
 .atencion__archivos:hover { border-color: var(--dm-primario); background: var(--dm-primario-suave); }
@@ -2269,11 +2267,14 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 /* ---------------- Punto de venta ---------------- */
 .pos { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; align-items: start; min-height: calc(100vh - 120px); }
 @media (max-width: 1100px) { .pos { grid-template-columns: 1fr; } }
-.pos__barra { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-.pos__buscar { flex: 1; min-width: 260px; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border-radius: 6px; background: var(--dm-surface-card);
+/* Buscador y pestañas en una sola franja y con la misma altura (40 px), como la barra de un programa de escritorio. */
+.pos__barra { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; margin-bottom: 12px; }
+.pos__barra > .segmented { flex: none; height: 40px; }
+.pos__barra > .segmented > .segmented__item { padding: 0 14px; }
+.pos__buscar { flex: 1; min-width: 260px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: var(--dm-radius-sm); background: var(--dm-surface-card);
   border: 1.5px solid var(--dm-border-default); color: var(--dm-text-muted); }
 .pos__buscar:focus-within { border-color: var(--dm-primario); box-shadow: var(--dm-shadow-ring); }
-.pos__buscar input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 1rem; color: var(--dm-text-primary); }
+.pos__buscar input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 0.9375rem; color: var(--dm-text-primary); }
 .pos__grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .pos-prod { position: relative; display: grid; gap: 4px; padding: 10px; border-radius: 6px; text-align: left; background: var(--dm-surface-card); border: 1px solid var(--dm-border-subtle);
   box-shadow: var(--dm-shadow-xs); transition: transform .12s, box-shadow .12s, border-color .12s; min-height: 210px; }
@@ -2312,8 +2313,9 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .pos-linea__quitar { color: var(--dm-text-muted); padding: 4px; border-radius: 4px; }
 .pos-linea__quitar:hover { color: var(--dm-state-danger); background: var(--dm-state-danger-bg); }
 .pos__comprobante { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--dm-border-subtle); }
+/* Comprobantes en una sola línea: cada botón toma el ancho de su texto y reparte el sobrante; si el carrito se angosta, se recorta y no se parte. */
 .pos__tipos { display: flex; width: 100%; }
-.pos__tipos button { flex: 1; }
+.pos__tipos > button { flex: 1 1 auto; height: 30px; padding: 0 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pos__cliente { display: flex; gap: 6px; }
 .pos__cliente select { width: 130px; }
 .pos__totales { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--dm-border-subtle); }
