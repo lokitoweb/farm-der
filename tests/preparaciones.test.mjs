@@ -106,7 +106,14 @@ test('consumo: FEFO sin vencidos, tolerancia con justificación y FV limitado po
   const lotes = JSON.parse(sql(`SELECT lotes FROM core.orden_preparacion_consumo WHERE orden_id = '${prepId}' AND insumo_id = '${azufre}'`));
   assert.deepEqual(lotes.map((l) => l.lote), ['AZ-CERCA', 'AZ-LEJOS'], 'trazabilidad de lotes');
   assert.ok(Number(sql(`SELECT costo_total FROM core.orden_preparacion WHERE id = '${prepId}'`)) > 0);
-  assert.equal((await pedir(prod, 'GET', `/preparaciones/${prepId}/etiqueta`)).s, 409, 'sin firma del Q.F. no hay etiqueta');
+  const previa = await pedir(prod, 'GET', `/preparaciones/${prepId}/etiqueta`);
+  assert.equal(previa.s, 200, 'se ve antes de la firma');
+  assert.equal(previa.b.sinFirma, true);
+  const detalle = (await pedir(prod, 'GET', `/preparaciones/${prepId}`)).b.consumo;
+  assert.equal(detalle.find((x) => x.insumoId === azufre).porcentaje, 2, 'el detalle dice el % de la receta, no solo gramos');
+  assert.equal(detalle.find((x) => x.modo === 'CSP').porcentaje, null);
+  assert.equal(previa.b.qf, 'FALTA FIRMA DEL Q.F.', 'no lleva el nombre de un químico que no firmó');
+  assert.equal((await pedir(prod, 'POST', `/preparaciones/${prepId}/etiqueta/impresiones`, { copias: 1 })).s, 409, 'sin firma del Q.F. no se imprime');
   assert.equal((await pedir(prod, 'POST', `/preparaciones/${prepId}/anular`, { motivo: 'Ya consumida' })).s, 409, 'con consumo no se anula');
 });
 

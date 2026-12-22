@@ -92,6 +92,11 @@ function alElegir(e: MouseEvent) {
 }
 
 export function activarTecladoEscritorio() {
+  // La rueda del mouse sobre un campo numérico enfocado cambiaba su valor sin querer (un 3 % pasaba a 5 %): ahora solo desplaza la pantalla.
+  document.addEventListener('wheel', () => {
+    const a = document.activeElement;
+    if (a instanceof HTMLInputElement && a.type === 'number') a.blur();
+  }, { capture: true, passive: true });
   document.addEventListener('keydown', alPresionar);
   document.addEventListener('click', alElegir);
 }

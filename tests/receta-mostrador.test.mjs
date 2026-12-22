@@ -80,7 +80,8 @@ test('venta mixta a clientes varios: receta de la bebé + producto; la entrega y
   assert.equal(sql(`SELECT cliente_nombre FROM core.comprobante WHERE id = '${v.b.comprobanteId}'`), 'CLIENTES VARIOS', 'el paciente no se vuelve cliente');
   assert.equal(sql(`SELECT paciente_id FROM core.venta WHERE id = '${v.b.id}'`), bebe);
   assert.equal(estado(primera.preparacionId), 'PREPARADA', 'cobrada, sin entregar');
-  assert.equal((await pedir(ven, 'GET', `/preparaciones/${primera.preparacionId}/etiqueta`)).s, 409);
+  assert.equal((await pedir(ven, 'GET', `/preparaciones/${primera.preparacionId}/etiqueta`)).b.sinFirma, true, 'el vendedor la ve');
+  assert.equal((await pedir(ven, 'POST', `/preparaciones/${primera.preparacionId}/etiqueta/impresiones`, { copias: 1 })).s, 409, 'pero no se imprime sin firma');
   assert.equal((await vender([{ preparacionId: primera.preparacionId, cantidad: 1, precio: 20 }], 20, { pacienteId: bebe })).b.codigo, 'YA_VENDIDA');
   assert.ok(!(await pedir(ven, 'GET', '/pos/preparaciones')).b.some((x) => x.id === primera.preparacionId), 'sale de «por cobrar»');
   assert.equal((await pedir(ven, 'POST', `/pos/recetas/${primera.preparacionId}/descartar`, { motivo: 'ya cobrada' })).s, 409);
@@ -88,6 +89,7 @@ test('venta mixta a clientes varios: receta de la bebé + producto; la entrega y
   assert.equal((await pedir(sup, 'POST', `/preparaciones/${primera.preparacionId}/verificar`, { clave: 'dermofarm', aprobado: true, checklist: check })).s, 200);
   assert.equal(estado(primera.preparacionId), 'ENTREGADA', 'al firmar una receta ya cobrada queda entregada');
   const e = (await pedir(ven, 'GET', `/preparaciones/${primera.preparacionId}/etiqueta`)).b;
+  assert.equal(e.sinFirma, false);
   assert.equal(e.precioLetras, 'BJ', 'S/ 20 en letras');
   assert.equal(e.composicion, `AZUFRE ${suf} 2% + ACIDO SALICILICO ${suf} 3%`);
 });

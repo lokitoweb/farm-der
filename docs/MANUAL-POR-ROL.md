@@ -10,7 +10,7 @@ agencia (Configuración y Seguridad → Roles y permisos). Arriba a la derecha s
      mismo. «Crear receta» pide base y cantidad, 1 a 4 sustancias con su %, envase y precio; al registrarla entra sola a la venta.
      Si ya vino antes, «Replicar» en su historial copia la receta y puedes cambiar el precio. «Descartar» quita una mal digitada.
    - La receta es del paciente; el comprobante puede ir a clientes varios, a él («Usar datos del paciente»), al apoderado o a una empresa.
-   - Se puede cobrar antes de la firma del Q.F.; la etiqueta y la entrega esperan esa firma (Parámetros → preparacion_exige_firma_qf).
+   - Se puede cobrar antes de la firma del Q.F.; al registrar, la etiqueta se abre sola para revisarla; imprimirla y entregar esperan esa firma (Parámetros → preparacion_exige_firma_qf).
    - Comprobante: Boleta (desde S/ 700 pide documento), Factura (RUC, razón social y dirección), Nota de pedido
      (interna, se convierte después) o Cortesía (solo con permiso).
    - Pago mixto: agrega medios; Yape, Plin, tarjeta y transferencia piden el número de operación.

@@ -412,13 +412,16 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     if (!o) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La preparación no existe.'));
     const consumo = await q<Record<string, string>>(
       `SELECT c.id, c.insumo_id AS "insumoId", i.nombre AS insumo, c.modo, c.es_activo AS "esActivo", c.cantidad_teorica AS teorica, c.cantidad_real AS real,
-              c.unidad, c.costo_unitario AS "costoUnitario", c.lotes FROM core.orden_preparacion_consumo c JOIN core.insumo i ON i.id = c.insumo_id
+              c.unidad, c.costo_unitario AS "costoUnitario", c.lotes,
+              (SELECT fc.valor FROM core.formula_componente fc JOIN core.orden_preparacion o ON o.formula_id = fc.formula_id
+                WHERE o.id = c.orden_id AND fc.insumo_id = c.insumo_id AND fc.modo = 'PORCENTAJE' AND c.modo = 'PORCENTAJE' LIMIT 1) AS porcentaje
+         FROM core.orden_preparacion_consumo c JOIN core.insumo i ON i.id = c.insumo_id
         WHERE c.orden_id = $1 ORDER BY c.id`, [id]);
     const impresiones = await q(`SELECT e.copias, e.motivo, e.impreso_en AS "impresoEn", u.nombre AS usuario FROM core.etiqueta_impresion e
                                    JOIN core.usuario u ON u.id = e.usuario_id WHERE e.orden_id = $1 ORDER BY e.impreso_en`, [id]);
     return proyectarCostos(req.usuario!, {
       ...o, cantidadTotal: num(o.cantidadTotal as string), precio: o.precio === null ? null : num(o.precio as string), costoInsumos: num(o.costoInsumos as string), costoManoObra: num(o.costoManoObra as string), costoTotal: num(o.costoTotal as string),
-      consumo: consumo.map((c) => ({ ...c, id: Number(c.id), teorica: num(c.teorica), real: c.real === null ? null : num(c.real), costoUnitario: c.costoUnitario === null ? null : num(c.costoUnitario) })),
+      consumo: consumo.map((c) => ({ ...c, id: Number(c.id), porcentaje: c.porcentaje === null ? null : num(c.porcentaje), teorica: num(c.teorica), real: c.real === null ? null : num(c.real), costoUnitario: c.costoUnitario === null ? null : num(c.costoUnitario) })),
       impresiones,
     });
   });
@@ -549,7 +552,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
   });
 
   /* ----------------------------------------------------------------- etiqueta */
-  // Datos de la etiqueta 80 × 45 mm (informe §5.2). Solo de preparaciones verificadas por el Q.F.
+  // Datos de la etiqueta 80 × 45 mm (informe §5.2). Desde que está preparada se puede ver; imprimirla exige la firma del Q.F.
   app.get('/preparaciones/:id/etiqueta', { preHandler: autenticar }, async (req, reply) => {
     if (!puedeVer(req, reply)) return;
     const { id } = req.params as { id: string };
@@ -563,7 +566,8 @@ export async function rutasPreparaciones(app: FastifyInstance) {
          CROSS JOIN core.negocio n LEFT JOIN core.paciente p ON p.id = o.paciente_id
          LEFT JOIN core.usuario up ON up.id = o.preparador_id LEFT JOIN core.usuario uq ON uq.id = o.qf_id WHERE o.id = $1`, [id]);
     if (!o) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La preparación no existe.'));
-    if (o.estado !== 'VERIFICADA' && o.estado !== 'ENTREGADA') return reply.code(409).send(error(409, 'SIN_VERIFICACION', 'La etiqueta se emite solo después de la verificación del Q.F.'));
+    const sinFirma = o.estado === 'PREPARADA';
+    if (!sinFirma && o.estado !== 'VERIFICADA' && o.estado !== 'ENTREGADA') return reply.code(409).send(error(409, 'SIN_VERIFICACION', 'La etiqueta existe desde que la preparación está hecha y no fue rechazada.'));
     const comps = await componentesDe(String(o.formula_id));
     const params = Object.fromEntries((await q<{ clave: string; valor: string }>(
       "SELECT clave, valor FROM core.parametro WHERE clave IN ('etiqueta_mostrar_telefono','etiqueta_ancho_mm','etiqueta_alto_mm','etiqueta_clave_precio','etiqueta_qf_responsable')")).map((x) => [x.clave, x.valor]));
@@ -583,7 +587,8 @@ export async function rutasPreparaciones(app: FastifyInstance) {
       via: `APLICACIÓN: ${String(o.via_aplicacion)}`,
       paciente: o.paciente ?? '', telefono: params.etiqueta_mostrar_telefono === 'true' ? (o.telefono ?? '') : '',
       indicaciones: o.indicaciones ?? '', ff: o.ff, fv: o.fv, conservacion: o.conservacion, advertencias: o.advertencias,
-      qf: o.qf ? `Q.F. ${o.qf}${o.cqfp ? ` · CQFP ${o.cqfp}` : ''}` : params.etiqueta_qf_responsable ? `Q.F. ${params.etiqueta_qf_responsable.replace(/^Q\.?\s*F\.?\s*/i, '')}` : '', pao: o.pao_meses ? `${o.pao_meses}M` : null,
+      sinFirma,
+      qf: sinFirma ? 'FALTA FIRMA DEL Q.F.' : o.qf ? `Q.F. ${o.qf}${o.cqfp ? ` · CQFP ${o.cqfp}` : ''}` : params.etiqueta_qf_responsable ? `Q.F. ${params.etiqueta_qf_responsable.replace(/^Q\.?\s*F\.?\s*/i, '')}` : '', pao: o.pao_meses ? `${o.pao_meses}M` : null,
       negocio: o.negocio, claim: o.claim,
       tamano: { anchoMm: num(params.etiqueta_ancho_mm ?? '80') || 80, altoMm: num(params.etiqueta_alto_mm ?? '45') || 45 },
       sinWhatsapp: !enlace,

@@ -12,7 +12,7 @@ import { CSS_ETIQUETA, htmlEtiqueta, imprimirEtiquetas, type DatosEtiqueta } fro
 type Estado = 'PENDIENTE' | 'EN_PREPARACION' | 'PREPARADA' | 'VERIFICADA' | 'RECHAZADA' | 'ENTREGADA' | 'ANULADA';
 interface Fila { id: string; codigo: string; numero: string; tipo: 'DEMANDA' | 'ANTICIPADA'; estado: Estado; cantidadTotal: string; unidad: string; unidades: number;
   fechaVencimiento: string | null; creadoEn: string; formula: string; formulaCodigo: string; version: number; paciente: string | null; receta: string | null; agencia: string; preparador: string | null; qf: string | null }
-interface Consumo { id: number; insumoId: string; insumo: string; modo: string; esActivo: boolean; teorica: number; real: number | null; unidad: string; costoUnitario?: number | null; lotes: Array<{ lote: string; venceEn: string | null; cantidad: number }> }
+interface Consumo { id: number; insumoId: string; insumo: string; modo: string; esActivo: boolean; porcentaje: number | null; teorica: number; real: number | null; unidad: string; costoUnitario?: number | null; lotes: Array<{ lote: string; venceEn: string | null; cantidad: number }> }
 export interface Detalle { id: string; codigo: string; numero: string; tipo: string; estado: Estado; cantidadTotal: number; unidad: string; unidades: number; indicaciones: string; lote: string | null;
   fechaElaboracion: string | null; fechaVencimiento: string | null; checklist: Record<string, unknown>; observacionCalidad: string; verificadoEn: string | null; motivoAnulacion: string;
   costoInsumos?: number; costoManoObra?: number; costoTotal?: number; formula: string; formulaCodigo: string; version: number; formaFarmaceutica: string; instrucciones: string;
@@ -130,7 +130,7 @@ export function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: {
   const yaImpresa = det.impresiones.length > 0;
 
   useEffect(() => {
-    if (det.estado !== 'VERIFICADA' && det.estado !== 'ENTREGADA') return;
+    if (!['PREPARADA', 'VERIFICADA', 'ENTREGADA'].includes(det.estado)) return;
     api<DatosEtiqueta>(`/preparaciones/${det.id}/etiqueta`).then(setEtiqueta).catch((e: Error) => setError(e.message));
   }, [det.id, det.estado]);
 
@@ -139,7 +139,7 @@ export function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: {
     try { await fn(); await onCambio(); } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar.'); } finally { setTrabajando(false); }
   };
   const imprimir = () => hacer(async () => {
-    if (!etiqueta) return;
+    if (!etiqueta || etiqueta.sinFirma) return;
     const n = Math.max(1, Math.min(500, Number(copias) || 1));
     await api(`/preparaciones/${det.id}/etiqueta/impresiones`, { method: 'POST', body: { copias: n, motivo } });
     imprimirEtiquetas(etiqueta, n);
@@ -168,9 +168,10 @@ export function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: {
         <div className="ficha__bloque">
           <p className="ficha__titulo"><Icon name="flask" size={15} /> Insumos {det.estado === 'EN_PREPARACION' ? '— registra lo que usaste' : ''}</p>
           <div className="table-wrap table-wrap--densa"><table className="table">
-            <thead><tr><th>Insumo</th><th className="t-right">Teórico</th><th className="t-right">Real</th><th>Lotes</th>{verCosto && <th className="t-right">Costo</th>}</tr></thead>
+            <thead><tr><th>Insumo</th><th className="t-right">Receta</th><th className="t-right">Debe llevar</th><th className="t-right">Se usó</th><th>Lotes</th>{verCosto && <th className="t-right">Costo</th>}</tr></thead>
             <tbody>{det.consumo.map((c) => (
-              <tr key={c.id}><td>{c.insumo}{c.esActivo && <> <Insignia tono="info">activo</Insignia></>}<br /><small className="t-muted">{c.modo === 'CSP' ? 'c.s.p.' : c.modo.toLowerCase()}</small></td>
+              <tr key={c.id}><td>{c.insumo}{c.esActivo && <> <Insignia tono="info">activo</Insignia></>}</td>
+                <td className="t-right t-nowrap"><b>{c.porcentaje != null ? `${n4(c.porcentaje)} %` : c.modo === 'CSP' ? 'c.s.p.' : '—'}</b></td>
                 <td className="t-right">{n4(c.teorica)} {c.unidad.toLowerCase()}</td>
                 <td className="t-right">{det.estado === 'EN_PREPARACION' && mia && puede('produccion.ejecutar')
                   ? <input className="field__input" style={{ width: 96, textAlign: 'right' }} type="number" min="0" step="any" value={reales[c.id]} onChange={(e) => setReales((r) => ({ ...r, [c.id]: e.target.value }))} aria-label={`Consumo real de ${c.insumo}`} />
@@ -217,14 +218,18 @@ export function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: {
             {etiqueta.sinWhatsapp && <p className="form__error"><Icon name="alert" size={14} /> La agencia no tiene WhatsApp: la etiqueta sale sin QR (Agencias → WhatsApp).</p>}
             <style>{CSS_ETIQUETA}</style>
             <div className="etiqueta-previa" dangerouslySetInnerHTML={{ __html: htmlEtiqueta(etiqueta) }} />
-            <div className="acciones-fila acciones-fila--campo" style={{ marginTop: 10 }}>
+            {etiqueta.sinFirma ? (
+              <p className="form__error" style={{ marginTop: 10 }}><Icon name="alert" size={14} /> {mia && puede('produccion.verificar')
+                ? 'Así saldrá. Para imprimirla, marca la verificación de calidad y firma con tu contraseña, aquí arriba.'
+                : 'Así saldrá. Para imprimirla falta la firma del químico farmacéutico: que entre con su usuario y la firme en Producción → Preparaciones.'}</p>
+            ) : <div className="acciones-fila acciones-fila--campo" style={{ marginTop: 10 }}>
               <label className="field field--fijo"><span className="field__label">Copias</span>
                 <input className="field__input" style={{ width: 80 }} type="number" min="1" max="500" value={copias} onChange={(e) => setCopias(e.target.value)} /></label>
               {yaImpresa && <label className="field"><span className="field__label">Motivo de la reimpresión</span>
                 <input className="field__input" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Mínimo 5 caracteres" /></label>}
               <Boton variant="primary" icono="download" disabled={trabajando || (yaImpresa && (!puede('etiquetas.reimprimir') || motivo.trim().length < 5))} onClick={() => void imprimir()}>
                 {yaImpresa ? 'Reimprimir' : 'Imprimir'}</Boton>
-            </div>
+            </div>}
             {det.impresiones.length > 0 && <p className="field__ayuda">{det.impresiones.map((i) => `${fechaHora(i.impresoEn)} · ${i.usuario} · ${i.copias} copia(s)${i.motivo ? ` · ${i.motivo}` : ''}`).join(' | ')}</p>}
           </div>
         )}

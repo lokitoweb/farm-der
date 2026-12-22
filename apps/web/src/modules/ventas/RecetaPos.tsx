@@ -127,8 +127,10 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
     }
     const p = (await recargar()).find((x) => x.id === r.preparacionId);
     if (p) agregar(p);
-    setAviso(`${r.codigo} registrada y agregada a la venta.${r.estado === 'PREPARADA' ? ' Puedes cobrarla ya; la etiqueta y la entrega esperan la firma del Q.F.' : ''}${extra}`);
+    setAviso(`${r.codigo} registrada y agregada a la venta.${r.estado === 'PREPARADA' ? ' Puedes cobrarla ya; imprimir la etiqueta y entregar esperan la firma del Q.F.' : ''}${extra}`);
     void cargarHistorial(paciente.id);
+    // La etiqueta con lo recién registrado se abre sola: nadie tiene que ir a buscarla.
+    void verDetalle(r.preparacionId);
     setTrabajando(false);
   };
   const verDetalle = (id: string) => api<Det>(`/preparaciones/${id}`).then(setDet).catch((e) => setError(mensaje(e, 'No se pudo abrir la preparación.')));
@@ -175,7 +177,7 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
                     {h.estado === 'PREPARADA' && <Insignia tono="warn">Falta la firma del Q.F.</Insignia>}{!h.vendida && <> <Insignia tono="info">Sin cobrar</Insignia></>}</td>
                   <td className="t-right t-nowrap">{h.precio !== null ? money(h.precio) : '—'}</td>
                   <td className="t-right t-nowrap">
-                    <Boton size="sm" variant="ghost" onClick={() => void verDetalle(h.id)}>{h.estado !== 'PREPARADA' ? 'Etiqueta' : puede('produccion.verificar') ? 'Firmar' : 'Ver'}</Boton>
+                    <Boton size="sm" variant="ghost" onClick={() => void verDetalle(h.id)}>{h.estado === 'PREPARADA' && puede('produccion.verificar') ? 'Firmar' : 'Etiqueta'}</Boton>
                     {crea && <Boton size="sm" icono="sync" disabled={!h.composicion || !paciente.consentimientoDatos} title={h.composicion ? 'Crea una receta igual; puedes cambiar lo que quieras' : 'Usa una fórmula maestra: repítela desde Recetas médicas'} onClick={() => abrirReceta(h)}>Replicar</Boton>}
                   </td>
                 </tr>))}</tbody>
