@@ -20,7 +20,7 @@ const Vehiculo = z.object({
 
 // Unidades tomadas en pedidos vivos y lo que queda: lo ofrecido menos lo tomado, sin pasar del stock libre.
 const VENDIDAS = `coalesce((SELECT sum(d.cantidad) FROM core.pedido_detalle d JOIN core.pedido k ON k.id = d.pedido_id WHERE d.promocion_id = x.id AND k.estado NOT IN ('CANCELADO','RECHAZADO')), 0)`;
-// Lo que queda de la oferta sin pasar del pan libre (stock − apartado − vencido).
+// Lo que queda de la oferta sin pasar del producto libre (stock − apartado − vencido).
 const DISPONIBLE = `greatest(least(core.stock_libre(p.id), coalesce(x.cantidad - ${VENDIDAS}, core.stock_libre(p.id))), 0)`;
 
 const hoyLima = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
@@ -33,7 +33,7 @@ const Promocion = z.object({
   hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   activa: z.boolean().default(true),
   avisar: z.boolean().default(false),
-  // Unidades que se ofrecen (10 panes en oferta); vacío = hasta agotar el stock del producto.
+  // Unidades que se ofrecen (10 unidades en oferta); vacío = hasta agotar el stock del producto.
   cantidad: z.number().int().positive().max(100_000).nullable().default(null),
 }).refine((d) => d.hasta >= d.desde, { message: 'La fecha final no puede ser anterior a la inicial.', path: ['hasta'] });
 
@@ -121,7 +121,7 @@ export async function rutasDespacho(app: FastifyInstance) {
   const avisarPromocion = async (d: z.infer<typeof Promocion>, id: string) => {
     const cuentas = await q<{ id: string }>(`SELECT u.id FROM core.usuario u JOIN core.cliente c ON c.id = u.cliente_id WHERE u.estado = 'ACTIVO' AND c.estado = 'ACTIVO'`);
     const pedible = (await uno<{ valor: string }>("SELECT valor FROM core.parametro WHERE clave = 'ofertas_pedido_cliente'"))?.valor === 'true';
-    // Cuánto queda de verdad (oferta limitada o pan libre), como pidió el ingeniero: «de S/ 1 a 0.80, me quedan 10».
+    // Cuánto queda de verdad (oferta limitada o producto libre), como pidió el ingeniero: «de S/ 1 a 0.80, me quedan 10».
     const queda = Math.floor(num((await uno<{ n: string }>(`SELECT ${DISPONIBLE} n FROM core.promocion x JOIN core.producto p ON p.id = x.producto_id WHERE x.id = $1`, [id]))?.n ?? '0'));
     const normal = num((await uno<{ p: string }>('SELECT precio_con_igv p FROM core.producto WHERE id = $1', [d.productoId]))?.p ?? '0');
     await notificar(cuentas.map((u) => ({ usuarioId: u.id })), { tipo: 'promocion', titulo: d.titulo,

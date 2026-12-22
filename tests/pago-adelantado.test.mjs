@@ -26,7 +26,7 @@ let ven, alm, adm, productoId, clienteId;
 const deuda = () => Number(sql(`SELECT coalesce(sum(saldo), 0) FROM core.cuenta_por_cobrar WHERE cliente_id = '${clienteId}' AND estado IN ('PENDIENTE','PARCIAL')`));
 const pedidoDe = async (codigo) => (await api(ven, 'GET', '/pedidos')).b.find((x) => x.codigo === codigo);
 
-/** Pedido de 10 panes a S/ 2.00 (S/ 20), confirmado. */
+/** Pedido de 10 unidades a S/ 2.00 (S/ 20), confirmado. */
 async function confirmado() {
   const p = (await api(ven, 'POST', '/pedidos', { clienteId, items: [{ productoId, cantidad: 10 }], fechaEntrega: manana() })).b;
   assert.ok(p?.codigo, JSON.stringify(p));
@@ -45,7 +45,7 @@ async function despachar(p) {
 before(async () => {
   [ven, alm, adm] = await Promise.all(['cmedina', 'jramos', 'lbermudez'].map(login));
   productoId = sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, anticipacion_horas)
-    SELECT 'PA-${sufijo}', 'Pan adelanto ${sufijo}', id, 2.00, 'ACTIVO', 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
+    SELECT 'PA-${sufijo}', 'Crema adelanto ${sufijo}', id, 2.00, 'ACTIVO', 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
   assert.equal((await api(alm, 'POST', '/inventario/productos', { productoId, cantidad: 100, motivoTipo: 'DEVOLUCION', motivo: 'Stock de prueba' })).s, 200);
   clienteId = sql(`WITH c AS (INSERT INTO core.cliente (codigo, nombre, limite_credito, condicion_pago) VALUES ('PA-${sufijo}', 'Cliente adelanto ${sufijo}', 0, 'CONTADO') RETURNING id) SELECT id FROM c`);
 });

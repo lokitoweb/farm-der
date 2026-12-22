@@ -22,8 +22,8 @@ let ven, alm, productoId, clienteId;
 before(async () => {
   [ven, alm] = await Promise.all(['cmedina', 'jramos'].map((u) => login(u)));
   productoId = sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, anticipacion_horas)
-    SELECT 'PP-${sufijo}', 'Pan pedido ${sufijo}', id, 1.20, 'ACTIVO', 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
-  // 10 panes en stock (devolución = ingreso con kárdex).
+    SELECT 'PP-${sufijo}', 'Crema pedido ${sufijo}', id, 1.20, 'ACTIVO', 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
+  // 10 unidades en stock (devolución = ingreso con kárdex).
   assert.equal((await api(alm, 'POST', '/inventario/productos', { productoId, cantidad: 10, motivoTipo: 'DEVOLUCION', motivo: 'Stock de prueba' })).s, 200);
   clienteId = sql(`WITH c AS (INSERT INTO core.cliente (codigo, nombre, limite_credito) VALUES ('CP-${sufijo}', 'Cliente pedidos ${sufijo}', 0) RETURNING id) SELECT id FROM c`);
 });

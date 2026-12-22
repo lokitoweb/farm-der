@@ -319,7 +319,7 @@ class _PedidosState extends State<Pedidos> {
     }
   }
 
-  /// «Completar con stock»: solo si el almacén ya tiene el pan libre (sin lo apartado ni lo vencido). Un pedido de producción
+  /// «Completar con stock»: solo si el almacén ya tiene el producto libre (sin lo apartado ni lo vencido). Un pedido de producción
   /// pasa a Listo al grabar la producción en la Hoja; este atajo es para cuando a la hoja le faltó y sobra de otro lote.
   bool _alcanzaStock(Map<String, dynamic> p) {
     if (p['esOferta'] == true) return false;
@@ -391,7 +391,7 @@ class _PedidosState extends State<Pedidos> {
           Text(dinero(_n(p['total'])), style: estiloDisplay.copyWith(fontSize: 18)),
         ]),
         if (p['esOferta'] == true) const Padding(padding: EdgeInsets.only(top: 6),
-            child: Text('Venta de stock: pan ya producido y apartado; no pasa por producción.', style: TextStyle(fontSize: 12.5, color: DmColors.textMuted))),
+            child: Text('Venta de stock: producto ya elaborado y apartado; no pasa por producción.', style: TextStyle(fontSize: 12.5, color: DmColors.textMuted))),
         if ((estado == 'CONFIRMADO' || estado == 'EN_PRODUCCION') && p['esOferta'] != true) const Padding(padding: EdgeInsets.only(top: 6),
             child: Text('Pasa a Listo al grabar la producción en la Hoja de producción.', style: TextStyle(fontSize: 12.5, color: DmColors.textMuted))),
         if (p['factura'] is Map) Padding(padding: const EdgeInsets.only(top: 8), child: OutlinedButton.icon(

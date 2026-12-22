@@ -303,7 +303,7 @@ export async function rutasDatos(app: FastifyInstance) {
           horasHombreLote: num(pr.horas_hombre_lote), horasHornoLote: num(pr.horas_horno_lote),
           reservado: num(pr.reservado), disponible: num(pr.libre), vencido: num(pr.vencido), anticipacionHoras: Number(pr.anticipacion_horas),
           imagenUrl: pr.imagen_id ? `/archivos/${pr.imagen_id}` : null,
-          // Producto intermedio (sub-receta): produce un insumo; no se vende ni sale en el catálogo.
+          // Producto intermedio (intermedio): produce un insumo; no se vende ni sale en el catálogo.
           insumoId: pr.insumo_id ?? null,
           pesoFinalG: pr.peso_final_g === null ? null : num(pr.peso_final_g),
           unidadesLote: pr.unidades_lote === null ? null : Number(pr.unidades_lote),

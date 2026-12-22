@@ -210,8 +210,8 @@ export function Produccion() {
               <CampoFecha min={hoy()} value={nueva.entrega} onChange={(v) => setNueva({ ...nueva, entrega: v })} /></label>
             <label className="field field--ancho"><span className="field__label">Criterio de preparación</span>
               <select className="field__input" value={nueva.criterio} onChange={(e) => setNueva({ ...nueva, criterio: e.target.value as 'PROPORCIONAL' })}>
-                <option value="PROPORCIONAL">Proporcional: sale exacto lo que pides (puede ser media masa)</option>
-                <option value="LOTES_COMPLETOS">Lotes completos: se redondea a masas enteras (puede sobrar pan)</option>
+                <option value="PROPORCIONAL">Proporcional: sale exacto lo que pides (puede ser medio lote)</option>
+                <option value="LOTES_COMPLETOS">Lotes completos: se redondea a lotes enteros (puede sobrar producto)</option>
               </select></label>
             {req && (
               <div className="field--ancho">
@@ -220,7 +220,7 @@ export function Produccion() {
                   <div><span>Lotes equivalentes</span><b>{num2(req.lotesEquivalentes)}</b></div>
                   <div><span>Lotes a preparar</span><b>{num2(req.lotes)}</b></div>
                   <div><span>Unidades que se obtendrán</span><b>{num2(req.unidadesObtenidas)}</b></div>
-                  <div><span>Masa total</span><b>{num2(req.masaKg)} kg</b></div>
+                  <div><span>Peso total</span><b>{num2(req.masaKg)} kg</b></div>
                   {verCosto && <div><span>Costo de insumos</span><b>S/ {req.costoInsumos.toFixed(2)}</b></div>}
                 </div>
                 <table className="table table--compacta">
@@ -236,7 +236,7 @@ export function Produccion() {
         )}
       </Dialogo>
 
-      <Dialogo abierto={cerrar !== null} titulo={`Cerrar ${cerrar?.op.codigo ?? ''}`} descripcion="Unidades buenas al almacén de panes a su costo real; la merma queda registrada con su motivo."
+      <Dialogo abierto={cerrar !== null} titulo={`Cerrar ${cerrar?.op.codigo ?? ''}`} descripcion="Unidades buenas al almacén de productos a su costo real; la merma queda registrada con su motivo."
         onCerrar={() => setCerrar(null)}
         acciones={<><Boton onClick={() => setCerrar(null)}>Cancelar</Boton>
           <Boton variant="primary" onClick={() => void cerrarOp()} disabled={ocupado || !(Number(cerrar?.buenas) >= 0) || cerrar?.buenas === ''}>Cerrar orden</Boton></>}>
@@ -256,9 +256,9 @@ export function Produccion() {
                 <input className="field__input" maxLength={200} placeholder="Opcional" value={cerrar.motivo} onChange={(e) => setCerrar({ ...cerrar, motivo: e.target.value })} /></label>
             </>}
             <label className="field"><span className="field__label">Horas hombre reales</span>
-              <input className="field__input" type="number" min="0" step="0.1" placeholder="Vacío = estándar del pan" value={cerrar.horasHombre} onChange={(e) => setCerrar({ ...cerrar, horasHombre: e.target.value })} /></label>
-            <label className="field"><span className="field__label">Horas de horno reales</span>
-              <input className="field__input" type="number" min="0" step="0.1" placeholder="Vacío = estándar del pan" value={cerrar.horasHorno} onChange={(e) => setCerrar({ ...cerrar, horasHorno: e.target.value })} /></label>
+              <input className="field__input" type="number" min="0" step="0.1" placeholder="Vacío = estándar del producto" value={cerrar.horasHombre} onChange={(e) => setCerrar({ ...cerrar, horasHombre: e.target.value })} /></label>
+            <label className="field"><span className="field__label">Horas de equipo reales</span>
+              <input className="field__input" type="number" min="0" step="0.1" placeholder="Vacío = estándar del producto" value={cerrar.horasHorno} onChange={(e) => setCerrar({ ...cerrar, horasHorno: e.target.value })} /></label>
           </div>
         )}
       </Dialogo>
@@ -271,7 +271,7 @@ export function Produccion() {
           <input className="field__input" autoFocus maxLength={200} value={anular.motivo} onChange={(e) => setAnular({ ...anular, motivo: e.target.value })} /></label>}
       </Dialogo>
 
-      <Dialogo abierto={presu !== null} titulo="Presupuesto de un pedido" descripcion="Panes a preparar (redondeo hacia arriba), masa, harina, consumo por insumo y costo, sin crear la orden."
+      <Dialogo abierto={presu !== null} titulo="Presupuesto de un pedido" descripcion="Unidades a preparar (redondeo hacia arriba), peso, base, consumo por insumo y costo, sin crear la orden."
         onCerrar={() => setPresu(null)} acciones={<Boton onClick={() => setPresu(null)}>Cerrar</Boton>}>
         {presu && (
           <div className="form form--2col form--dialogo">
@@ -279,22 +279,22 @@ export function Produccion() {
               <select className="field__input" value={presu.productoId} onChange={(e) => setPresu({ ...presu, productoId: e.target.value, res: null })}>
                 {productosConReceta.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
               </select></label>
-            <label className="field"><span className="field__label">Panes buenos que se necesitan</span>
+            <label className="field"><span className="field__label">Unidades buenas que se necesitan</span>
               <input className="field__input" type="number" min="1" step="1" value={presu.cantidad} onChange={(e) => setPresu({ ...presu, cantidad: e.target.value })} /></label>
             <label className="field"><span className="field__label">Merma (%)</span>
               <input className="field__input" type="number" min="0" max="90" step="0.1" placeholder="Vacío = la de la receta" value={presu.merma} onChange={(e) => setPresu({ ...presu, merma: e.target.value })} /></label>
             {presu.res && Number(presu.cantidad) > 0 && (
               <div className="field--ancho">
                 <div className="calculo-op">
-                  <div><span>Panes a preparar</span><b>{num(presu.res.panesAPreparar)}</b></div>
+                  <div><span>Unidades a preparar</span><b>{num(presu.res.panesAPreparar)}</b></div>
                   <div><span>Lotes</span><b>{num2(presu.res.lotes)}</b></div>
-                  <div><span>Masa total</span><b>{num2(presu.res.masaKg)} kg</b></div>
-                  <div><span>Harina total</span><b>{num2(presu.res.harinaKg)} kg</b></div>
+                  <div><span>Peso total</span><b>{num2(presu.res.masaKg)} kg</b></div>
+                  <div><span>Base total</span><b>{num2(presu.res.harinaKg)} kg</b></div>
                   {verCosto && <div><span>Costo estimado</span><b>S/ {presu.res.costoEstimado.toFixed(2)}</b></div>}
                   {verCosto && <div><span>Margen estimado</span><b>{pct(presu.res.margenEstimado)}</b></div>}
                 </div>
                 <table className="table table--compacta">
-                  <thead><tr><th>Insumo</th><th className="t-right">% panadero</th><th className="t-right">Consumo</th>{verCosto && <th className="t-right">Costo</th>}<th /></tr></thead>
+                  <thead><tr><th>Insumo</th><th className="t-right">% sobre la base</th><th className="t-right">Consumo</th>{verCosto && <th className="t-right">Costo</th>}<th /></tr></thead>
                   <tbody>{presu.res.insumos.map((x) => (
                     <tr key={x.insumo}><td>{x.insumo}</td><td className="t-right t-muted">{x.pctPanadero !== null ? pct(x.pctPanadero) : '—'}</td>
                       <td className="t-right">{num2(x.consumo)} {x.unidad}</td>{verCosto && <td className="t-right">S/ {x.costo.toFixed(2)}</td>}

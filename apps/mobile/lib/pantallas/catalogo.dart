@@ -156,7 +156,7 @@ class _CatalogoState extends State<Catalogo> {
                 Expanded(child: TextField(
                   onChanged: (v) => setState(() => _buscar = v),
                   textInputAction: TextInputAction.search,
-                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search, size: 20), hintText: 'Buscar pan', isDense: true,
+                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search, size: 20), hintText: 'Buscar producto', isDense: true,
                       contentPadding: EdgeInsets.symmetric(vertical: 12)),
                 )),
                 const SizedBox(width: 8),
@@ -229,8 +229,8 @@ class _CatalogoState extends State<Catalogo> {
           Expanded(
             child: filtrados.isEmpty
                 ? SingleChildScrollView(child: productos.isEmpty
-                    ? const VacioMensaje('Todavía no hay panes a la venta. Vuelve más tarde.', icono: Icons.bakery_dining_outlined)
-                    : VacioMensaje(_buscar.trim().isEmpty ? 'No hay panes en esta categoría' : 'No hay panes con ese nombre', icono: Icons.search_off))
+                    ? const VacioMensaje('Todavía no hay unidades a la venta. Vuelve más tarde.', icono: Icons.medication_outlined)
+                    : VacioMensaje(_buscar.trim().isEmpty ? 'No hay unidades en esta categoría' : 'No hay unidades con ese nombre', icono: Icons.search_off))
                 : GridView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
                     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 230, mainAxisSpacing: 14, crossAxisSpacing: 14, childAspectRatio: 0.78),

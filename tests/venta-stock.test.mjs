@@ -1,6 +1,6 @@
 // node tests/correr.mjs tests/venta-stock.test.mjs  (API de pruebas con la semilla)
 // Respuestas del ingeniero a la propuesta «pedidos de producción y ventas de stock» (25-nov-2026):
-// venta de stock con precio por línea y aprobación del Gerente, pan por lote con vencimiento (lo vencido no se vende
+// venta de stock con precio por línea y aprobación del Gerente, producto por lote con vencimiento (lo vencido no se vende
 // y se retira), ofertas que el cliente solo ve, factura de SUNAT en PDF, reclamos, turno de la hoja, direcciones elegidas.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,7 +38,7 @@ function prepararPan(vencido, vigente) {
   return { id, marca, precio: Number(sql(`SELECT precio_con_igv FROM core.producto WHERE id = '${id}'`)) };
 }
 
-test('Pan por lote: lo vencido no cuenta como libre, la venta de stock respeta lo libre y pide aprobación al rebajar', async () => {
+test('Crema por lote: lo vencido no cuenta como libre, la venta de stock respeta lo libre y pide aprobación al rebajar', async () => {
   const ven = await login('cmedina'), ger = await login('osquilcate'), desp = await login('jramos');
   const vende = ven; // despacha quien vende (ventas.registrar); Almacén retira lo vencido
   const { id, marca, precio } = prepararPan(7, 20);
@@ -68,7 +68,7 @@ test('Pan por lote: lo vencido no cuenta como libre, la venta de stock respeta l
   assert.equal(sinAprob.s, 422, JSON.stringify(sinAprob.b));
   assert.equal(sinAprob.b.codigo, 'REQUIERE_APROBACION');
 
-  // Al precio de lista no pide nada: nace Listo, aparta el pan y no entra a la hoja de producción.
+  // Al precio de lista no pide nada: nace Listo, aparta el producto y no entra a la hoja de producción.
   const reservadoAntes = Number(sql(`SELECT reservado FROM core.producto WHERE id = '${id}'`));
   const v1 = await api(ven, 'POST', '/pedidos/stock', { clienteId: cliente, items: [{ productoId: id, cantidad: 5, precio }] });
   assert.equal(v1.s, 201, JSON.stringify(v1.b));
@@ -98,7 +98,7 @@ test('Pan por lote: lo vencido no cuenta como libre, la venta de stock respeta l
   assert.equal(lote('VEN'), 7, 'el lote vencido sigue intacto');
   assert.equal(vigentes(), vigAntes - 4, 'salió de lotes vigentes (FEFO entre los que no vencieron)');
 
-  // Retiro de vencidos: merma por vencimiento; ya no queda pan vencido de este producto.
+  // Retiro de vencidos: merma por vencimiento; ya no queda producto vencido de este producto.
   const r = await api(desp, 'POST', '/lotes-producto/retirar-vencidos', { productoIds: [id] });
   assert.equal(r.s, 200, JSON.stringify(r.b));
   assert.ok(r.b.unidades >= 7);
@@ -219,21 +219,21 @@ test('Factura de SUNAT: se sube en PDF al pedido y solo su cliente (o el persona
   assert.equal((await fetch(B + `/pedidos/${ped}/factura`, { headers: { Authorization: 'Bearer ' + prod } })).status, 404, 'sin pedidos.ver no existe');
 });
 
-test('Reclamos: el cliente registra, la panadería responde y resuelve, todo con seguimiento', async () => {
+test('Reclamos: el cliente registra, la farmacia responde y resuelve, todo con seguimiento', async () => {
   const cli = await login('mfernandez'), ven = await login('cmedina');
   assert.equal((await api(ven, 'POST', '/reclamos', { tipo: 'PRODUCTO', descripcion: 'El personal no registra reclamos.' })).s, 403);
   const ped = sql(`SELECT codigo FROM core.pedido WHERE cliente_id = '${CLIENTE()}' ORDER BY creado_en DESC LIMIT 1`);
-  const r = await api(cli, 'POST', '/reclamos', { tipo: 'FALTANTE', descripcion: 'Llegaron 45 panes y pedí 50.', pedido: ped });
+  const r = await api(cli, 'POST', '/reclamos', { tipo: 'FALTANTE', descripcion: 'Llegaron 45 unidades y pedí 50.', pedido: ped });
   assert.equal(r.s, 201, JSON.stringify(r.b));
   assert.match(r.b.codigo, /^RCL-\d{4}-\d{6}$/);
-  assert.equal((await api(cli, 'POST', `/reclamos/${r.b.codigo}/seguimiento`, { mensaje: 'Lo cierro yo', estado: 'CERRADO' })).s, 403, 'el estado lo cambia la panadería');
+  assert.equal((await api(cli, 'POST', `/reclamos/${r.b.codigo}/seguimiento`, { mensaje: 'Lo cierro yo', estado: 'CERRADO' })).s, 403, 'el estado lo cambia la farmacia');
 
   const resp = await api(ven, 'POST', `/reclamos/${r.b.codigo}/seguimiento`, { mensaje: 'Revisamos el despacho.' });
   assert.equal(resp.b.estado, 'EN_PROCESO');
-  const res = await api(ven, 'POST', `/reclamos/${r.b.codigo}/seguimiento`, { mensaje: 'Le reponemos 5 panes mañana.', estado: 'RESUELTO' });
+  const res = await api(ven, 'POST', `/reclamos/${r.b.codigo}/seguimiento`, { mensaje: 'Le reponemos 5 unidades mañana.', estado: 'RESUELTO' });
   assert.equal(res.b.estado, 'RESUELTO');
   const det = await api(cli, 'GET', `/reclamos/${r.b.codigo}`);
-  assert.equal(det.b.resolucion, 'Le reponemos 5 panes mañana.');
+  assert.equal(det.b.resolucion, 'Le reponemos 5 unidades mañana.');
   assert.equal(det.b.seguimiento.length, 2);
   // El cliente responde a un resuelto: se reabre.
   assert.equal((await api(cli, 'POST', `/reclamos/${r.b.codigo}/seguimiento`, { mensaje: 'No llegaron los 5.' })).b.estado, 'EN_PROCESO');

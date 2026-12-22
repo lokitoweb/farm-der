@@ -813,7 +813,7 @@ const REPORTES: Record<string, Reporte> = {
       const rend = num(r.unidades_esperadas) || num(r.rendimiento), neto = num(r.precio_con_igv) / (1 + num(r.igv || '0.18')), costo = num(r.costo_unitario), utilidad = neto - costo;
       return {
         filas: [
-          ...lineas.map((l) => ({ concepto: `${l.insumo} (${l.unidad})${l.pct_panadero !== null ? ` · ${(num(l.pct_panadero) * 100).toFixed(1)} % panadero` : ''}`, cantidad: num(l.cantidad) / rend, cpp: num(l.cpp), costo: num(l.cantidad) * num(l.cpp) / rend })),
+          ...lineas.map((l) => ({ concepto: `${l.insumo} (${l.unidad})${l.pct_panadero !== null ? ` · ${(num(l.pct_panadero) * 100).toFixed(1)} % sobre la base` : ''}`, cantidad: num(l.cantidad) / rend, cpp: num(l.cpp), costo: num(l.cantidad) * num(l.cpp) / rend })),
           { concepto: `Costo de insumos (incluye merma ${(num(r.merma_estandar) * 100).toFixed(1)} %)`, cantidad: null, cpp: null, costo: num(r.costo_con_merma) },
           { concepto: 'Mano de obra directa', cantidad: null, cpp: null, costo: num(r.mo_unitario) },
           { concepto: 'Costos indirectos (CIF)', cantidad: null, cpp: null, costo: num(r.cif_unitario) },
@@ -882,7 +882,7 @@ export async function rutasReportes(app: FastifyInstance) {
    * Dashboard gerencial en vivo (G-01 + G-02 + G-03 + G-09 + G-11 resumidos).
    * La web lo consulta cada 30 s; con la caché de 3 s el costo en la base es mínimo.
    */
-  // Punto de equilibrio: gastos del mes ÷ ganancia por unidad de cada pan. Los costos de producción ya están en el costo del pan: no se cuentan dos veces.
+  // Punto de equilibrio: gastos del mes ÷ ganancia por unidad de cada producto. Los costos de producción ya están en el costo del producto: no se cuentan dos veces.
   app.get('/analisis/punto-equilibrio', { preHandler: autenticar }, async (req, reply) => {
     if (!req.usuario!.permisos.has('costos.ver')) return reply.code(403).send(error(403, 'SIN_PERMISO', 'Falta el permiso costos.ver.'));
     const hoy = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);

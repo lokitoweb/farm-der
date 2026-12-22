@@ -9,7 +9,7 @@ import { actor, fallo, responder } from './almacen.js';
 /**
  * Catálogos administrables: tipos de documento de compra, medios de pago, tipos de insumo, unidades,
  * presentaciones de compra y de venta, y bancos.
- * Las reglas salen de los atributos de cada fila (crédito fiscal, n.° de operación, caja chica, harina, familia),
+ * Las reglas salen de los atributos de cada fila (crédito fiscal, n.° de operación, caja chica, base, familia),
  * no del código del valor: el Administrador puede agregar o desactivar valores sin cambiar el sistema.
  */
 

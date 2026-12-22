@@ -33,7 +33,7 @@ const gasto = (monto, medio, extra = {}) => {
 
 before(async () => {
   [adm, ven] = await Promise.all(['lbermudez', 'cmedina'].map(entrar));
-  assert.equal((await api(adm, 'POST', '/catalogos/cuentas-caja', { codigo: CTA, nombre: `Yape Panadería ${sufijo}`, tipo: 'BILLETERA', numero: '999888777', orden: 91 })).s, 201);
+  assert.equal((await api(adm, 'POST', '/catalogos/cuentas-caja', { codigo: CTA, nombre: `Yape Farmacia ${sufijo}`, tipo: 'BILLETERA', numero: '999888777', orden: 91 })).s, 201);
   assert.equal((await api(adm, 'POST', '/caja-grande/movimientos', { tipo: 'SALDO_INICIAL', cuenta: CTA, monto: 300 })).s, 201);
   // El fondo de la caja chica sale del efectivo de caja grande: una caja fuerte propia con saldo (la base limpia de CI casi no tiene).
   assert.equal((await api(adm, 'POST', '/catalogos/cuentas-caja', { codigo: EF, nombre: `Caja fuerte ${sufijo}`, tipo: 'EFECTIVO', orden: 92 })).s, 201);

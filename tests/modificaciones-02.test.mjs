@@ -132,7 +132,7 @@ test('Del pedido a la cobranza: hoja de producción, cierre con lo real, despach
   param('tolerancia_produccion', '0.10');
   assert.equal(cerrada.s, 200, JSON.stringify(cerrada.b));
   assert.equal(cerrada.b.sinStock.length, 0);
-  assert.equal(stock(), stockAntes + pedido + 5, 'los panes reales entran al almacén');
+  assert.equal(stock(), stockAntes + pedido + 5, 'los productos reales entran al almacén');
   assert.ok(Number(sql(`SELECT sum(i.stock) FROM core.insumo i WHERE i.id IN (SELECT d.insumo_id FROM core.receta_detalle d JOIN core.receta r ON r.id = d.receta_id WHERE r.producto_id = '${prodA}')`)) < insumoAntes, 'los insumos se descargan al cerrar');
   assert.equal(sql(`SELECT estado FROM core.pedido WHERE codigo = '${p.b.codigo}'`), 'LISTO');
   assert.equal((await api(pro, 'POST', `/produccion/hojas/${cod}/cerrar`, { lineas })).s, 409, 'no se cierra dos veces');

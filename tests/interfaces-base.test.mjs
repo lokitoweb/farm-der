@@ -27,10 +27,10 @@ test('códigos: vacío = automático (CAT-, PRV-, ALM-, CIF-); escrito = manual 
   assert.equal(a.s, 201, JSON.stringify(a.b));
   limpiar.push(`DELETE FROM core.categoria WHERE id = '${a.b.id}'`);
   assert.match(a.b.codigo, /^CAT-\d{2,}$/);
-  const m = await api(adm, 'POST', '/categorias', { nombre: 'Manual ' + sufijo, codigo: 'pan-' + sufijo.toLowerCase() });
+  const m = await api(adm, 'POST', '/categorias', { nombre: 'Manual ' + sufijo, codigo: 'man-' + sufijo.toLowerCase() });
   limpiar.push(`DELETE FROM core.categoria WHERE id = '${m.b.id}'`);
-  assert.equal(m.b.codigo, 'PAN-' + sufijo, 'se guarda en mayúsculas');
-  assert.equal((await api(adm, 'POST', '/categorias', { nombre: 'Otra ' + sufijo, codigo: 'PAN-' + sufijo })).s, 409, 'código repetido');
+  assert.equal(m.b.codigo, 'MAN-' + sufijo, 'se guarda en mayúsculas');
+  assert.equal((await api(adm, 'POST', '/categorias', { nombre: 'Otra ' + sufijo, codigo: 'MAN-' + sufijo })).s, 409, 'código repetido');
 
   const p = await api(adm, 'POST', '/proveedores', { razonSocial: 'Prov código ' + sufijo });
   limpiar.push(`DELETE FROM core.proveedor WHERE id = '${p.b.id}'`);
@@ -41,7 +41,7 @@ test('códigos: vacío = automático (CAT-, PRV-, ALM-, CIF-); escrito = manual 
   limpiar.push(`DELETE FROM core.costo_indirecto WHERE id = '${cif.id}'`);
   assert.match(cif.codigo, /^CIF-\d{2,}$/);
   assert.equal(cif.clasificacion, 'VENTAS');
-  assert.equal(cif.categoria, 'GASTO', 'un costo de ventas no entra al costo del pan');
+  assert.equal(cif.categoria, 'GASTO', 'un costo de ventas no entra al costo del producto');
 });
 
 test('proveedor: RUC opcional y varias cuentas bancarias del catálogo', async () => {
@@ -58,7 +58,7 @@ test('proveedor: RUC opcional y varias cuentas bancarias del catálogo', async (
   assert.equal(sql(`SELECT count(*) FROM core.proveedor_cuenta WHERE proveedor_id = '${r.b.id}'`), '1', 'las cuentas se reemplazan');
 });
 
-test('presentación de venta: paquete x 6 con SKU y precio propio; descuenta 6 panes y 1 bolsa; anular devuelve ambos', async () => {
+test('presentación de venta: paquete x 6 con SKU y precio propio; descuenta 6 unidades y 1 bolsa; anular devuelve ambos', async () => {
   const adm = await login('lbermudez');
   // Bolsa (empaque) con stock y presentación de venta que la descarga.
   const bolsa = sql(`WITH i AS (INSERT INTO core.insumo (codigo, nombre, unidad, unidad_inventario, cpp, stock, minimo) VALUES ('BOL-${sufijo}', 'Bolsa 5x10 ${sufijo}', 'UNIDAD', 'UNIDAD', 0.1, 10, 0) RETURNING id) SELECT id FROM i`);
@@ -69,7 +69,7 @@ test('presentación de venta: paquete x 6 con SKU y precio propio; descuenta 6 p
   assert.equal((await api(adm, 'POST', '/catalogos/presentaciones-venta', { codigo: 'X' + pres, nombre: 'Mala', equivalencia: 2, insumoId: bolsa })).s, 422, 'insumo sin cantidad');
 
   const prod = sql('SELECT id FROM core.producto WHERE core.stock_libre(id) >= 20 AND insumo_id IS NULL AND estado = \'ACTIVO\' ORDER BY nombre LIMIT 1');
-  assert.ok(prod, 'hay un pan con stock en los datos de prueba');
+  assert.ok(prod, 'hay un producto con stock en los datos de prueba');
   const p = (await api(adm, 'GET', '/datos')).b.productos.find((x) => x.id === prod);
   const ficha = { nombre: p.nombre, categoriaId: p.categoriaId, unidad: p.unidad, precioConIgv: p.precioConIgv, estado: 'ACTIVO' };
   const skuPaq = '77' + nroUnico();
@@ -86,7 +86,7 @@ test('presentación de venta: paquete x 6 con SKU y precio propio; descuenta 6 p
   const bolsas0 = valor(`SELECT stock FROM core.insumo WHERE id = '${bolsa}'`);
   const v = await api(await login('cmedina'), 'POST', '/ventas', { items: [{ productoId: prod, cantidad: 2, presentacion: pres }], formaPago: 'EFECTIVO' });
   assert.equal(v.s, 201, JSON.stringify(v.b));
-  assert.equal(valor(`SELECT stock FROM core.producto WHERE id = '${prod}'`), stock0 - 12, '2 paquetes x 6 = 12 panes');
+  assert.equal(valor(`SELECT stock FROM core.producto WHERE id = '${prod}'`), stock0 - 12, '2 paquetes x 6 = 12 unidades');
   assert.equal(valor(`SELECT stock FROM core.insumo WHERE id = '${bolsa}'`), bolsas0 - 2, 'una bolsa por paquete');
   assert.equal(valor(`SELECT total_con_igv FROM core.venta WHERE codigo = '${v.b.codigo}'`), 96, '2 × S/ 48');
   assert.equal(sql(`SELECT presentacion_codigo || '|' || cantidad_presentacion::int || '|' || cantidad::int FROM core.venta_detalle d JOIN core.venta v ON v.id = d.venta_id WHERE v.codigo = '${v.b.codigo}'`), `${pres}|2|12`);
@@ -97,7 +97,7 @@ test('presentación de venta: paquete x 6 con SKU y precio propio; descuenta 6 p
 
   const an = await api(await login('lbermudez'), 'POST', `/ventas/${v.b.codigo}/anular`, { motivo: 'Prueba de presentaciones' });
   assert.equal(an.s, 200, JSON.stringify(an.b));
-  assert.equal(valor(`SELECT stock FROM core.producto WHERE id = '${prod}'`), stock0, 'los panes vuelven');
+  assert.equal(valor(`SELECT stock FROM core.producto WHERE id = '${prod}'`), stock0, 'los productos vuelven');
 
   // Todos los SKU usan el mismo catálogo: el paquete puede ser el SKU #1 y la unidad un SKU #2, sin repetir.
   limpiar.push(`UPDATE core.producto SET presentacion_codigo = 'UNID' WHERE id = '${prod}'`);
@@ -119,7 +119,7 @@ test('presentación de venta: paquete x 6 con SKU y precio propio; descuenta 6 p
 test('ajustar precio y anular producto: el anulado no se vende', async () => {
   const adm = await login('lbermudez');
   const cat = sql('SELECT id FROM core.categoria ORDER BY orden LIMIT 1');
-  const a = await api(adm, 'POST', '/productos', { nombre: 'Pan anular ' + sufijo, categoriaId: cat, unidad: 'UNIDAD', precioConIgv: 2 });
+  const a = await api(adm, 'POST', '/productos', { nombre: 'Crema anular ' + sufijo, categoriaId: cat, unidad: 'UNIDAD', precioConIgv: 2 });
   assert.equal(a.s, 201, JSON.stringify(a.b));
   limpiar.push(`DELETE FROM core.receta WHERE producto_id = '${a.b.id}'; DELETE FROM core.producto WHERE id = '${a.b.id}'`);
   const pr = await api(adm, 'PATCH', `/productos/${a.b.id}/precios`, { precioConIgv: 2.5 });
@@ -138,7 +138,7 @@ test('insumo: costo para fórmulas manual; la compra no lo cambia, sale en el in
   const adm = await login('lbermudez');
   const ger = await login('superadmin');
   assert.equal((await api(ger, 'PATCH', '/parametros/costo_insumo_formulas', { valor: 'MANUAL' })).s, 200);
-  const r = await api(adm, 'POST', '/insumos', { codigo: 'har-' + sufijo, nombre: 'Harina prueba ' + sufijo, tipo: 'HARINA', unidad: 'KG', minimo: 0, proveedor: '',
+  const r = await api(adm, 'POST', '/insumos', { codigo: 'har-' + sufijo, nombre: 'Crema base prueba ' + sufijo, tipo: 'HARINA', unidad: 'KG', minimo: 0, proveedor: '',
     presentacionCodigo: 'SACO50', precioCompra: 100 });
   assert.equal(r.s, 201, JSON.stringify(r.b));
   assert.equal(r.b.codigo, 'HAR-' + sufijo, 'código manual en mayúsculas');

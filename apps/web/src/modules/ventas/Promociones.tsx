@@ -23,9 +23,9 @@ export function Promociones() {
         { key: 'desde', label: 'Desde' }, { key: 'hasta', label: 'Hasta' }, { key: 'cantidad', label: 'Ofrecidas' }, { key: 'vendidas', label: 'Tomadas' }, { key: 'disponible', label: 'Quedan' }, { key: 'activa', label: 'Activa' },
       ]}
       campos={[
-        { key: 'titulo', label: 'Título', requerido: true, ancho: true, max: 80, placeholder: 'Ej.: Pan francés a mitad de precio' },
+        { key: 'titulo', label: 'Título', requerido: true, ancho: true, max: 80, placeholder: 'Ej.: Champú a mitad de precio' },
         { key: 'productoId', label: 'Producto', tipo: 'select', opciones: productos, ancho: true },
-        { key: 'precioConIgv', label: 'Precio de promoción por unidad, con IGV (S/)', tipo: 'numero', requerido: true, ayuda: 'Ej.: 10 panes a S/ 20 = S/ 2.00 por unidad' },
+        { key: 'precioConIgv', label: 'Precio de promoción por unidad, con IGV (S/)', tipo: 'numero', requerido: true, ayuda: 'Ej.: 10 unidades a S/ 20 = S/ 2.00 por unidad' },
         { key: 'cantidad', label: 'Unidades en oferta', tipo: 'numero', ayuda: 'Ej.: 10. Vacío = hasta agotar el stock del producto' },
         { key: 'desde', label: 'Desde', tipo: 'fecha', requerido: true },
         { key: 'hasta', label: 'Hasta', tipo: 'fecha', requerido: true, ayuda: 'Igual a «Desde» = solo hoy: vence sola al terminar el día' },

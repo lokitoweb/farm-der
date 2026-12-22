@@ -1,6 +1,6 @@
 // node --test tests/produccion-excel.test.mjs  (API en 127.0.0.1:3021 con la semilla)
 // Producción contra los casos de prueba del informe INF-TEC-001: CP-12 a CP-18 y CP-35.
-// Usa un pan y tres insumos propios (códigos únicos por ejecución): no toca los datos reales.
+// Usa un producto y tres insumos propios (códigos únicos por ejecución): no toca los datos reales.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -20,13 +20,13 @@ let sa, alm, pro, ger, productoId, harina, levadura;
 
 before(async () => {
   [sa, alm, pro, ger] = await Promise.all(['superadmin', 'jramos', 'rquispe', 'osquilcate'].map(login));
-  // Pan francés del modelo: 55 g de masa cruda, 3 % de merma; receta de 10 kg de harina.
+  // Loción de azufre del modelo: 55 g de preparación cruda, 3 % de merma; receta de 10 kg de base.
   const ids = sql(`WITH i AS (INSERT INTO core.insumo (codigo, nombre, unidad, cpp, tipo, equiv_kg) VALUES
-      ('TH-${sufijo}', 'Harina prueba ${sufijo}', 'KG', 2.80, 'HARINA', 1),
+      ('TH-${sufijo}', 'Crema base prueba ${sufijo}', 'KG', 2.80, 'HARINA', 1),
       ('TA-${sufijo}', 'Agua prueba ${sufijo}', 'L', 0, 'LIQUIDO', 1),
-      ('TL-${sufijo}', 'Levadura prueba ${sufijo}', 'KG', 7.859, 'LEVADURA', 1) RETURNING id, codigo),
+      ('TL-${sufijo}', 'Azufre prueba ${sufijo}', 'KG', 7.859, 'LEVADURA', 1) RETURNING id, codigo),
     p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, peso_masa_g, perdida_coccion, horas_hombre_lote, horas_horno_lote)
-      SELECT 'TP-${sufijo}', 'Pan prueba ${sufijo}', id, 0.35, 'ACTIVO', 55, 0.12, 1, 1 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id)
+      SELECT 'TP-${sufijo}', 'Crema prueba ${sufijo}', id, 0.35, 'ACTIVO', 55, 0.12, 1, 1 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id)
     SELECT (SELECT id FROM p) || ',' || (SELECT string_agg(codigo || '=' || id, ',' ORDER BY codigo) FROM i)`).split(',');
   productoId = ids[0];
   const mapa = Object.fromEntries(ids.slice(1).map((x) => x.split('=')));
@@ -34,14 +34,14 @@ before(async () => {
   const receta = await api(sa, 'PUT', `/recetas/${productoId}`, { rendimiento: 24, mermaEstandar: 0.03, lineas: [
     { insumoId: harina, cantidad: 10 }, { insumoId: mapa[`TA-${sufijo}`], cantidad: 5800, unidad: 'ML' }, { insumoId: levadura, cantidad: 584, unidad: 'G' }] });
   assert.equal(receta.s, 200, JSON.stringify(receta.b));
-  // CP-15: con 30 kg de harina en stock, una orden de 40 kg queda en FALTA.
+  // CP-15: con 30 kg de base en stock, una orden de 40 kg queda en FALTA.
   const { comprarInventario } = flujoCompras(api, login);
   await comprarInventario(harina, 30, 2.80);
   await comprarInventario(levadura, 10, 7.859);
   await comprarInventario(mapa[`TA-${sufijo}`], 100, 0.001);
 });
 
-test('CP-12/13/14/15: lotes completos y proporcional, consumo de harina y alerta FALTA', async () => {
+test('CP-12/13/14/15: lotes completos y proporcional, consumo de base y alerta FALTA', async () => {
   // Gerencia ve el costo; Producción recibe el mismo requerimiento sin soles (no tiene costos.ver).
   const lc = (await api(ger, 'GET', `/produccion/requerimiento?productoId=${productoId}&cantidad=1000&criterio=LOTES_COMPLETOS`)).b;
   const sinCosto = (await api(pro, 'GET', `/produccion/requerimiento?productoId=${productoId}&cantidad=1000&criterio=LOTES_COMPLETOS`)).b;
@@ -51,15 +51,15 @@ test('CP-12/13/14/15: lotes completos y proporcional, consumo de harina y alerta
   cerca(lc.unidadesObtenidas, 1155.9, 0.2, 'CP-12: unidades que se obtendrían');
   cerca(lc.masaKg, 65.536, 0.001, 'CP-12: masa total (kg)');
   const h = lc.insumos.find((i) => i.insumoId === harina);
-  cerca(h.necesario, 40, 0.001, 'CP-14: harina para 4 lotes (kg)');
-  cerca(h.costo, 112, 0.01, 'CP-14: costo de la harina (S/)');
+  cerca(h.necesario, 40, 0.001, 'CP-14: base para 4 lotes (kg)');
+  cerca(h.costo, 112, 0.01, 'CP-14: costo de la base (S/)');
   assert.equal(h.estado, 'FALTA', 'CP-15: 30 kg no alcanzan');
   cerca(h.saldo, -10, 0.001, 'CP-15: saldo');
   const pr = (await api(pro, 'GET', `/produccion/requerimiento?productoId=${productoId}&cantidad=1000&criterio=PROPORCIONAL`)).b;
   cerca(pr.lotes, 3.461, 0.001, 'CP-13: lotes proporcionales');
 });
 
-test('CP-16: presupuesto de 4,000 panes con 3 % de merma = 4,124 a preparar (redondeo hacia arriba)', async () => {
+test('CP-16: presupuesto de 4,000 unidades con 3 % de merma = 4,124 a preparar (redondeo hacia arriba)', async () => {
   const p = (await api(pro, 'GET', `/produccion/presupuesto?productoId=${productoId}&cantidad=4000&merma=0.03`)).b;
   assert.equal(p.panesAPreparar, 4124);
   assert.ok(p.panesAPreparar * (1 - 0.03) >= 4000, 'los 4,000 buenos quedan garantizados');
@@ -94,7 +94,7 @@ test('CP-17/18/35: requisición, salida al entregar, cierre con merma y varianza
     unidadesBuenas: 1100, unidadesMerma: 20, motivoMermaTipo: 'QUEMADO', horasHombreReal: 4, horasHornoReal: 4,
     consumoReal: [{ insumoId: levadura, cantidad: teoricaLev * 1.075 }] });
   assert.equal(cierre.s, 200, JSON.stringify(cierre.b));
-  cerca(stockPan() - antes, 1100, 0.001, 'CP-18: el stock de panes sube en las unidades buenas');
+  cerca(stockPan() - antes, 1100, 0.001, 'CP-18: el stock de productos sube en las unidades buenas');
   assert.equal(cierre.b.costoTotal, undefined, 'Producción no recibe el costo de la OP');
   const [costoTotal, costoUnitario] = sql(`SELECT costo_total || '|' || costo_unitario_real FROM core.orden_produccion WHERE codigo = '${op.b.codigo}'`).split('|').map(Number);
   cerca(costoUnitario, costoTotal / 1100, 0.0001, 'RN-28: costo unitario = costo de la OP ÷ unidades buenas');
@@ -103,7 +103,7 @@ test('CP-17/18/35: requisición, salida al entregar, cierre con merma y varianza
 
   const hoy = hoyLima();
   const v = (await api(ger, 'GET', `/reportes/P-02?desde=${hoy}&hasta=${hoy}&producto=${productoId}`)).b;
-  const lev = v.filas.find((f) => f.op === op.b.codigo && f.insumo.startsWith('Levadura'));
+  const lev = v.filas.find((f) => f.op === op.b.codigo && f.insumo.startsWith('Azufre'));
   cerca(lev.variacionPct, 0.075, 0.0001, 'CP-35: variación %');
   assert.equal(lev.estado, 'EXCESO');
 });
@@ -119,7 +119,7 @@ test('PRO-12: anular con motivo; con insumos entregados no se anula', async () =
   assert.equal((await api(pro, 'POST', `/ordenes-produccion/${op2.codigo}/anular`, { motivo: 'Pedido cancelado' })).s, 409);
 });
 
-// El pan y los insumos de prueba no quedan activos en las listas.
+// El producto y los insumos de prueba no quedan activos en las listas.
 after(() => sqlScript(`${ANULAR_COMPRAS_DE_PRUEBA}
   UPDATE core.producto SET estado = 'INACTIVO' WHERE codigo = 'TP-${sufijo}';
   UPDATE core.insumo SET activo = false WHERE codigo IN ('TH-${sufijo}', 'TA-${sufijo}', 'TL-${sufijo}');`));

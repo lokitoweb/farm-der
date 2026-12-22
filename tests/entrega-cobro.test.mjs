@@ -18,7 +18,7 @@ const manana = () => new Date(Date.now() - 5 * 3_600_000 + 86_400_000).toISOStri
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let ven, alm, ger, cli, productoId, clienteId;
 
-/** Pedido de 10 panes a S/ 2.00 (S/ 20) llevado hasta «Despachado». */
+/** Pedido de 10 unidades a S/ 2.00 (S/ 20) llevado hasta «Despachado». */
 async function despachado() {
   const p = (await api(ven, 'POST', '/pedidos', { clienteId, items: [{ productoId, cantidad: 10 }], fechaEntrega: manana() })).b;
   assert.equal((await api(ven, 'PATCH', `/pedidos/${p.codigo}/estado`, { estado: 'LISTO' })).s, 200);
@@ -33,7 +33,7 @@ async function despachado() {
 before(async () => {
   [ven, alm, ger] = await Promise.all(['cmedina', 'jramos', 'osquilcate'].map((u) => login(u)));
   productoId = sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, anticipacion_horas)
-    SELECT 'EC-${sufijo}', 'Pan entrega ${sufijo}', id, 2.00, 'ACTIVO', 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
+    SELECT 'EC-${sufijo}', 'Crema entrega ${sufijo}', id, 2.00, 'ACTIVO', 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
   assert.equal((await api(alm, 'POST', '/inventario/productos', { productoId, cantidad: 100, motivoTipo: 'DEVOLUCION', motivo: 'Stock de prueba' })).s, 200);
   // Cliente al CONTADO y sin línea: igual puede quedar debiendo al recibir (regla del dueño).
   clienteId = sql(`WITH c AS (INSERT INTO core.cliente (codigo, nombre, limite_credito, condicion_pago) VALUES ('EC-${sufijo}', 'Cliente entrega ${sufijo}', 0, 'CONTADO') RETURNING id) SELECT id FROM c`);

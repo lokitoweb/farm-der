@@ -1885,7 +1885,7 @@ html[data-marca="propuesta"] .field__aviso { color: var(--dm-state-danger); }
 html[data-marca="propuesta"] .btn--danger { color: #FFFFFF; }
 html[data-marca="propuesta"][data-modo="oscuro"] .btn--danger { color: #14100D; }
 
-/* Menú claro (Harina y terracota): texto oscuro y resaltes con el acento sobre crema. */
+/* Menú claro (Base y terracota): texto oscuro y resaltes con el acento sobre crema. */
 html[data-menu="claro"] .sidebar { border-right: 1px solid color-mix(in srgb, var(--dm-surface-menu) 80%, #000); }
 html[data-menu="claro"] :is(.sidebar__brand, .sidebar__foot) { border-color: rgba(0, 0, 0, 0.08); }
 html[data-menu="claro"] .navitem:hover { background: rgba(0, 0, 0, 0.05); color: var(--dm-text-menu); }

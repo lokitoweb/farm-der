@@ -14,7 +14,7 @@ String _cuando(String iso) {
 }
 
 /// Reclamos (pedido del ingeniero). El cliente los registra (con su pedido y una foto si quiere) y sigue la respuesta;
-/// la panadería responde y los lleva por sus estados. Cada paso llega como aviso y queda en el seguimiento.
+/// la farmacia responde y los lleva por sus estados. Cada paso llega como aviso y queda en el seguimiento.
 class Reclamos extends StatefulWidget {
   const Reclamos({super.key, this.pedido, this.abrir});
   /// Desde el detalle de un pedido: abre el formulario ya ligado a él.
@@ -165,7 +165,7 @@ class _NuevoReclamoState extends State<_NuevoReclamo> {
         ),
         const SizedBox(height: 12),
         TextField(controller: _texto, maxLength: 1000, minLines: 3, maxLines: 6, onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: '¿Qué pasó?', hintText: 'Ej.: llegaron 45 panes y pedí 50')),
+            decoration: const InputDecoration(labelText: '¿Qué pasó?', hintText: 'Ej.: llegaron 45 unidades y pedí 50')),
         const SizedBox(height: 8),
         Row(children: [
           OutlinedButton.icon(onPressed: _elegirFoto, icon: const Icon(Icons.photo_camera_outlined), label: Text(_foto == null ? 'Adjuntar foto' : 'Cambiar foto')),
@@ -266,7 +266,7 @@ class _DetalleReclamoState extends State<_DetalleReclamo> {
               if (abierto && (widget.esCliente || gestiona)) ...[
                 const SizedBox(height: 8),
                 TextField(controller: _msg, maxLength: 1000, minLines: 1, maxLines: 4, onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(labelText: widget.esCliente ? 'Escribe a la panadería' : 'Respuesta al cliente')),
+                    decoration: InputDecoration(labelText: widget.esCliente ? 'Escribe a la farmacia' : 'Respuesta al cliente')),
               ],
             ]),
       bottomNavigationBar: r == null || !abierto || !(widget.esCliente || gestiona) ? null : SafeArea(child: Padding(

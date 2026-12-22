@@ -36,7 +36,7 @@ before(async () => {
     minimo: 0, proveedor: '', tipo: 'GRASA', presentacion: 'Botella 900 ml', cantPresentacion: 0.9, precioCompra: null });
   assert.equal(a.s, 201, JSON.stringify(a.b));
   aceite = a.b.id;
-  const h = await api(compras, 'POST', '/insumos', { nombre: `Harina ${sufijo}`, unidad: 'KG', minimo: 0, proveedor: '', tipo: 'HARINA', presentacion: 'Saco 50 kg', cantPresentacion: 50, equivKg: 1 });
+  const h = await api(compras, 'POST', '/insumos', { nombre: `Crema base ${sufijo}`, unidad: 'KG', minimo: 0, proveedor: '', tipo: 'HARINA', presentacion: 'Saco 50 kg', cantPresentacion: 50, equivKg: 1 });
   assert.equal(h.s, 201, JSON.stringify(h.b));
   harina = h.b.id;
 });
@@ -74,7 +74,7 @@ test('criterio 1 / F1 F2 F3: 6 botellas de 900 ml a S/ 8.50 = 5.4 L = 4.9518 kg 
 test('criterio 2 / F4: una receta de 200 ml de aceite descuenta 0.1834 kg y el stock queda en 4.7684 kg', async () => {
   const pro = await login('rquispe');
   const productoId = sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, peso_masa_g, perdida_coccion, horas_hombre_lote, horas_horno_lote)
-    SELECT 'TF-${sufijo}', 'Pan francés prueba ${sufijo}', id, 0.35, 'ACTIVO', 55, 0, 0, 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
+    SELECT 'TF-${sufijo}', 'Loción de azufre prueba ${sufijo}', id, 0.35, 'ACTIVO', 55, 0, 0, 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
   const rec = await api(await login('superadmin'), 'PUT', `/recetas/${productoId}`, { rendimiento: 10, mermaEstandar: 0, lineas: [{ insumoId: aceite, cantidad: 200, unidad: 'ML' }] });
   assert.equal(rec.s, 200, JSON.stringify(rec.b));
   // Un lote completo: la orden pide la receta una vez.
@@ -97,7 +97,7 @@ test('criterio 2 / F4: una receta de 200 ml de aceite descuenta 0.1834 kg y el s
   sqlScript(`UPDATE core.producto SET estado = 'INACTIVO' WHERE id = '${productoId}';`);
 });
 
-test('criterio 3: 4 sacos de harina de 50 kg ingresan 200 kg; una receta de 10 kg descuenta 10 kg', async () => {
+test('criterio 3: 4 sacos de base de 50 kg ingresan 200 kg; una receta de 10 kg descuenta 10 kg', async () => {
   const r = await registrar(prov, [{ insumoId: harina, cantidad: 4, precioUnitario: 140 }]);
   assert.equal(r.s, 201, JSON.stringify(r.b));
   assert.equal(r.b.items[0].cantidadInventario, 200);
@@ -202,7 +202,7 @@ test('Excel y PDF coinciden: CP-19 (RN-02) y RN-03 con la densidad del Excel dan
   // RN-03 del Excel (peso de la receta) y F4 del PDF (salida a inventario) usan la misma densidad: con 0.92, 200 ml = 0.184 kg.
   const aceite = await api(compras, 'POST', '/insumos', { nombre: `Aceite Excel ${sufijo}`, unidad: 'L', unidadInventario: 'KG', equivKg: 0.92, minimo: 0, proveedor: '', tipo: 'GRASA' });
   assert.equal(aceite.s, 201, JSON.stringify(aceite.b));
-  const prod = sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, peso_masa_g, perdida_coccion) SELECT 'TX-${sufijo}', 'Pan prueba Excel ${sufijo}', id, 1, 'INACTIVO', 50, 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
+  const prod = sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, peso_masa_g, perdida_coccion) SELECT 'TX-${sufijo}', 'Crema prueba Excel ${sufijo}', id, 1, 'INACTIVO', 50, 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
   assert.equal((await api(await login('superadmin'), 'PUT', `/recetas/${prod}`, { rendimiento: 10, mermaEstandar: 0, lineas: [{ insumoId: aceite.b.id, cantidad: 200, unidad: 'ML' }] })).s, 200);
   cerca(Number(sql(`SELECT peso_kg FROM core.receta_detalle WHERE receta_id = '${prod}'`)), 0.184, 1e-9, 'RN-03 peso');
   cerca(Number(sql(`SELECT cantidad * core.factor_inventario(insumo_id) FROM core.receta_detalle WHERE receta_id = '${prod}'`)), 0.184, 1e-9, 'F4 salida');

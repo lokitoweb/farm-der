@@ -10,13 +10,13 @@ import { avisar } from './notificaciones.js';
 /**
  * Hoja de producción (LOT 1001…): el maestro ve en tiempo real los pedidos confirmados por cliente, cierra los pedidos
  * (pasan a producción y nace una OP por producto) y cierra la producción con lo realmente horneado. Reutiliza el motor
- * de las OP: sin requisición, los insumos se descargan al cerrar y el pan entra al almacén a su costo real.
+ * de las OP: sin requisición, los insumos se descargan al cerrar y el producto entra al almacén a su costo real.
  * Las líneas de promoción no entran: salen del stock.
  */
 
 type Fila = { productoId: string; producto: string; porCliente: Record<string, number>; pedido: number };
 
-/** Word 04: sin produccion.ver_clientes no se ve a qué cliente va cada pan (Producción solo ve cuánto hacer). */
+/** Word 04: sin produccion.ver_clientes no se ve a qué cliente va cada producto (Producción solo ve cuánto hacer). */
 async function matriz(filtro: string, params: unknown[], verClientes = true) {
   const lineas = await q<Record<string, string>>(`
     SELECT p.cliente_id, p.cliente, d.producto_id, d.producto, sum(d.cantidad) cantidad
@@ -36,7 +36,7 @@ async function matriz(filtro: string, params: unknown[], verClientes = true) {
   return { clientes: [...clientes].map(([id, nombre]) => ({ id, nombre })), filas: [...filas.values()] };
 }
 
-/** Kárdex de la hoja: lo que consumirán los panes pedidos, su costo (solo con costos.ver) y cómo queda cada insumo frente a su mínimo. */
+/** Kárdex de la hoja: lo que consumirán los productos pedidos, su costo (solo con costos.ver) y cómo queda cada insumo frente a su mínimo. */
 async function insumosDe(filas: Fila[], verCostos: boolean) {
   const acumulado = new Map<string, { insumoId: string; insumo: string; unidad: string; cantidad: number; stock: number; costoTotal: number }>();
   const sinReceta: string[] = [];
@@ -69,7 +69,7 @@ async function detalleHoja(codigo: string, ver: ReturnType<typeof vista>) {
   const { clientes, filas } = await matriz('p.hoja_id = $1', [h.id], ver.clientes);
   const ops = await q<Record<string, string>>(`SELECT o.codigo, o.producto_id, o.producto, o.cantidad, o.cantidad_producida, o.costo_total, p.precio_con_igv
     FROM core.orden_produccion o JOIN core.producto p ON p.id = o.producto_id WHERE o.hoja_id = $1 AND o.estado <> 'ANULADA' ORDER BY o.producto`, [h.id]);
-  // Lo solicitado es lo de la orden: un pedido al que le faltó pan ya pasó a otra hoja, pero el lote se hizo también para él.
+  // Lo solicitado es lo de la orden: un pedido al que le faltó producto ya pasó a otra hoja, pero el lote se hizo también para él.
   for (const o of ops) {
     const f = filas.find((x) => x.productoId === o.producto_id);
     if (f) f.pedido = num(o.cantidad);
@@ -224,12 +224,12 @@ export async function rutasHojas(app: FastifyInstance) {
 
   const Cierre = z.object({ lineas: z.array(z.object({ productoId: z.string().uuid(), real: z.number().min(0).max(100_000), merma: z.number().min(0).max(100_000).default(0) })).min(1).max(100), confirmar: z.boolean().default(false) });
 
-  // Cerrar producción: cada pan entra al almacén con lo real, se descargan los insumos y los pedidos quedan listos.
+  // Cerrar producción: cada producto entra al almacén con lo real, se descargan los insumos y los pedidos quedan listos.
   app.post('/produccion/hojas/:codigo/cerrar', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'produccion.ejecutar')) return;
     const { codigo } = req.params as { codigo: string };
     const p = Cierre.safeParse(req.body);
-    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Indica la producción real de cada pan.'));
+    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Indica la producción real de cada producto.'));
     try {
       const r = await tx(async (c) => {
         const h = (await c.query<{ id: string; estado: string }>('SELECT id, estado FROM core.hoja_produccion WHERE codigo = $1 FOR UPDATE', [codigo])).rows[0];

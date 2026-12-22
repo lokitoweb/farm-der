@@ -117,7 +117,7 @@ export async function rutasMaestros(app: FastifyInstance) {
     presentacion: z.string().trim().toUpperCase().min(2, 'Elige la presentación de cada SKU').max(20), sku,
     precioConIgv: z.number({ invalid_type_error: 'Indica el precio de cada SKU', required_error: 'Indica el precio de cada SKU' }).positive('El precio debe ser mayor que cero').max(1_000_000), activo: z.boolean().default(true),
   });
-  // Datos de producción de la hoja 'pan' (MAE-03): con ellos el motor calcula unidades, MO y CIF.
+  // Datos de producción de la hoja 'producto' (MAE-03): con ellos el motor calcula unidades, MO y CIF.
   const Producto = z.object({
     nombre: texto(2, 120), categoriaId: texto(1, 40), unidad: z.string().trim().toUpperCase().max(20),
     precioConIgv: z.number().min(0).max(100_000), estado: z.enum(['ACTIVO', 'INACTIVO']),
@@ -127,13 +127,13 @@ export async function rutasMaestros(app: FastifyInstance) {
     imagenUrl: ImagenProducto,
     // Código propio del negocio (opcional): si no se escribe, el sistema lo genera (P001, P002…).
     codigo: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{1,20}$/, 'El código lleva hasta 20 letras, números o guiones').optional().or(z.literal('')),
-    // Peso del pan al salir del horno (g): con el peso crudo el sistema calcula la pérdida por cocción.
+    // Peso del producto al salir del equipo (g): con el peso crudo el sistema calcula la pérdida por cocción.
     pesoFinalG: z.number().positive().max(100_000).nullable().optional(),
-    // Panes que entran al horno en un lote (bandeja): reparte las horas de horno y de mano de obra.
+    // Unidades que entran al equipo en un lote (bandeja): reparte las horas de equipo y de mano de obra.
     unidadesLote: z.number().int().positive().max(100_000).nullable().optional(),
-    // Días que el pan se puede vender desde que sale del horno: fija el vencimiento de cada horneada.
+    // Días que el producto se puede vender desde que sale del equipo: fija el vencimiento de cada horneada.
     vidaUtilDias: z.number().int().min(0).max(3650).nullable().optional(),
-    // MAE-06: insumo que produce este producto (sub-receta). "" o null = producto de venta normal.
+    // MAE-06: insumo que produce este producto (intermedio). "" o null = producto de venta normal.
     insumoId: z.union([z.literal(''), z.string().uuid()]).nullable().optional(),
     // SKU #1: código de barras de la presentación unitaria (la del precio del producto).
     sku: sku.optional(),
@@ -214,7 +214,7 @@ export async function rutasMaestros(app: FastifyInstance) {
       const antes = await tx(async (c) => {
         const prod = (await c.query<{ precio_con_igv: string; insumo_id: string | null }>('SELECT precio_con_igv, insumo_id FROM core.producto WHERE id = $1 FOR UPDATE', [id])).rows[0];
         if (!prod) throw fallo(404, 'El producto no existe.');
-        if (prod.insumo_id) throw fallo(422, 'Un producto intermedio (sub-receta) no se vende: no tiene precio.');
+        if (prod.insumo_id) throw fallo(422, 'Un producto intermedio no se vende: no tiene precio.');
         await c.query('UPDATE core.producto SET precio_con_igv = $2 WHERE id = $1', [id, p.data.precioConIgv.toFixed(4)]);
         for (const x of p.data.presentaciones) {
           const r = await c.query('UPDATE core.producto_presentacion SET precio_con_igv = $3 WHERE producto_id = $1 AND presentacion_codigo = $2', [id, x.presentacion, x.precioConIgv.toFixed(4)]);
@@ -250,7 +250,7 @@ export async function rutasMaestros(app: FastifyInstance) {
       if (await uno('SELECT 1 FROM core.receta_detalle d JOIN core.receta r ON r.id = d.receta_id WHERE r.producto_id = $1 AND d.insumo_id = $2', [id, insumoId])) return reply.code(422).send(error(422, 'CICLO', 'La receta de este producto usa ese mismo insumo.'));
     }
     if (p.data.pesoFinalG && p.data.pesoMasaG && p.data.pesoFinalG > p.data.pesoMasaG) {
-      return reply.code(422).send(error(422, 'PESO_FINAL_MAYOR', 'pesoFinalG: el peso al salir del horno no puede ser mayor que el de la masa cruda.'));
+      return reply.code(422).send(error(422, 'PESO_FINAL_MAYOR', 'pesoFinalG: el peso final no puede ser mayor que el preparado.'));
     }
     const codigo = p.data.codigo || undefined;
     if (codigo && await uno('SELECT 1 FROM core.producto WHERE upper(codigo) = $1 AND id <> $2', [codigo, id])) {
@@ -857,8 +857,8 @@ export async function rutasMaestros(app: FastifyInstance) {
   });
 
   /* ---------------------------------------------------- costos indirectos */
-  // MAE-11: categoría (CIF o gasto operativo, que no entra al costo del pan) y base de reparto (RN-13).
-  // Excel: clasificación costo de producción / operativo / de ventas. Solo el de producción (CIF) entra al costo del pan;
+  // MAE-11: categoría (CIF o gasto operativo, que no entra al costo del producto) y base de reparto (RN-13).
+  // Excel: clasificación costo de producción / operativo / de ventas. Solo el de producción (CIF) entra al costo del producto;
   // la categoría que lee el motor se deriva de ella (la base lo garantiza con un CHECK).
   const Cif = z.object({
     concepto: texto(2, 80), tipo: z.enum(['FIJO', 'VARIABLE']), montoMensual: dinero, activo: z.boolean().default(true),
@@ -869,7 +869,7 @@ export async function rutasMaestros(app: FastifyInstance) {
     return { ...d, clasificacion, categoria: clasificacion === 'PRODUCCION' ? 'CIF' as const : 'GASTO' as const };
   });
 
-  // Tarifas del período abierto (W31): hora hombre, horno, kg de masa y por pan.
+  // Tarifas del período abierto (W31): hora hombre, equipo, kg preparados y por producto.
   const tarifasVigentes = async () => {
     const t = await uno<Record<string, string>>(`SELECT costo_hora_hombre, tarifa_hora_horno, tarifa_kg_masa, tarifa_unidad, horas_horno_mes, kg_masa_mes, unidades_mes
       FROM core.periodo_costos WHERE estado <> 'CERRADO' ORDER BY anio DESC, mes DESC LIMIT 1`);

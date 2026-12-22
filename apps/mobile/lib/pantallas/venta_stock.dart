@@ -20,9 +20,9 @@ class _Linea {
   double get rebaja => base > 0 && valor >= 0 ? (1 - valor / base).clamp(0, 1).toDouble() : 0;
 }
 
-/// Venta de stock (respuesta del ingeniero): el vendedor vende pan ya producido. Ve lo libre (sin lo apartado ni lo vencido)
+/// Venta de stock (respuesta del ingeniero): el vendedor vende producto ya elaborado. Ve lo libre (sin lo apartado ni lo vencido)
 /// y lo que vence hoy, pone el precio de cada producto y, si lo baja del tope de Parámetros, pide la aprobación del Gerente.
-/// El pan queda apartado y el pedido va directo a Despacho; sale del almacén al despachar.
+/// El producto queda apartado y el pedido va directo a Despacho; sale del almacén al despachar.
 class VentaStock extends StatefulWidget {
   const VentaStock({super.key, required this.datos});
   final Map<String, dynamic> datos;
@@ -149,7 +149,7 @@ class _VentaStockState extends State<VentaStock> {
           : stock == null
               ? const Esqueleto()
               : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 140), children: [
-                  const Text('Pan ya producido: se aparta ahora, no pasa por producción y va directo a Despacho.', style: TextStyle(color: DmColors.textMuted)),
+                  const Text('Producto ya elaborado: se aparta ahora, no pasa por producción y va directo a Despacho.', style: TextStyle(color: DmColors.textMuted)),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: _cliente, isExpanded: true,
@@ -174,7 +174,7 @@ class _VentaStockState extends State<VentaStock> {
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.add),
-                    label: Text(productos.isEmpty ? 'No hay pan libre en el almacén' : 'Agregar pan'),
+                    label: Text(productos.isEmpty ? 'No hay producto libre en el almacén' : 'Agregar producto'),
                     onPressed: productos.where((p) => !_lineas.any((l) => l.p['id'] == p['id'])).isEmpty ? null : () => _agregar(productos),
                   ),
                   const SizedBox(height: 12),
@@ -237,7 +237,7 @@ class _VentaStockState extends State<VentaStock> {
     final p = await showModalBottomSheet<Map<String, dynamic>>(context: context, isScrollControlled: true, useSafeArea: true, builder: (ctx) => ListView(
       padding: const EdgeInsets.symmetric(vertical: 12),
       children: [
-        const ListTile(title: Text('Pan con stock libre', style: TextStyle(fontWeight: FontWeight.w700))),
+        const ListTile(title: Text('Producto con stock libre', style: TextStyle(fontWeight: FontWeight.w700))),
         for (final x in libres) ListTile(
           title: Text('${x['nombre']}'),
           subtitle: Text('Quedan ${_n(x['libre']).toInt()}${_n(x['venceHoy']) > 0 ? ' · ${_n(x['venceHoy']).toInt()} vencen hoy' : ''}'

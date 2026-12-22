@@ -66,7 +66,7 @@ test('Compra de insumo: en modo AUTOMATICO el nuevo CPP cambia el costo del prod
   // Excel «INTERFACES DERMOFARM»: por defecto el costo de las fórmulas se actualiza a mano; aquí se prueba el automático.
   assert.equal((await api(sa, 'PATCH', '/parametros/costo_insumo_formulas', { valor: 'AUTOMATICO' })).s, 200);
   try {
-  // Insumo y producto propios de la prueba: comprar más caro no infla la harina real de la base.
+  // Insumo y producto propios de la prueba: comprar más caro no infla la base real de la base.
   const ids = sql(`WITH i AS (INSERT INTO core.insumo (codigo, nombre, unidad, cpp, stock) VALUES ('T-CPP-' || substr(md5(random()::text), 1, 6), 'Insumo prueba CPP', 'KG', 2, 10) RETURNING id),
     p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado)
           SELECT 'T-CPP-' || substr(md5(random()::text), 1, 6), 'Producto prueba CPP', id, 5, 'INACTIVO' FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id, nombre),

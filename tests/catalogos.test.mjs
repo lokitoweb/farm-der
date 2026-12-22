@@ -55,7 +55,7 @@ test('medios de pago: el Administrador agrega uno y las ventas lo respetan (n.°
   assert.equal(r.s, 201, JSON.stringify(r.b));
   assert.equal((await api(admin, 'POST', '/catalogos/medios-pago', { codigo: nuevo.medio, nombre: 'Otra' })).s, 409, 'código único');
   assert.ok((await api(vendedor, 'GET', '/catalogos')).b.mediosPago.some((m) => m.codigo === nuevo.medio), 'aparece en los formularios');
-  // Stock libre de verdad (sin lo apartado ni el pan vencido): si no, la venta se rechaza por stock y no por el medio de pago.
+  // Stock libre de verdad (sin lo apartado ni el producto vencido): si no, la venta se rechaza por stock y no por el medio de pago.
   const prod = sql("SELECT id FROM core.producto WHERE estado = 'ACTIVO' AND core.stock_libre(id) >= 5 ORDER BY nombre LIMIT 1");
   const venta = (extra) => api(vendedor, 'POST', '/ventas', { items: [{ productoId: prod, cantidad: 1 }], formaPago: nuevo.medio, ...extra });
   assert.equal((await venta({})).s, 422, 'exige n.° de operación por su atributo');
@@ -85,7 +85,7 @@ test('unidades: una sola tabla; una unidad nueva convierte en recetas; la que es
   assert.equal((await api(admin, 'POST', '/catalogos/unidades', { codigo: nuevo.unidad, descripcion: `libra QA ${sufijo}`, familia: 'MASA', factorAPatron: 0.453592 })).s, 201);
   assert.equal(sql("SELECT to_regclass('core.unidad_conversion') IS NULL"), 't', 'ya no existe la tabla duplicada');
   const ins = sql(`WITH i AS (INSERT INTO core.insumo (codigo, nombre, unidad, cpp, stock, minimo) VALUES ('T-${sufijo}-LB', 'Insumo prueba catálogo', 'KG', 2, 0, 0) RETURNING id) SELECT id FROM i`);
-  const prod = sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, peso_masa_g, perdida_coccion) SELECT 'T-${sufijo}-P', 'Pan prueba catálogo', id, 1, 'INACTIVO', 50, 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
+  const prod = sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, peso_masa_g, perdida_coccion) SELECT 'T-${sufijo}-P', 'Crema prueba catálogo', id, 1, 'INACTIVO', 50, 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
   const rec = await api(await login('superadmin'), 'PUT', `/recetas/${prod}`, { rendimiento: 10, mermaEstandar: 0, lineas: [{ insumoId: ins, cantidad: 10, unidad: nuevo.unidad }] });
   assert.equal(rec.s, 200, JSON.stringify(rec.b));
   cerca(Number(sql(`SELECT cantidad FROM core.receta_detalle WHERE receta_id = '${prod}'`)), 4.53592, 1e-6, '10 lb = 4.53592 kg');

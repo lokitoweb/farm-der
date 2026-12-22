@@ -17,7 +17,7 @@ const manana = () => new Date(Date.now() - 5 * 3_600_000 + 86_400_000).toISOStri
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let ven, alm, ger, adm, sa, productoId, clienteId;
 
-/** Pedido de 10 panes a S/ 2.00, despachado y entregado con S/ 20 en efectivo: devuelve el recibo. */
+/** Pedido de 10 unidades a S/ 2.00, despachado y entregado con S/ 20 en efectivo: devuelve el recibo. */
 async function entregadoConCobro() {
   const p = (await api(ven, 'POST', '/pedidos', { clienteId, items: [{ productoId, cantidad: 10 }], fechaEntrega: manana() })).b;
   assert.equal((await api(ven, 'PATCH', `/pedidos/${p.codigo}/estado`, { estado: 'LISTO' })).s, 200);
@@ -33,7 +33,7 @@ const cxc = (id) => sql(`SELECT estado || ' ' || saldo::numeric(10,2) FROM core.
 before(async () => {
   [ven, alm, ger, adm, sa] = await Promise.all(['cmedina', 'jramos', 'osquilcate', 'lbermudez', 'superadmin'].map(login));
   productoId = sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, anticipacion_horas)
-    SELECT 'PA-${sufijo}', 'Pan anulación ${sufijo}', id, 2.00, 'ACTIVO', 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
+    SELECT 'PA-${sufijo}', 'Crema anulación ${sufijo}', id, 2.00, 'ACTIVO', 0 FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
   assert.equal((await api(alm, 'POST', '/inventario/productos', { productoId, cantidad: 100, motivoTipo: 'DEVOLUCION', motivo: 'Stock de prueba' })).s, 200);
   clienteId = sql(`WITH c AS (INSERT INTO core.cliente (codigo, nombre, limite_credito, condicion_pago) VALUES ('PA-${sufijo}', 'Cliente anulación ${sufijo}', 0, 'CONTADO') RETURNING id) SELECT id FROM c`);
 });
@@ -102,14 +102,14 @@ test('una venta con su cobro anulado ya se puede anular', async () => {
 test('la orden de producción congela su receta: editar la receta no cambia lo que descontará', async () => {
   const harina = sql(`SELECT id FROM core.insumo WHERE activo ORDER BY nombre LIMIT 1`);
   const pan = sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado)
-    SELECT 'RC-${sufijo}', 'Pan receta ${sufijo}', id, 1.00, 'ACTIVO' FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
-  assert.equal((await api(sa, 'PUT', `/recetas/${pan}`, { rendimiento: 10, mermaEstandar: 0, lineas: [{ insumoId: harina, cantidad: 1 }] })).s, 200);
+    SELECT 'RC-${sufijo}', 'Crema receta ${sufijo}', id, 1.00, 'ACTIVO' FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
+  assert.equal((await api(sa, 'PUT', `/recetas/${producto}`, { rendimiento: 10, mermaEstandar: 0, lineas: [{ insumoId: harina, cantidad: 1 }] })).s, 200);
   const op = await api(sa, 'POST', '/ordenes-produccion', { productoId: pan, cantidad: 10, entrega: manana(), criterio: 'PROPORCIONAL' });
   assert.equal(op.s, 201, JSON.stringify(op.b));
   const congelada = () => Number(sql(`SELECT sum(i.por_unidad) FROM core.orden_produccion_insumo i JOIN core.orden_produccion o ON o.id = i.op_id WHERE o.codigo = '${op.b.codigo}'`));
   const antes = congelada();
   assert.ok(antes > 0, 'la orden guarda su receta');
-  assert.equal((await api(sa, 'PUT', `/recetas/${pan}`, { rendimiento: 10, mermaEstandar: 0, lineas: [{ insumoId: harina, cantidad: 5 }] })).s, 200);
+  assert.equal((await api(sa, 'PUT', `/recetas/${producto}`, { rendimiento: 10, mermaEstandar: 0, lineas: [{ insumoId: harina, cantidad: 5 }] })).s, 200);
   assert.equal(congelada(), antes, 'la receta editada no toca la orden en curso');
   await api(sa, 'POST', `/ordenes-produccion/${op.b.codigo}/anular`, { motivo: 'Prueba automática' });
   sql(`UPDATE core.producto SET estado = 'INACTIVO' WHERE id = '${pan}' RETURNING id`);

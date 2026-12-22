@@ -1,7 +1,7 @@
 // node tests/correr.mjs tests/auditoria-2026-11.test.mjs
 // Correcciones de la auditoría de noviembre 2026: seguridad (MFA, jerarquía, datos personales, crédito,
 // período cerrado), períodos de costo y cierre mensual (RN-38), reportes (REP-02, RN-37),
-// inventario inicial (AIN-09), importación de insumos (MAE-02) y sub-recetas (MAE-06 / PRO-13).
+// inventario inicial (AIN-09), importación de insumos (MAE-02) e intermedios (MAE-06 / PRO-13).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -124,9 +124,9 @@ test('inventario inicial: genera «Saldo inicial» una sola vez y fija stock y c
   assert.equal(otra.b.aplicados.length, 0, 'con movimientos ya no se vuelve a cargar');
 });
 
-test('sub-receta: el intermedio no se vende y su costo entra al del pan (MAE-06)', async () => {
+test('intermedio: el intermedio no se vende y su costo entra al del producto (MAE-06)', async () => {
   const adm = await login('lbermudez');
-  const nombre = 'Masa madre prueba ' + sufijo;
+  const nombre = 'Base intermedia prueba ' + sufijo;
   limpiar.push(`DELETE FROM core.insumo WHERE nombre = '${nombre}'`);
   const ins = (await api(adm, 'POST', '/insumos', { nombre, tipo: 'OTRO', unidad: 'KG', minimo: 0, proveedor: '' })).b;
   const p = (await api(adm, 'POST', '/productos', { nombre: nombre + ' (producción)', categoriaId: sql('SELECT id FROM core.categoria ORDER BY orden LIMIT 1'), unidad: 'KG', precioConIgv: 0 })).b;
@@ -134,7 +134,7 @@ test('sub-receta: el intermedio no se vende y su costo entra al del pan (MAE-06)
   const base = { nombre: nombre + ' (producción)', categoriaId: sql('SELECT id FROM core.categoria ORDER BY orden LIMIT 1'), precioConIgv: 0, estado: 'ACTIVO' };
   assert.equal((await api(adm, 'PATCH', `/productos/${p.id}`, { ...base, unidad: 'UNIDAD', insumoId: ins.id })).s, 422, 'la unidad debe ser la del stock del insumo');
   assert.equal((await api(adm, 'PATCH', `/productos/${p.id}`, { ...base, unidad: 'KG', insumoId: ins.id })).s, 200);
-  // Receta del intermedio: 1 kg de harina por "lote" de 1 kg.
+  // Receta del intermedio: 1 kg de base por "lote" de 1 kg.
   const harina = sql(`SELECT id FROM core.insumo WHERE cpp > 0 AND unidad = 'KG' AND activo AND nombre NOT LIKE '%${sufijo}%' ORDER BY nombre LIMIT 1`);
   const rec = await api(adm, 'PUT', `/recetas/${p.id}`, { rendimiento: 1, mermaEstandar: 0, lineas: [{ insumoId: harina, cantidad: 1 }] });
   assert.ok(rec.s < 300, 'receta del intermedio: ' + JSON.stringify(rec.b));
@@ -180,26 +180,26 @@ test('categorías: no se elimina una con productos; una vacía sí', async () =>
   assert.equal(sql(`SELECT count(*) FROM core.categoria WHERE id = '${nueva.b.id}'`), '0');
 });
 
-test('producto: código manual o automático, pérdida por cocción desde el peso final y costo por lote de horno', async () => {
+test('producto: código manual o automático, pérdida por cocción desde el peso final y costo por lote de equipo', async () => {
   const adm = await login('lbermudez');
   const cat = sql('SELECT id FROM core.categoria ORDER BY orden LIMIT 1');
   const manual = 'PX-' + sufijo.toUpperCase();
-  const a = await api(adm, 'POST', '/productos', { codigo: manual, nombre: 'Pan manual ' + sufijo, categoriaId: cat, unidad: 'UNIDAD', precioConIgv: 1 });
+  const a = await api(adm, 'POST', '/productos', { codigo: manual, nombre: 'Crema manual ' + sufijo, categoriaId: cat, unidad: 'UNIDAD', precioConIgv: 1 });
   assert.equal(a.s, 201, JSON.stringify(a.b));
   limpiar.push(`DELETE FROM core.receta WHERE producto_id = '${a.b.id}'`, `DELETE FROM core.producto WHERE id = '${a.b.id}'`);
   assert.equal(sql(`SELECT codigo FROM core.producto WHERE id = '${a.b.id}'`), manual);
   assert.equal((await api(adm, 'POST', '/productos', { codigo: manual, nombre: 'Otro ' + sufijo, categoriaId: cat, unidad: 'UNIDAD', precioConIgv: 1 })).s, 409, 'código repetido');
-  const b = await api(adm, 'POST', '/productos', { nombre: 'Pan auto ' + sufijo, categoriaId: cat, unidad: 'UNIDAD', precioConIgv: 1 });
+  const b = await api(adm, 'POST', '/productos', { nombre: 'Crema auto ' + sufijo, categoriaId: cat, unidad: 'UNIDAD', precioConIgv: 1 });
   limpiar.push(`DELETE FROM core.receta WHERE producto_id = '${b.b.id}'`, `DELETE FROM core.producto WHERE id = '${b.b.id}'`);
   assert.match(sql(`SELECT codigo FROM core.producto WHERE id = '${b.b.id}'`), /^P\d{3,}$/, 'sin código, el sistema lo genera');
 
-  const datos = { nombre: 'Pan manual ' + sufijo, categoriaId: cat, unidad: 'UNIDAD', precioConIgv: 1, estado: 'ACTIVO', pesoMasaG: 60, pesoFinalG: 51, unidadesLote: 40, horasHornoLote: 0.5, horasHombreLote: 1 };
+  const datos = { nombre: 'Crema manual ' + sufijo, categoriaId: cat, unidad: 'UNIDAD', precioConIgv: 1, estado: 'ACTIVO', pesoMasaG: 60, pesoFinalG: 51, unidadesLote: 40, horasHornoLote: 0.5, horasHombreLote: 1 };
   assert.equal((await api(adm, 'PATCH', `/productos/${a.b.id}`, { ...datos, pesoFinalG: 70 })).s, 422, 'final mayor que crudo');
   assert.equal((await api(adm, 'PATCH', `/productos/${a.b.id}`, datos)).s, 200);
   assert.equal(sql(`SELECT round(perdida_coccion, 4) || '|' || unidades_lote FROM core.producto WHERE id = '${a.b.id}'`), '0.1500|40', 'pérdida = 1 − 51 ÷ 60');
   assert.equal((await api(adm, 'PATCH', `/productos/${a.b.id}`, { ...datos, vidaUtilDias: 3 })).s, 200);
   assert.equal(sql(`SELECT vida_util_dias FROM core.producto WHERE id = '${a.b.id}'`), '3', 'vida útil guardada');
-  // Mano de obra por pan = horas hombre × costo hora ÷ panes del lote de horno.
+  // Mano de obra por producto = horas hombre × costo hora ÷ unidades del lote de equipo.
   const hora = Number(sql("SELECT costo_hora_hombre FROM core.periodo_costos WHERE estado <> 'CERRADO' ORDER BY anio DESC, mes DESC LIMIT 1"));
   const moTxt = sql(`SELECT mo_unitario FROM core.receta WHERE producto_id = '${a.b.id}'`);
   const mo = Number(moTxt);

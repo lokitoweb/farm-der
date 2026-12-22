@@ -66,7 +66,7 @@ export function Compras() {
   }, []);
 
   const insumos = useMemo(() => dataset.insumos.filter((i) => (i as Insumo & { activo?: boolean }).activo !== false), [dataset.insumos]);
-  // Búsqueda por código (SKU) o nombre: «HAR-01 · Harina panadera».
+  // Búsqueda por código (SKU) o nombre: «HAR-01 · Base panadera».
   const etiqueta = (i: Insumo) => `${i.codigo ?? ''} · ${i.nombre}${i.presentacion ? ` · ${i.presentacion}` : ''}`;
   const lineaVacia = (insumoId = ''): Linea => { const i = insumos.find((x) => x.id === insumoId); return { insumoId, buscar: i ? etiqueta(i) : '', cantidad: '', precioUnitario: '', lote: '', venceEn: '' }; };
   const cargarAnteriores = (excluir?: string) => api<Record<string, PrecioAnterior>>(`/compras/precios-anteriores${excluir ? `?excluir=${excluir}` : ''}`).then(setAnteriores).catch(() => setAnteriores({}));
@@ -202,7 +202,7 @@ export function Compras() {
               <div key={i} className="linea-compra">
                 <div className="form form--2col">
                   <label className="field field--ancho"><span className="field__label">Insumo {i + 1} · busca por código o nombre</span>
-                    <input className="field__input" list="insumos-compra" placeholder="HAR-01 o harina" value={l.buscar}
+                    <input className="field__input" list="insumos-compra" placeholder="Código o nombre" value={l.buscar}
                       onChange={(e) => { const x = insumos.find((y) => etiqueta(y) === e.target.value); linea(i, { buscar: e.target.value, insumoId: x?.id ?? '' }); }} />
                     {!l.insumoId && l.buscar && <span className="field__aviso">Elige un insumo de la lista</span>}</label>
                   <label className="field"><span className="field__label">Cantidad ({ins?.presentacion || `de ${n4(contenido)} ${u(ins?.unidad ?? '')}`})</span>

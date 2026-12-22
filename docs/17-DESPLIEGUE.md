@@ -17,8 +17,8 @@
 
 Con 4 vCPU / 8 GB el sistema sostiene el año 1 con margen ×5 (ver `02 §8.1`).
 
-**DNS antes de empezar:** dos registros `A` apuntando a la IP del servidor — `tantapanaderia.com` y
-`www.tantapanaderia.com`. Caddy emite el certificado en el primer arranque; si el DNS no resuelve
+**DNS antes de empezar:** dos registros `A` apuntando a la IP del servidor — `tu-dominio.com` y
+`www.tu-dominio.com`. Caddy emite el certificado en el primer arranque; si el DNS no resuelve
 todavía, el TLS falla y hay que reiniciar el contenedor después de propagarlo.
 
 ---
@@ -56,8 +56,8 @@ clientes y costos indirectos) se carga desde la web, en Maestros. La semilla es 
 ### Verificación de que quedó bien
 
 ```bash
-curl -fsS https://tantapanaderia.com/api/v1/health   # {"estado":"ok","baseDatos":"ok"}
-curl -fsSI https://tantapanaderia.com | grep -i strict-transport
+curl -fsS https://tu-dominio.com/api/v1/health   # {"estado":"ok","baseDatos":"ok"}
+curl -fsSI https://tu-dominio.com | grep -i strict-transport
 docker compose --env-file .env.production -f infra/compose/docker-compose.prod.yml ps
 ```
 

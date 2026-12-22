@@ -646,7 +646,7 @@ class Api {
   Future<Map<String, dynamic>> cerrarPedidosHoja(String fecha, {String? turno, bool atrasados = true}) async =>
       await _post('/produccion/hoja/cerrar-pedidos', {'fecha': fecha, if (turno != null) 'turno': turno, 'atrasados': atrasados}) as Map<String, dynamic>;
 
-  // Venta de stock: pan ya producido, precio por producto; rebajarlo pide la aprobación del Gerente.
+  // Venta de stock: producto ya elaborado, precio por producto; rebajarlo pide la aprobación del Gerente.
   /// Con cliente, cada precio es el de su lista de precios (o el del catálogo si la lista no lo tiene).
   Future<Map<String, dynamic>> productosStock({String? clienteId}) async =>
       await _get(clienteId == null ? '/ventas-stock/productos' : '/ventas-stock/productos?clienteId=${Uri.encodeComponent(clienteId)}') as Map<String, dynamic>;
@@ -665,7 +665,7 @@ class Api {
   /// Factura de SUNAT (PDF) subida al pedido: solo su cliente o el personal la descargan.
   Future<Uint8List> facturaPedido(String codigo) async => archivoPrivado('/pedidos/$codigo/factura');
 
-  // Reclamos: el cliente registra y responde; la panadería responde y cambia el estado.
+  // Reclamos: el cliente registra y responde; la farmacia responde y cambia el estado.
   Future<List<dynamic>> reclamos() async => await _get('/reclamos') as List<dynamic>;
   Future<Map<String, dynamic>> reclamo(String codigo) async => await _get('/reclamos/$codigo') as Map<String, dynamic>;
   Future<Map<String, dynamic>> crearReclamo({required String tipo, required String descripcion, String? pedido, String? foto}) async =>

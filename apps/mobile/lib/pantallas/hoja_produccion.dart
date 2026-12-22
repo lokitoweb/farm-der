@@ -343,7 +343,7 @@ class _HojaProduccionState extends State<HojaProduccion> {
   }
 }
 
-/// Un lote: producción real por pan y cierre (entran los panes y se descargan los insumos).
+/// Un lote: producción real por producto y cierre (entran los productos y se descargan los insumos).
 class DetalleHoja extends StatefulWidget {
   const DetalleHoja({super.key, required this.codigo});
   final String codigo;
@@ -413,7 +413,7 @@ class _DetalleHojaState extends State<DetalleHoja> {
       ], confirmar: fuera.isNotEmpty);
       await _cargar();
       final falta = (r['sinStock'] as List? ?? const []);
-      aviso.showSnackBar(SnackBar(content: Text('Grabado: los panes entraron al almacén · ${r['listos']} pedido(s) listo(s)${falta.isEmpty ? '' : ' · no alcanzó para ${falta.join(', ')}: vuelve a pendientes y entra en la siguiente hoja'}'), backgroundColor: falta.isEmpty ? DmColors.stateOk : DmColors.stateWarn));
+      aviso.showSnackBar(SnackBar(content: Text('Grabado: los productos entraron al almacén · ${r['listos']} pedido(s) listo(s)${falta.isEmpty ? '' : ' · no alcanzó para ${falta.join(', ')}: vuelve a pendientes y entra en la siguiente hoja'}'), backgroundColor: falta.isEmpty ? DmColors.stateOk : DmColors.stateWarn));
     } on ApiException catch (e) {
       aviso.showSnackBar(SnackBar(content: Text(e.mensaje), backgroundColor: DmColors.stateDanger));
     } catch (_) {

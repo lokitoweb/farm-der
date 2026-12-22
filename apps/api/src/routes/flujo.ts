@@ -239,7 +239,7 @@ async function reservarPromos(c: Cliente, lineas: LineaPedido[]): Promise<Array<
     // La fila de la promoción se bloquea: dos clientes no pueden tomar la última unidad a la vez.
     const pr = (await c.query<{ titulo: string; cantidad: number | null; tomadas: string }>(
       `SELECT titulo, cantidad, ${TOMADAS} tomadas FROM core.promocion WHERE id = $1 FOR UPDATE`, [l.promocionId])).rows[0];
-    // Libre = stock − apartado − vencido (el pan vencido no se ofrece: Almacén lo retira).
+    // Libre = stock − apartado − vencido (el producto vencido no se ofrece: Almacén lo retira).
     const libre = num((await c.query<{ n: string }>('SELECT core.stock_libre($1) n', [l.productoId])).rows[0].n);
     const disponible = pr.cantidad == null ? libre : Math.min(libre, pr.cantidad - num(pr.tomadas));
     if (disponible + 1e-6 < l.unidades) {
@@ -274,9 +274,9 @@ export async function liberarPromos(c: Cliente, pedidoId: string) {
 }
 
 /**
- * RN-29 / APT-04: un pedido listo aparta su pan (lo de promoción ya está apartado, salvo `todas`: al volver de un despacho
- * anulado, que liberó todo). Solo cuenta el pan que se puede vender (sin lo vencido). Sin stock: error, o false si no es estricto.
- * `lote`: lo recién producido para los pedidos de una hoja. Es suyo aunque el stock libre salga menor (el pan vencido que además
+ * RN-29 / APT-04: un pedido listo aparta su producto (lo de promoción ya está apartado, salvo `todas`: al volver de un despacho
+ * anulado, que liberó todo). Solo cuenta el producto que se puede vender (sin lo vencido). Sin stock: error, o false si no es estricto.
+ * `lote`: lo recién producido para los pedidos de una hoja. Es suyo aunque el stock libre salga menor (el producto vencido que además
  * está apartado para otro pedido se resta dos veces en core.stock_libre); se descuenta a medida que se reparte.
  */
 export async function reservarListo(c: Cliente, pedidoId: string, estricto = false, todas = false, lote?: Map<string, number>): Promise<boolean> {
@@ -289,7 +289,7 @@ export async function reservarListo(c: Cliente, pedidoId: string, estricto = fal
     const disponible = Math.max(num(s.libre), Math.min(lote?.get(l.producto_id) ?? 0, num(s.sin_apartar)));
     if (disponible + 1e-6 < num(l.cantidad)) {
       if (!estricto) return false;
-      throw Object.assign(new Error(`No alcanza el pan de ${l.producto} para completar este pedido desde el almacén: hay ${Math.floor(disponible)} libres y el pedido lleva ${num(l.cantidad).toFixed(0)}. `
+      throw Object.assign(new Error(`No alcanza el stock de ${l.producto} para completar este pedido desde el almacén: hay ${Math.floor(disponible)} libres y el pedido lleva ${num(l.cantidad).toFixed(0)}. `
         + 'Un pedido de producción pasa a Listo solo al grabar la producción en la Hoja de producción.'), { status: 409 });
     }
   }
@@ -452,7 +452,7 @@ export async function rutasFlujo(app: FastifyInstance) {
   });
 
   /* ------------------------------------------------------- venta de stock */
-  // Lo que el vendedor puede ofrecer: pan hecho, sin lo apartado ni lo vencido, con lo que vence hoy y su oferta vigente.
+  // Lo que el vendedor puede ofrecer: producto hecho, sin lo apartado ni lo vencido, con lo que vence hoy y su oferta vigente.
   app.get('/ventas-stock/productos', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'ventas.stock')) return;
     const { clienteId } = req.query as { clienteId?: string };
@@ -487,7 +487,7 @@ export async function rutasFlujo(app: FastifyInstance) {
     aprobacionId: z.string().uuid().optional(),
   }).refine((d) => d.tipoEntrega !== 'DELIVERY' || d.direccion.length >= 5, { message: 'Elige la dirección de entrega.', path: ['direccion'] });
 
-  // El vendedor vende pan ya producido: se aparta al registrar, no pasa por producción y nace Listo para despacho.
+  // El vendedor vende producto ya elaborado: se aparta al registrar, no pasa por producción y nace Listo para despacho.
   // Sale del almacén al despachar, como todo pedido.
   app.post('/pedidos/stock', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'ventas.stock')) return;
@@ -918,7 +918,7 @@ export async function rutasFlujo(app: FastifyInstance) {
     return proyectarCostos(req.usuario!, { ...c, suficiente: c.insumos.every((x) => x.falta === 0) });
   });
 
-  // PRO-10 / RN-22 / RN-23: presupuesto de N panes. Los panes a preparar se redondean
+  // PRO-10 / RN-22 / RN-23: presupuesto de N unidades. Los productos a preparar se redondean
   // hacia ARRIBA (corrige H-08: con ROUNDDOWN no se llega a lo pedido).
   app.get('/produccion/presupuesto', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'produccion.ver')) return;

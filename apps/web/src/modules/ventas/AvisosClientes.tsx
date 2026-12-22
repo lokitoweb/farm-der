@@ -62,7 +62,7 @@ export function AvisosClientes() {
       {/* Una oferta de un producto se publica en Promociones: el cliente la ve con su imagen y la pide; al agotarse se avisa a todos. */}
       {puede('promociones.gestionar') && (
         <div className="aviso aviso--info" role="note"><span className="aviso__icono">i</span><div>
-          <p><b>¿Es una oferta de un pan?</b> Publícala en Promociones eligiendo el producto: en la app aparece con su imagen y el cliente la pide desde ahí. Se avisa a los clientes al guardarla y otra vez cuando se agota.</p>
+          <p><b>¿Es una oferta de un producto?</b> Publícala en Promociones eligiendo el producto: en la app aparece con su imagen y el cliente la pide desde ahí. Se avisa a los clientes al guardarla y otra vez cuando se agota.</p>
           <p><Boton size="sm" icono="plus" onClick={() => navegar('/ventas/promociones')}>Crear oferta con producto</Boton></p>
         </div></div>
       )}
@@ -82,7 +82,7 @@ export function AvisosClientes() {
             <TarjetaTitulo titulo="Nuevo aviso" subtitulo="Revisa bien el texto: no se puede retirar después de enviarlo" />
             <div className="form">
               <label className="field"><span className="field__label">Título</span>
-                <input className="field__input" maxLength={80} placeholder="Ej.: 2x1 en pan francés este sábado" value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} /></label>
+                <input className="field__input" maxLength={80} placeholder="Ej.: 2x1 en bloqueadores este sábado" value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} /></label>
               <label className="field"><span className="field__label">Mensaje</span>
                 <textarea className="field__input" rows={4} maxLength={300} value={form.cuerpo} onChange={(e) => setForm({ ...form, cuerpo: e.target.value })} />
                 <span className="field__ayuda">{form.cuerpo.length} de 300 caracteres</span></label>

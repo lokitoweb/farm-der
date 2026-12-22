@@ -34,7 +34,7 @@ export function Recetas() {
           <li key={p.id}><button className="recetas__item" onClick={() => {
             setEligiendo(false);
             setNueva({ id: p.id, productoId: p.id, producto: p.nombre, version: 0, estado: 'BORRADOR', rendimiento: 1, mermaEstandar: p.mermaPct ?? 0, lineas: [] });
-          }}><span className="recetas__nom">{p.nombre}</span><span className="recetas__meta">{p.codigo}{p.insumoId ? ' · sub-receta' : ''}</span></button></li>))}</ul>
+          }}><span className="recetas__nom">{p.nombre}</span><span className="recetas__meta">{p.codigo}{p.insumoId ? ' · intermedio' : ''}</span></button></li>))}</ul>
       </Dialogo>
       {nueva && <EditorReceta receta={nueva} onCerrar={cerrarEditor} />}
     </>
@@ -98,7 +98,7 @@ export function Recetas() {
                 <p className="receta-head__eyebrow">Receta vigente · versión {receta.version}</p>
                 <h2 className="receta-head__title">{receta.producto}</h2>
                 <p className="receta-head__sub">
-                  Masa del lote {num2(r2.masaLoteKg ?? 0)} kg · {reales ? <><b>{num(reales)} unidades reales</b> (por fórmula {num2(r2.unidadesTeoricas ?? 0)})</> : <>{num2(r2.unidadesEsperadas ?? receta.rendimiento)} unidades esperadas</>} · merma {pct(receta.mermaEstandar)} · estado{' '}
+                  Peso del lote {num2(r2.masaLoteKg ?? 0)} kg · {reales ? <><b>{num(reales)} unidades reales</b> (por fórmula {num2(r2.unidadesTeoricas ?? 0)})</> : <>{num2(r2.unidadesEsperadas ?? receta.rendimiento)} unidades esperadas</>} · merma {pct(receta.mermaEstandar)} · estado{' '}
                   <Insignia tono="ok" punto>Vigente</Insignia>
                 </p>
               </div>
@@ -120,7 +120,7 @@ export function Recetas() {
                     <th>Insumo</th>
                     <th className="t-right">Cantidad por lote</th>
                     <th className="t-right">Peso (kg)</th>
-                    <th className="t-right">% panadero</th>
+                    <th className="t-right">% sobre la base</th>
                     {verCosto && <th className="t-right">CPP</th>}
                     {verCosto && <th className="t-right">Costo</th>}
                   </tr>
@@ -130,7 +130,7 @@ export function Recetas() {
                     <tr key={l.insumoId}>
                       <td><strong>{l.insumo}</strong></td>
                       <td className="t-right">{cantidad(l.cantidad, l.unidad)}</td>
-                      <td className="t-right">{l.sumaPeso === false ? <span className="t-muted" title="Su tipo de insumo no suma al peso de la masa">no suma</span> : cant(l.pesoKg ?? 0)}</td>
+                      <td className="t-right">{l.sumaPeso === false ? <span className="t-muted" title="Su tipo de insumo no suma al peso de la preparación">no suma</span> : cant(l.pesoKg ?? 0)}</td>
                       <td className="t-right t-muted">{l.pctPanadero != null ? pct(l.pctPanadero) : '—'}</td>
                       {verCosto && <td className="t-right t-muted">{money(l.cpp ?? 0)}</td>}
                       {verCosto && <td className="t-right">{money(l.costo ?? 0)}</td>}
@@ -155,7 +155,7 @@ export function Recetas() {
             <Tarjeta>
               <TarjetaTitulo
                 titulo="Cómo se forma el costo"
-                subtitulo={reales ? `Con las ${reales} unidades reales por lote del producto (Maestros → Productos)` : 'Modelo del informe técnico: unidades esperadas = masa ÷ peso × (1 − merma)'}
+                subtitulo={reales ? `Con las ${reales} unidades reales por lote del producto (Maestros → Productos)` : 'Modelo del informe técnico: unidades esperadas = peso del lote ÷ peso por unidad × (1 − merma)'}
               />
               <ol className="cascada">
                 <li>
@@ -167,7 +167,7 @@ export function Recetas() {
                   <b>{money(mo)}</b>
                 </li>
                 <li>
-                  <span>+ Costos indirectos <em>(costos del mes ÷ horas de horno del mes × horas de horno del lote ÷ unidades)</em></span>
+                  <span>+ Costos indirectos <em>(costos del mes ÷ horas de equipo del mes × horas de equipo del lote ÷ unidades)</em></span>
                   <b>{money(cif)}</b>
                 </li>
                 <li className="cascada__total">
@@ -184,7 +184,7 @@ export function Recetas() {
               />
               <p className="t-muted">
                 La separación entre «receta» y «costo» es deliberada: Producción y Almacén necesitan las
-                cantidades, no la estructura de precios de la panadería. El servidor no envía estos campos
+                cantidades, no la estructura de precios de la empresa. El servidor no envía estos campos
                 a tu rol.
               </p>
             </Tarjeta>

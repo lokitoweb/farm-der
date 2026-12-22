@@ -103,7 +103,7 @@ class _FormPromocion extends StatefulWidget {
 class _FormPromocionState extends State<_FormPromocion> {
   late final _titulo = TextEditingController(text: '${widget.promo?['titulo'] ?? ''}');
   late final _precio = TextEditingController(text: widget.promo == null ? '' : '${widget.promo!['precioConIgv']}');
-  // Unidades en oferta (10 panes); vacío = hasta agotar el stock del producto.
+  // Unidades en oferta (10 unidades); vacío = hasta agotar el stock del producto.
   late final _unidades = TextEditingController(text: widget.promo?['cantidad'] == null ? '' : '${widget.promo!['cantidad']}');
   late String? _producto = widget.promo?['productoId'] as String? ?? widget.productos.firstOrNull?['id'] as String?;
   late String _desde = '${widget.promo?['desde'] ?? _hoyLima()}';
@@ -153,7 +153,7 @@ class _FormPromocionState extends State<_FormPromocion> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.promo == null ? 'Nueva promoción' : 'Editar promoción')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        TextField(controller: _titulo, maxLength: 80, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Título', hintText: 'Ej.: Pan francés a mitad de precio')),
+        TextField(controller: _titulo, maxLength: 80, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Título', hintText: 'Ej.: Champú a mitad de precio')),
         DropdownButtonFormField<String>(
           initialValue: _producto, isExpanded: true,
           decoration: const InputDecoration(labelText: 'Producto'),
@@ -162,7 +162,7 @@ class _FormPromocionState extends State<_FormPromocion> {
         ),
         const SizedBox(height: 12),
         TextField(controller: _precio, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(labelText: 'Precio por unidad con IGV (S/)', helperText: normal == null ? null : 'Precio normal ${dinero(normal)} · 10 panes a S/ 20 = S/ 2.00')),
+            decoration: InputDecoration(labelText: 'Precio por unidad con IGV (S/)', helperText: normal == null ? null : 'Precio normal ${dinero(normal)} · 10 unidades a S/ 20 = S/ 2.00')),
         const SizedBox(height: 12),
         TextField(controller: _unidades, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: const InputDecoration(labelText: 'Unidades en oferta (opcional)', helperText: 'Al tomarse todas, se avisa a los clientes que se agotó. Vacío = hasta agotar el stock')),

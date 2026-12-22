@@ -7,7 +7,7 @@ import { emitirEvento, guardarImagen } from './sistema.js';
 import { avisar } from './notificaciones.js';
 
 /**
- * Reclamos (pedido del ingeniero): el cliente lo registra desde la app (con su pedido y una foto si quiere), la panadería
+ * Reclamos (pedido del ingeniero): el cliente lo registra desde la app (con su pedido y una foto si quiere), la farmacia
  * responde y lo lleva por sus estados (Abierto → En proceso → Resuelto → Cerrado) y cada paso queda en el seguimiento.
  * Los motivos son un catálogo (Maestros → Tablas auxiliares → Tipos de reclamo). El cliente solo ve los suyos.
  */
@@ -88,7 +88,7 @@ export async function rutasReclamos(app: FastifyInstance) {
     }
   });
 
-  // Seguimiento: el cliente escribe (si estaba resuelto, se reabre); la panadería responde y cambia el estado.
+  // Seguimiento: el cliente escribe (si estaba resuelto, se reabre); la farmacia responde y cambia el estado.
   // Resolverlo exige escribir la solución, que queda como «resolución» del reclamo.
   const Paso = z.object({ mensaje: z.string().trim().min(2, 'Escribe el mensaje.').max(1000), estado: z.enum(['EN_PROCESO', 'RESUELTO', 'CERRADO']).optional() });
 
@@ -98,13 +98,13 @@ export async function rutasReclamos(app: FastifyInstance) {
     const p = Paso.safeParse(req.body);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Mensaje inválido.'));
     if (!yo.clienteId && !yo.gestiona) return reply.code(403).send(error(403, 'SIN_PERMISO', 'Falta el permiso reclamos.gestionar.'));
-    if (yo.clienteId && p.data.estado) return reply.code(403).send(error(403, 'SIN_PERMISO', 'El estado del reclamo lo cambia la panadería.'));
+    if (yo.clienteId && p.data.estado) return reply.code(403).send(error(403, 'SIN_PERMISO', 'El estado del reclamo lo cambia la farmacia.'));
     try {
       const r = await tx(async (c) => {
         const rec = (await c.query<{ id: string; estado: string; cliente_id: string }>('SELECT id, estado, cliente_id FROM core.reclamo WHERE codigo = $1 FOR UPDATE', [codigo])).rows[0];
         if (!rec || (yo.clienteId && rec.cliente_id !== yo.clienteId)) throw fallo(404, 'El reclamo no existe.');
         if (rec.estado === 'CERRADO') throw fallo(409, 'El reclamo está cerrado: registra uno nuevo si el problema sigue.');
-        // El cliente que responde a un reclamo resuelto lo reabre; la panadería, sin estado, lo pone en proceso si estaba abierto.
+        // El cliente que responde a un reclamo resuelto lo reabre; la farmacia, sin estado, lo pone en proceso si estaba abierto.
         const destino = yo.clienteId ? (rec.estado === 'RESUELTO' ? 'EN_PROCESO' : null) : p.data.estado ?? (rec.estado === 'ABIERTO' ? 'EN_PROCESO' : null);
         await c.query(`INSERT INTO core.reclamo_seguimiento (reclamo_id, usuario_id, autor, de_cliente, mensaje, estado) VALUES ($1,$2,$3,$4,$5,$6)`,
           [rec.id, req.usuario!.id, req.usuario!.nombre, Boolean(yo.clienteId), p.data.mensaje, destino]);

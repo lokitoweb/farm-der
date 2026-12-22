@@ -70,7 +70,7 @@ class _PerfilState extends State<Perfil> {
       const SizedBox(height: 4),
       TextField(controller: tel, maxLength: 30, keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumber],
           decoration: const InputDecoration(labelText: 'Celular', prefixIcon: Icon(Icons.phone_outlined))),
-    ], 'Guardar', subtitulo: '${f['docTipo'] ?? ''} ${doc.isEmpty ? '—' : doc} · el documento lo actualiza la panadería');
+    ], 'Guardar', subtitulo: '${f['docTipo'] ?? ''} ${doc.isEmpty ? '—' : doc} · el documento lo actualiza la farmacia');
     if (ok != true) return;
     await _accion(() async {
       await Api.instancia.guardarFicha(contacto: contacto.text.trim(), telefono: tel.text.trim());

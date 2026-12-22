@@ -68,7 +68,7 @@ export async function congelarReceta(c: Cliente, opId: string, recetaId: string)
     FROM core.receta_detalle d JOIN core.receta r ON r.id = d.receta_id WHERE d.receta_id = $2`, [opId, recetaId]);
 }
 
-/** Cierra una OP dentro de la transacción `c`: ingreso del pan, costo real y, sin requisición, descarga de insumos. */
+/** Cierra una OP dentro de la transacción `c`: ingreso del producto, costo real y, sin requisición, descarga de insumos. */
 export async function cierreOP(c: Cliente, e: DatosCierre) {
   const { codigo, cantidadProducida, unidadesMerma, mermaReal, motivoMerma } = e;
   const d = e;
@@ -166,7 +166,7 @@ export async function cierreOP(c: Cliente, e: DatosCierre) {
     const pr = await c.query<{ costo_unitario: string; stock: string; insumo_id: string | null }>(
       'SELECT costo_unitario, stock, insumo_id FROM core.producto WHERE id = $1 FOR UPDATE', [op.producto_id],
     );
-    // El pan entra al almacén a su costo real (costo de la OP ÷ unidades buenas); sin unidades, al estándar.
+    // El producto entra al almacén a su costo real (costo de la OP ÷ unidades buenas); sin unidades, al estándar.
     const costoProd = cantidadProducida > 0 ? costoTotal / cantidadProducida : Number(pr.rows[0]?.costo_unitario ?? 0);
     const insumoIntermedio = pr.rows[0]?.insumo_id ?? null;
 
@@ -480,7 +480,7 @@ export async function rutasOperaciones(app: FastifyInstance) {
             return ins?.maneja_stock ? it.cantidad * it.pres!.cantidadInsumo * Number(ins.cpp) : 0;
           };
           const stockRestante = new Map(prods.rows.map((r) => [r.id, Number(r.stock)]));
-          // En una venta directa el pan vencido no se vende (cuenta como apartado); el despacho de un pedido ya lo tenía apartado.
+          // En una venta directa el producto vencido no se vende (cuenta como apartado); el despacho de un pedido ya lo tenía apartado.
           const vencido = pedidoId ? new Map<string, number>() : new Map((await c.query<{ id: string; v: string }>(
             `SELECT id, CASE WHEN coalesce((SELECT valor FROM core.parametro WHERE clave = 'excluir_pan_vencido'), 'true') = 'true' THEN core.producto_vencido(id) ELSE 0 END v
              FROM core.producto WHERE id = ANY($1::uuid[])`, [ids])).rows.map((r) => [r.id, Number(r.v)]));
@@ -544,7 +544,7 @@ export async function rutasOperaciones(app: FastifyInstance) {
 
             const netoLinea = Number(((precioLinea * (1 - descuentoPct)) / (1 + igv)).toFixed(4));
             totalConIgv += precioLinea * (1 - descuentoPct);
-            // Costo de venta = costo del pan + el empaque que se descarga (bolsa).
+            // Costo de venta = costo del producto + el empaque que se descarga (bolsa).
             const costoLinea = Number((Number(prod.costo_unitario) * it.unidades + costoEmpaque(it)).toFixed(4));
             const utilidad = Number((netoLinea - costoLinea).toFixed(4));
             const margen = netoLinea > 0 ? utilidad / netoLinea : 0;
@@ -800,7 +800,7 @@ export async function rutasOperaciones(app: FastifyInstance) {
           if (ped?.estado === 'DESPACHADO') {
             await c.query('UPDATE core.pedido_detalle SET cantidad_despachada = 0 WHERE pedido_id = $1', [v.pedido_id]);
             const reservado = await reservarListo(c, v.pedido_id, false, true);
-            // Sin pan para volver a apartarlo, regresa a pendientes de producción (la venta de stock no se produce).
+            // Sin producto para volver a apartarlo, regresa a pendientes de producción (la venta de stock no se produce).
             if (reservado || ped.es_oferta) await c.query('UPDATE core.pedido SET estado = $2 WHERE id = $1', [v.pedido_id, reservado ? 'LISTO' : 'EN_PRODUCCION']);
             else await c.query("UPDATE core.pedido SET estado = 'CONFIRMADO', hoja_id = NULL WHERE id = $1", [v.pedido_id]);
           }

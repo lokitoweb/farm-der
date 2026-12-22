@@ -334,7 +334,7 @@ export async function rutasLotes(app: FastifyInstance) {
 }
 
 /**
- * Pan por lote (respuesta del ingeniero): cuánto queda de cada producción, cuántos días lleva y cuándo vence.
+ * Producto por lote (respuesta del ingeniero): cuánto queda de cada producción, cuántos días lleva y cuándo vence.
  * Lo vencido no se vende ni se aparta; Almacén lo retira con «Retirar vencidos» (merma por vencimiento) y el stock se actualiza.
  */
 export async function rutasLotesProducto(app: FastifyInstance) {
@@ -357,7 +357,7 @@ export async function rutasLotesProducto(app: FastifyInstance) {
     });
   });
 
-  // Retira todo lo vencido (de los productos elegidos o de todos): una merma VENCIMIENTO por producto, al costo del pan.
+  // Retira todo lo vencido (de los productos elegidos o de todos): una merma VENCIMIENTO por producto, al costo del producto.
   app.post('/lotes-producto/retirar-vencidos', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'inventario.mover')) return;
     const p = z.object({ productoIds: z.array(z.string().uuid()).max(500).optional(), motivo: z.string().trim().max(200).default('') }).safeParse(req.body ?? {});
@@ -369,21 +369,21 @@ export async function rutasLotesProducto(app: FastifyInstance) {
           WHERE ($1::uuid[] IS NULL OR p.id = ANY($1)) AND core.producto_vencido(p.id) > 0 ORDER BY p.id FOR UPDATE`, [p.data.productoIds ?? null])).rows;
         const hechos: Array<{ producto: string; cantidad: number }> = [];
         for (const x of prods) {
-          // El pan apartado para un pedido listo no se retira: se despacha o se cancela el pedido.
+          // El producto apartado para un pedido listo no se retira: se despacha o se cancela el pedido.
           const cant = Math.min(num(x.vencido), num(x.stock) - num(x.reservado));
           if (cant <= 0) continue;
           const saldo = num(x.stock) - cant, costo = num(x.costo_unitario);
           await c.query(`INSERT INTO core.movimiento_inventario
               (tipo,item_tipo,producto_id,documento,cantidad,costo_unitario,valor,saldo_cantidad,saldo_valor,cpp,registrado_por,motivo_tipo)
             VALUES ('MERMA','PRODUCTO',$1,$2,$3,$4,$5,$6,$7,$4,$8,'VENCIMIENTO')`,
-            [x.id, (p.data.motivo || 'Retiro de pan vencido').slice(0, 200), (-cant).toFixed(6), costo.toFixed(6), (-cant * costo).toFixed(4), saldo.toFixed(6), (saldo * costo).toFixed(4), req.usuario!.id]);
+            [x.id, (p.data.motivo || 'Retiro de producto vencido').slice(0, 200), (-cant).toFixed(6), costo.toFixed(6), (-cant * costo).toFixed(4), saldo.toFixed(6), (saldo * costo).toFixed(4), req.usuario!.id]);
           await c.query('UPDATE core.producto SET stock = $2 WHERE id = $1', [x.id, saldo.toFixed(6)]);
           hechos.push({ producto: x.nombre, cantidad: Number(cant.toFixed(3)) });
         }
-        if (prods.length && !hechos.length) throw fallo(409, 'El pan vencido está apartado para pedidos listos: despáchalos o cancélalos para retirarlo.');
+        if (prods.length && !hechos.length) throw fallo(409, 'El producto vencido está apartado para pedidos listos: despáchalos o cancélalos para retirarlo.');
         return hechos;
       });
-      if (!retirados.length) throw fallo(409, 'No hay pan vencido por retirar.');
+      if (!retirados.length) throw fallo(409, 'No hay producto vencido por retirar.');
       invalidar('cat:');
       await auditar({ ...actor(req), accion: 'PAN_VENCIDO_RETIRADO', entidad: 'producto', detalle: { retirados } });
       void emitirEvento('inventario.movimiento', { retirados });

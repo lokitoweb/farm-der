@@ -214,9 +214,9 @@ class _DialogoCierreState extends State<_DialogoCierre> {
             TextField(controller: _motivo, maxLength: 200, decoration: const InputDecoration(labelText: 'Observación (opcional)')),
           ],
           const SizedBox(height: 12),
-          TextField(controller: _hh, keyboardType: teclado, decoration: const InputDecoration(labelText: 'Horas hombre reales', helperText: 'Vacío = estándar del pan')),
+          TextField(controller: _hh, keyboardType: teclado, decoration: const InputDecoration(labelText: 'Horas hombre reales', helperText: 'Vacío = estándar del producto')),
           const SizedBox(height: 12),
-          TextField(controller: _hn, keyboardType: teclado, decoration: const InputDecoration(labelText: 'Horas de horno reales', helperText: 'Vacío = estándar del pan')),
+          TextField(controller: _hn, keyboardType: teclado, decoration: const InputDecoration(labelText: 'Horas de equipo reales', helperText: 'Vacío = estándar del producto')),
           if (_error != null) Text(_error!, style: const TextStyle(color: DmColors.stateDanger)),
         ]),
       ),
@@ -251,7 +251,7 @@ class _AlmacenState extends State<Almacen> {
   @override
   Widget build(BuildContext context) {
     final insumos = (widget.datos['insumos'] as List? ?? const []).cast<Map<String, dynamic>>();
-    // Productos de venta (no sub-recetas: su stock es el del insumo que producen); los inactivos solo si aún tienen stock.
+    // Productos de venta (no intermedios: su stock es el del insumo que producen); los inactivos solo si aún tienen stock.
     final productos = (widget.datos['productos'] as List? ?? const []).cast<Map<String, dynamic>>()
         .where((p) => p['insumoId'] == null && (p['estado'] == 'ACTIVO' || _n(p['stock']) > 0)).toList();
     final criticos = insumos.where((i) => i['estado'] == 'BAJO_MINIMO').length;
@@ -263,7 +263,7 @@ class _AlmacenState extends State<Almacen> {
         SegmentedButton<bool>(
           segments: const [
             ButtonSegment(value: false, label: Text('Insumos'), icon: Icon(Icons.inventory_2_outlined)),
-            ButtonSegment(value: true, label: Text('Productos terminados'), icon: Icon(Icons.bakery_dining_outlined)),
+            ButtonSegment(value: true, label: Text('Productos terminados'), icon: Icon(Icons.medication_outlined)),
           ],
           selected: {_productos},
           onSelectionChanged: (v) => setState(() => _productos = v.first),

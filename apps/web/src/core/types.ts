@@ -14,14 +14,14 @@ export interface Producto {
   mermaPct: number; estado: string; imagenUrl?: string | null;
   /** Farmacia (fase 1): TERMINADO (de proveedor) o ELABORADO (se prepara con una fórmula). */
   tipo?: 'TERMINADO' | 'ELABORADO'; marca?: string; laboratorio?: string; requiereReceta?: boolean;
-  /** Sub-receta: insumo que produce (masa madre). No se vende. */
+  /** Intermedio: insumo que produce (masa madre). No se vende. */
   insumoId?: string | null;
   /** SKU de la unidad y presentaciones de venta adicionales (paquete x 6) con su precio. */
   sku?: string; presentaciones?: PresentacionProducto[];
   /** SKU #1: presentación de venta y su equivalencia en unidades (precioConIgv es por unidad). */
   presentacionCodigo?: string; presentacionNombre?: string; presentacionEquivalencia?: number;
   pesoMasaG?: number | null; pesoFinalG?: number | null; unidadesLote?: number | null; horasHornoLote?: number; vidaUtilDias?: number | null;
-  /** Pan que se puede vender o apartar: stock − apartado − vencido. */
+  /** Producto que se puede vender o apartar: stock − apartado − vencido. */
   disponible?: number; reservado?: number; vencido?: number;
 }
 export interface PresentacionProducto { presentacion: string; nombre: string; equivalencia: number; sku: string; precioConIgv: number; activo: boolean }
@@ -63,7 +63,7 @@ export interface Movimiento {
 
 export interface RecetaLinea {
   insumoId: string; insumo: string; unidad: string; cantidad: number;
-  pesoKg?: number; pctPanadero?: number | null; sumaPeso?: boolean;   // sumaPeso false: bolsas y empaques, no entran al peso de la masa
+  pesoKg?: number; pctPanadero?: number | null; sumaPeso?: boolean;   // sumaPeso false: bolsas y empaques, no entran al peso de la preparación
   cpp?: number; costo?: number;   // ausentes si el rol no puede ver costos
 }
 export interface Receta {

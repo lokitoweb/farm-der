@@ -230,7 +230,7 @@ class _InicioState extends State<Inicio> with WidgetsBindingObserver {
         _Pestana('Almacén', Icons.inventory_2_outlined, Icons.inventory_2,
             Almacen(datos: _datos)),
       if (esTienda(api, _datos))
-        _Pestana('Catálogo', Icons.bakery_dining_outlined, Icons.bakery_dining,
+        _Pestana('Catálogo', Icons.medication_outlined, Icons.medication,
             Catalogo(datos: _datos)),
       // Todos los roles: datos, contraseña, privacidad y eliminar cuenta (exigido por las tiendas).
       perfil,
@@ -618,7 +618,7 @@ class _PanelInicio extends StatelessWidget {
       if (api.puede('cobranza.ver')) chip('Cobranza', Icons.account_balance_wallet_outlined),
       if (api.puede('produccion.ver')) chip('Producción', Icons.local_fire_department_outlined),
       if (trabajaAlmacen(api)) chip('Almacén', Icons.inventory_2_outlined),
-      if (esTienda(api, datos)) chip('Catálogo', Icons.bakery_dining_outlined),
+      if (esTienda(api, datos)) chip('Catálogo', Icons.medication_outlined),
     ];
   }
 
@@ -753,7 +753,7 @@ class _HojasKpiState extends State<_HojasKpi> {
   }
 }
 
-/// Lotes producidos que aún no se grabaron (sus panes no entraron a Almacén): lista con alerta para el maestro panadero.
+/// Lotes producidos que aún no se grabaron (sus productos no entraron a Almacén): lista con alerta para el preparador.
 class _LotesPorGrabar extends StatefulWidget {
   const _LotesPorGrabar();
   @override
@@ -784,7 +784,7 @@ class _LotesPorGrabarState extends State<_LotesPorGrabar> {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Icon(Icons.warning_amber_rounded, color: DmColors.stateWarn),
           const SizedBox(width: 10),
-          Expanded(child: Text('${l.length == 1 ? 'Hay 1 lote' : 'Hay ${l.length} lotes'} sin grabar. Cierra la producción del turno para que los panes entren al stock de Almacén.',
+          Expanded(child: Text('${l.length == 1 ? 'Hay 1 lote' : 'Hay ${l.length} lotes'} sin grabar. Cierra la producción del turno para que los productos entren al stock de Almacén.',
               style: const TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w600))),
         ]),
       ),

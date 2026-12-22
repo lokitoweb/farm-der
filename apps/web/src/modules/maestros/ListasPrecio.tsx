@@ -119,7 +119,7 @@ export function ListasPrecio() {
                   {filtrados.map((p) => {
                     const v = form.precios[p.id] ?? '', n = Number(v.replace(',', '.'));
                     const dif = v.trim() && n > 0 && p.precioConIgv > 0 ? n / p.precioConIgv - 1 : null;
-                    // Margen negativo: el precio sin IGV no cubre el costo del pan.
+                    // Margen negativo: el precio sin IGV no cubre el costo del producto.
                     const bajoCosto = verCosto && v.trim() !== '' && n > 0 && p.costoUnitario > 0 && n / (1 + igv) < p.costoUnitario;
                     return (
                       <tr key={p.id}>

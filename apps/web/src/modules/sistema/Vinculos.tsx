@@ -31,7 +31,7 @@ export async function leerArchivoFirebase(archivo: File, esperado: ArchivoFireba
   const tipo: ArchivoFirebase = 'cuentaServicio' in datos ? 'cuenta' : 'appIdIos' in datos ? 'ios' : 'android';
   if (tipo !== esperado) {
     throw new Error(esperado === 'cuenta'
-      ? `«${archivo.name}» es ${NOMBRE[tipo]}, no la cuenta de servicio. Descárgala en Firebase Console → ⚙ Configuración del proyecto → Cuentas de servicio → «Generar nueva clave privada» (se llama parecido a panaderia-dermofarm-firebase-adminsdk-xxxx.json).`
+      ? `«${archivo.name}» es ${NOMBRE[tipo]}, no la cuenta de servicio. Descárgala en Firebase Console → ⚙ Configuración del proyecto → Cuentas de servicio → «Generar nueva clave privada» (se llama parecido a dermofarm-firebase-adminsdk-xxxx.json).`
       : `«${archivo.name}» es ${NOMBRE[tipo]}: súbelo con su botón.`);
   }
   return datos;

@@ -91,7 +91,7 @@ export function Reclamos() {
             {!sel.seguimiento.length && <li className="t-muted">Aún no hay respuestas.</li>}
           </ul>
           {gestiona && sel.estado !== 'CERRADO' && <label className="field"><span className="field__label">Respuesta al cliente</span>
-            <textarea className="field__input" rows={3} maxLength={1000} value={mensaje} onChange={(e) => setMensaje(e.target.value)} placeholder="Ej.: Le reponemos los 5 panes en el próximo pedido." /></label>}
+            <textarea className="field__input" rows={3} maxLength={1000} value={mensaje} onChange={(e) => setMensaje(e.target.value)} placeholder="Ej.: Le reponemos los 5 productos en el próximo pedido." /></label>}
         </>}
       </Dialogo>
     </>

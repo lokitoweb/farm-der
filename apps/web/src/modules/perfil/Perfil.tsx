@@ -184,7 +184,7 @@ function FichaCliente({ onAviso }: { onAviso: (a: { tono: 'ok' | 'danger'; texto
   };
   return (
     <Tarjeta>
-      <TarjetaTitulo titulo="Mi ficha de cliente" subtitulo={`${f.nombre} · ${f.docTipo} ${f.docNumero || '—'} · el documento lo actualiza la panadería`} />
+      <TarjetaTitulo titulo="Mi ficha de cliente" subtitulo={`${f.nombre} · ${f.docTipo} ${f.docNumero || '—'} · el documento lo actualiza la farmacia`} />
       <form className="form form--2col" onSubmit={(e) => { e.preventDefault(); void hacer(() => api('/mi-ficha', { method: 'PATCH', body: datos }), 'Ficha actualizada.'); }}>
         <label className="field"><span className="field__label">Persona de contacto</span>
           <input className="field__input" maxLength={120} value={datos.contacto} onChange={(e) => setDatos({ ...datos, contacto: e.target.value })} /></label>

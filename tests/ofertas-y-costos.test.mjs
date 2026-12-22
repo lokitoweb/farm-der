@@ -28,7 +28,7 @@ test('CPP: mismo resultado que el Excel del cliente (saldo inicial, compra, sali
   const adm = await login('lbermudez'), alm = await login('jramos');
   const codigo = `CPP-${randomUUID().slice(0, 6)}`;
   const id = sql(`INSERT INTO core.insumo (codigo, nombre, unidad, cpp, stock, minimo, tipo, unidad_inventario, maneja_stock)
-    SELECT '${codigo}', 'Harina CPP prueba', 'KG', 0, 0, 0, tipo, 'KG', true FROM core.insumo WHERE unidad = 'KG' LIMIT 1 RETURNING id`).split('\n')[0];
+    SELECT '${codigo}', 'Crema base CPP prueba', 'KG', 0, 0, 0, tipo, 'KG', true FROM core.insumo WHERE unidad = 'KG' LIMIT 1 RETURNING id`).split('\n')[0];
   const ini = await api(adm, 'POST', '/inventario/inicial', { filas: [{ tipo: 'INSUMO', codigo, cantidad: 120, costoUnitario: 2.8 }] });
   assert.equal(ini.s, 200, JSON.stringify(ini.b));
   const saldo = () => sql(`SELECT saldo_cantidad || '|' || saldo_valor || '|' || cpp || '|' || costo_unitario FROM core.movimiento_inventario WHERE insumo_id = '${id}' ORDER BY id DESC LIMIT 1`).split('|').map(Number);
@@ -55,7 +55,7 @@ test('CPP: mismo resultado que el Excel del cliente (saldo inicial, compra, sali
   if (Math.abs(costo - 3.05) < 1e-6) cerca(cpp, 2.973, 0.0005, 'fila 8 del Excel');
 });
 
-test('Recetas: las unidades reales del producto mandan en el costo de insumos por pan', () => {
+test('Recetas: las unidades reales del producto mandan en el costo de insumos por producto', () => {
   const prod = sql(`SELECT p.id FROM core.producto p JOIN core.receta r ON r.producto_id = p.id AND r.estado = 'VIGENTE' WHERE p.insumo_id IS NULL AND r.costo_lote > 0 ORDER BY p.nombre LIMIT 1`);
   assert.ok(prod, 'hace falta un producto con receta');
   const antes = sql(`SELECT coalesce(unidades_lote::text, '') || '|' || coalesce(peso_masa_g::text, '') FROM core.producto WHERE id = '${prod}'`).split('|');
@@ -64,7 +64,7 @@ test('Recetas: las unidades reales del producto mandan en el costo de insumos po
     sql('SELECT core.recalcular_costos()');
     const [esperadas, conMerma, lote, teoricas] = sql(`SELECT unidades_esperadas || '|' || costo_con_merma || '|' || costo_lote || '|' || unidades_teoricas FROM core.receta WHERE producto_id = '${prod}'`).split('|').map(Number);
     assert.equal(esperadas, 20, 'se planifica y costea con las 20 unidades reales');
-    cerca(conMerma, lote / 20, 0.0001, 'costo de insumos por pan = costo del lote ÷ 20');
+    cerca(conMerma, lote / 20, 0.0001, 'costo de insumos por producto = costo del lote ÷ 20');
     assert.ok(teoricas > 0, 'el cálculo por peso queda como referencia');
     // Sin unidades reales vuelve el cálculo por peso.
     sql(`UPDATE core.producto SET unidades_lote = NULL WHERE id = '${prod}'`);

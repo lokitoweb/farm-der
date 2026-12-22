@@ -36,18 +36,18 @@ const DEF: Record<Ruta, { descripcion: string; nuevo: Reg; columnas: ColRep[]; c
     campos: [{ key: 'nombre', label: 'Nombre', requerido: true, ancho: true, max: 60 }, si('creditoFiscal', 'Da crédito fiscal (el IGV no es costo)', 'Factura: sí · boleta: no'), ...comunes],
   },
   'tipos-insumo': {
-    descripcion: 'Clasificación de los insumos. Los marcados como harina suman el 100 % del porcentaje panadero.',
+    descripcion: 'Clasificación de los insumos. Los marcados como base suman el 100 % del porcentaje sobre la base.',
     nuevo: { codigo: '', nombre: '', esHarina: false, esEmpaque: false, sumaPeso: true, orden: 10, activo: true },
-    columnas: [{ key: 'codigo', label: 'Código' }, { key: 'nombre', label: 'Nombre' }, { key: 'esHarina', label: 'Es harina' }, { key: 'esEmpaque', label: 'Es empaque' }, { key: 'sumaPeso', label: 'Suma al peso' }, { key: 'activo', label: 'Activo' }],
-    campos: [{ key: 'nombre', label: 'Nombre', requerido: true, ancho: true, max: 60 }, si('esHarina', 'Cuenta como harina en el % panadero'), si('esEmpaque', 'Material de empaque', 'Despacho puede usarlo (bolsas, etiquetas…)'),
-      si('sumaPeso', 'Suma al peso de la masa', 'Desmárcalo en bolsas y empaques: no cuentan en el peso (kg) de la receta'), ...comunes],
+    columnas: [{ key: 'codigo', label: 'Código' }, { key: 'nombre', label: 'Nombre' }, { key: 'esHarina', label: 'Es base' }, { key: 'esEmpaque', label: 'Es empaque' }, { key: 'sumaPeso', label: 'Suma al peso' }, { key: 'activo', label: 'Activo' }],
+    campos: [{ key: 'nombre', label: 'Nombre', requerido: true, ancho: true, max: 60 }, si('esHarina', 'Cuenta como base en el % sobre la base'), si('esEmpaque', 'Material de empaque', 'Despacho puede usarlo (bolsas, etiquetas…)'),
+      si('sumaPeso', 'Suma al peso de la preparación', 'Desmárcalo en bolsas y empaques: no cuentan en el peso (kg) de la receta'), ...comunes],
   },
   unidades: {
     descripcion: 'Única tabla de conversión: dentro de una familia, factor respecto a la unidad patrón (kg, L, unidad). Una unidad en uso no cambia de familia ni de factor.',
     nuevo: { codigo: '', descripcion: '', familia: 'MASA', factorAPatron: 1, orden: 10, activo: true },
     columnas: [{ key: 'codigo', label: 'Código' }, { key: 'descripcion', label: 'Unidad' }, { key: 'familia', label: 'Familia' }, { key: 'factorAPatron', label: 'Factor', tipo: 'num' }, { key: 'activo', label: 'Activo' }],
     campos: [{ key: 'descripcion', label: 'Nombre', requerido: true, ancho: true, max: 60 },
-      { key: 'familia', label: 'Familia', tipo: 'select', opciones: [{ valor: 'MASA', texto: 'Masa (patrón kg)' }, { valor: 'VOLUMEN', texto: 'Volumen (patrón L)' }, { valor: 'CONTEO', texto: 'Conteo (patrón unidad)' }] },
+      { key: 'familia', label: 'Familia', tipo: 'select', opciones: [{ valor: 'MASA', texto: 'Peso (patrón kg)' }, { valor: 'VOLUMEN', texto: 'Volumen (patrón L)' }, { valor: 'CONTEO', texto: 'Conteo (patrón unidad)' }] },
       { key: 'factorAPatron', label: 'Equivale a cuántas unidades patrón', tipo: 'numero', ayuda: 'g = 0.001 kg · ml = 0.001 L · lb = 0.453592 kg' }, ...comunes],
   },
   'presentaciones-compra': {
@@ -58,7 +58,7 @@ const DEF: Record<Ruta, { descripcion: string; nuevo: Reg; columnas: ColRep[]; c
       { key: 'equivalencia', label: 'Equivalencia (cuánto trae en unidad base)', tipo: 'numero', requerido: true, ayuda: 'Saco x 50 kg = 50 · botella 900 ml con base L = 0.9' }, ...comunes],
   },
   'presentaciones-venta': {
-    descripcion: 'Cómo se vende cada pan: unidad, paquete x 6… La equivalencia son los panes que lleva; el empaque (bolsa) se descuenta solo del almacén al vender.',
+    descripcion: 'Cómo se vende cada producto: unidad, paquete x 6… La equivalencia son las unidades que lleva; el empaque se descuenta solo del almacén al vender.',
     nuevo: { codigo: '', nombre: '', equivalencia: 1, insumoId: '', cantidadInsumo: '', orden: 10, activo: true },
     columnas: [{ key: 'codigo', label: 'Código' }, { key: 'nombre', label: 'Nombre' }, { key: 'equivalencia', label: 'Equivalencia', tipo: 'num' }, { key: 'insumo', label: 'Descuenta' }, { key: 'activo', label: 'Activo' }],
     campos: [],
@@ -126,7 +126,7 @@ export function Catalogos() {
   };
   const def = dinamicos[pestana] ? { ...DEF[pestana], campos: dinamicos[pestana]! } : pestana !== 'presentaciones-venta' ? DEF[pestana] : { ...DEF[pestana], campos: [
     { key: 'nombre', label: 'Nombre', requerido: true, ancho: true, max: 60, placeholder: 'Paquete x 6 unid' },
-    { key: 'equivalencia', label: 'Equivalencia (panes que lleva)', tipo: 'numero', requerido: true, ayuda: 'Al vender 1 paquete x 6 el stock baja 6 panes' },
+    { key: 'equivalencia', label: 'Equivalencia (unidades que lleva)', tipo: 'numero', requerido: true, ayuda: 'Al vender 1 paquete x 6 el stock baja 6 unidades' },
     { key: 'insumoId', label: 'Producto adicional a descontar', tipo: 'select', opciones: [{ valor: '', texto: 'Ninguno' }, ...insumos.map((i) => ({ valor: i.id, texto: `${i.nombre} (${(i.unidadInventario ?? i.unidad).toLowerCase()})` }))],
       ayuda: 'Empaque que sale solo del almacén al vender (bolsa)' },
     { key: 'cantidadInsumo', label: 'Cantidad a descontar por presentación', tipo: 'numero', ayuda: 'Ej.: 1 bolsa por paquete' }, ...comunes] as Campo[] };

@@ -73,8 +73,8 @@ export function Clientes() {
 /* ------------------------------------------------------- Costos indirectos */
 interface ResumenCif { items: Reg[]; baseProrrateo: string; cifPromedioPorUnidad: number; tarifas: Record<string, number | null> | null }
 
-const BASES = [{ valor: 'HORAS_HORNO', texto: 'Horas de horno' }, { valor: 'KG_MASA', texto: 'Kg de masa' }, { valor: 'UNIDADES', texto: 'Unidades producidas' }];
-const CLASIFICACIONES = [{ valor: 'PRODUCCION', texto: 'Costo de producción (entra al costo del pan)' }, { valor: 'OPERATIVO', texto: 'Costo operativo' }, { valor: 'VENTAS', texto: 'Costo de ventas' }];
+const BASES = [{ valor: 'HORAS_HORNO', texto: 'Horas de equipo' }, { valor: 'KG_MASA', texto: 'Kg preparados' }, { valor: 'UNIDADES', texto: 'Unidades producidas' }];
+const CLASIFICACIONES = [{ valor: 'PRODUCCION', texto: 'Costo de producción (entra al costo del producto)' }, { valor: 'OPERATIVO', texto: 'Costo operativo' }, { valor: 'VENTAS', texto: 'Costo de ventas' }];
 
 export function CostosIndirectos() {
   const [r, setR] = useState<ResumenCif | null>(null);
@@ -88,15 +88,15 @@ export function CostosIndirectos() {
   const produccion = activos.filter((i) => i.clasificacion === 'PRODUCCION').reduce((s, i) => s + Number(i.montoMensual), 0);
   return (
     <Crud titulo="Costos indirectos" nombreExport="costos-indirectos"
-      descripcion="Alquiler, luz, gas, planilla indirecta… Solo los costos de producción entran al costo del pan; al guardar, el costo de cada producto se recalcula."
+      descripcion="Alquiler, luz, gas, planilla indirecta… Solo los costos de producción entran al costo del producto; al guardar, el costo de cada producto se recalcula."
       cargar={cargar} nuevo={{ codigo: '', concepto: '', tipo: 'FIJO', montoMensual: 0, activo: true, clasificacion: 'PRODUCCION', baseReparto: 'UNIDADES' }}
       crear={guardar('POST', '/costos-indirectos')} editar={(id, d) => api(`/costos-indirectos/${id}`, { method: 'PATCH', body: d })}
       extra={r && (
         <div className="grid grid--auto">
           <Kpi label="Total mensual" valor={money(total)} nota="conceptos activos" icono="wallet" />
           <Kpi label="Costos de producción" valor={money(produccion)} nota={`operativos y de ventas ${money(total - produccion)}`} icono="ledger" />
-          <Kpi label="Tarifa por hora de horno" valor={r.tarifas?.tarifaHoraHorno ? money(r.tarifas.tarifaHoraHorno) : '—'} nota={`${num(r.tarifas?.horasHornoMes ?? 0)} h de horno en 30 días`} icono="oven" />
-          <Kpi label="Tarifa por kg de masa" valor={r.tarifas?.tarifaKgMasa ? money(r.tarifas.tarifaKgMasa) : '—'} nota={`${num(r.tarifas?.kgMasaMes ?? 0)} kg de masa en 30 días`} icono="sack" />
+          <Kpi label="Tarifa por hora de equipo" valor={r.tarifas?.tarifaHoraHorno ? money(r.tarifas.tarifaHoraHorno) : '—'} nota={`${num(r.tarifas?.horasHornoMes ?? 0)} h de equipo en 30 días`} icono="oven" />
+          <Kpi label="Tarifa por kg preparado" valor={r.tarifas?.tarifaKgMasa ? money(r.tarifas.tarifaKgMasa) : '—'} nota={`${num(r.tarifas?.kgMasaMes ?? 0)} kg preparados en 30 días`} icono="sack" />
           <Kpi label="Hora hombre" valor={r.tarifas?.costoHoraHombre ? money(r.tarifas.costoHoraHombre) : '—'} nota="sueldo × (1 + beneficios) ÷ horas (Parámetros)" icono="user" />
         </div>
       )}
@@ -108,7 +108,7 @@ export function CostosIndirectos() {
         { key: 'tipo', label: 'Tipo', tipo: 'select', opciones: [{ valor: 'FIJO', texto: 'Fijo' }, { valor: 'VARIABLE', texto: 'Variable' }] },
         { key: 'montoMensual', label: 'Monto mensual con IGV (S/)', tipo: 'numero', requerido: true, ayuda: 'Fijo: lo que se paga cada mes · variable: el promedio del mes' },
         { key: 'clasificacion', label: 'Clasificación', tipo: 'select', opciones: CLASIFICACIONES },
-        { key: 'baseReparto', label: 'Base de reparto (solo costos de producción)', tipo: 'select', opciones: BASES, ayuda: 'Cómo se reparte entre los panes: gas → horas de horno; harina, luz de amasadora → kg de masa' },
+        { key: 'baseReparto', label: 'Base de reparto (solo costos de producción)', tipo: 'select', opciones: BASES, ayuda: 'Cómo se reparte entre los productos: energía de los equipos → horas de equipo; lo que depende del volumen → kg preparados' },
         { key: 'activo', label: 'Activo (se incluye en el costo)', tipo: 'bool' },
       ]} />
   );
@@ -145,7 +145,7 @@ export function Productos() {
   const presVenta = cat.presentacionesVenta.map((p) => ({ valor: p.codigo, texto: p.nombre }));
   const equiv = (codigo: unknown) => cat.presentacionesVenta.find((p) => p.codigo === codigo)?.equivalencia ?? 1;
   // El precio del producto se guarda por unidad (costos y margen son por unidad): SKU #1 «Paquete x 6» a S/ 48 = S/ 8 la unidad.
-  // La unidad de stock de una sub-receta es la del insumo que produce.
+  // La unidad de stock de una intermedio es la del insumo que produce.
   // Si el segundo paso del alta falla, el reintento completa el producto ya creado en vez de crear otro.
   const creados = useRef(new Map<string, string>());
   const aGuardar = (d: Reg): Reg => ({
@@ -249,7 +249,7 @@ export function Productos() {
 }
 
 /**
- * Ficha de costo de un pan, en el orden de la hoja «AJUSTAR PRECIO» del Excel: de la masa a la utilidad.
+ * Ficha de costo de un producto, en el orden de la hoja «AJUSTAR PRECIO» del Excel: de la preparación a la utilidad.
  * Los valores vienen del motor de costos (se recalculan solos cuando cambian compras, recetas o costos indirectos).
  */
 function FichaCosto({ producto, receta, igv }: { producto: Producto; receta: Record<string, unknown> | undefined; igv: number }) {
@@ -261,24 +261,24 @@ function FichaCosto({ producto, receta, igv }: { producto: Producto; receta: Rec
   const crudo = producto.pesoMasaG ?? 0, final = producto.pesoFinalG ?? 0;
   const lote = producto.unidadesLote ?? null;
   const filas: Array<[string, string, string?]> = [
-    ['Peso de masa por unidad', crudo ? `${num(crudo)} g` : '—'],
+    ['Peso preparado por unidad', crudo ? `${num(crudo)} g` : '—'],
     ['Merma de proceso', pct(v('mermaEstandar')), 'Recetas'],
-    ['Pérdida por cocción', crudo && final ? pct(1 - final / crudo) : '—', '1 − peso final ÷ peso de masa'],
+    ['Pérdida en la elaboración', crudo && final ? pct(1 - final / crudo) : '—', '1 − peso final ÷ peso preparado'],
     ['Peso final por unidad', final ? `${num(final)} g` : '—'],
-    ['Masa total del lote', `${v('masaLoteKg').toFixed(3)} kg`, 'Suma de los insumos de la receta'],
+    ['Peso total del lote', `${v('masaLoteKg').toFixed(3)} kg`, 'Suma de los insumos de la receta'],
     ['Unidades reales por lote (según Dermofarm)', lote ? String(lote) : '—', lote ? 'Ficha del producto: mandan en el costo' : 'Sin dato: se usan las esperadas por peso'],
-    ['Unidades teóricas por lote', v('unidadesTeoricas').toFixed(2), 'Masa del lote ÷ peso de masa'],
+    ['Unidades teóricas por lote', v('unidadesTeoricas').toFixed(2), 'Peso del lote ÷ peso por unidad'],
     ['Unidades esperadas por lote', v('unidadesEsperadas').toFixed(2), 'Teóricas menos la merma de proceso'],
     ['Costo de insumos del lote', money(v('costoLote')), 'Cantidad de la receta × costo de cada insumo'],
     ['Costo de insumos por unidad', money(v('costoConMerma')), lote ? `Costo del lote ÷ ${lote} unidades reales` : 'Con la merma de proceso'],
-    ['Mano de obra por unidad', money(v('moUnit')), 'Tiempo de horneado × costo de la hora ÷ unidades del lote'],
+    ['Mano de obra por unidad', money(v('moUnit')), 'Tiempo de equipo × costo de la hora ÷ unidades del lote'],
     ['CIF por unidad', money(v('cifUnit')), 'Costos de producción repartidos'],
   ];
   return (
     <>
       {lote && v('unidadesTeoricas') > 0 && Math.abs(lote - v('unidadesTeoricas')) / lote > 0.05 && (
         <div className="aviso aviso--danger"><span className="aviso__icono">!</span><div><p>
-          Por peso, esta receta daría {v('unidadesTeoricas').toFixed(1)} panes de {num(crudo)} g; en la práctica salen {lote}. El costo por unidad y la producción usan las {lote} unidades reales.
+          Por peso, esta receta daría {v('unidadesTeoricas').toFixed(1)} unidades de {num(crudo)} g; en la práctica salen {lote}. El costo por unidad y la producción usan las {lote} unidades reales.
         </p></div></div>
       )}
       <div className="table-wrap"><table className="table table--compacta">
@@ -288,7 +288,7 @@ function FichaCosto({ producto, receta, igv }: { producto: Producto; receta: Rec
           <tr><td>Precio de venta con IGV</td><td className="t-right">{money(producto.precioConIgv)}</td><td className="t-muted">sin IGV {money(netoActual)}</td></tr>
           <tr><td><b>Utilidad por unidad</b></td><td className={`t-right ${utilidad < 0 ? 't-neg' : ''}`}><b>{money(utilidad)}</b></td>
             <td className="t-muted">margen {netoActual > 0 ? pct(utilidad / netoActual) : '—'} · markup {costo > 0 ? pct(utilidad / costo) : '—'}</td></tr>
-          <tr><td>Tiempo de horneado por lote</td><td className="t-right">{producto.horasHornoLote ? `${num(producto.horasHornoLote)} h` : '—'}</td><td /></tr>
+          <tr><td>Tiempo de equipo por lote</td><td className="t-right">{producto.horasHornoLote ? `${num(producto.horasHornoLote)} h` : '—'}</td><td /></tr>
         </tbody>
       </table></div>
     </>
@@ -322,7 +322,7 @@ function AjustarPrecio({ producto, onCerrar }: { producto: Producto; onCerrar: (
     finally { setGuardando(false); }
   };
   return (
-    <Dialogo abierto titulo={`Ajustar precio · ${producto.codigo} ${producto.nombre}`} descripcion="Cómo se forma el costo de este pan y cuánto deja cada presentación. El cambio queda auditado."
+    <Dialogo abierto titulo={`Ajustar precio · ${producto.codigo} ${producto.nombre}`} descripcion="Cómo se forma el costo de este producto y cuánto deja cada presentación. El cambio queda auditado."
       onCerrar={() => onCerrar(false)}
       acciones={<><Boton onClick={() => onCerrar(false)}>Cancelar</Boton><Boton variant="primary" disabled={!valido || guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar precios'}</Boton></>}>
       <FichaCosto producto={producto} receta={receta} igv={igv} />
@@ -403,7 +403,7 @@ export function Insumos() {
           {verCosto && <Boton icono="report" onClick={() => setInforme(true)}>Informe de variación</Boton>}
           {editaInsumos && (
             <Importar titulo="Importar insumos" descripcion="Carga la Lista de Insumos desde la plantilla. Las filas con error se muestran con su motivo y no frenan a las válidas; no se duplican nombres."
-              plantilla={{ codigo: '', nombre: 'Harina preparada', tipo: 'HARINA', unidad: 'KG', unidadInventario: 'KG', minimo: 25, proveedor: '', presentacionCodigo: 'SACO50', precioCompra: 120, cantPresentacion: 50, equivKg: '' }}
+              plantilla={{ codigo: '', nombre: '', tipo: 'ACTIVO', unidad: 'KG', unidadInventario: 'KG', minimo: 25, proveedor: '', presentacionCodigo: 'SACO50', precioCompra: 120, cantPresentacion: 50, equivKg: '' }}
               numericas={['minimo', 'precioCompra', 'cantPresentacion', 'equivKg']}
               enviar={async (filas) => { const r = await api<{ creados: unknown[]; errores: Array<{ fila: number; nombre: string; motivo: string }> }>('/insumos/importar', { method: 'POST', body: { filas } }); return { ok: r.creados.length, errores: r.errores }; }}
               onListo={() => void refrescarDatos()} />
@@ -514,7 +514,7 @@ function AjustarCostos({ insumoId, onCerrar }: { insumoId: string; onCerrar: (te
         {puedeActualizar && (
           <label className="field" style={{ marginTop: 12 }}><span className="field__label">Nuevo costo para las fórmulas (S/ por {u})</span>
             <input className="field__input" type="number" min="0" step="0.0001" value={nuevo} onChange={(e) => setNuevo(e.target.value)} />
-            <span className="field__ayuda">Recalcula al instante el costo de los panes que lo usan y su precio sugerido.</span></label>
+            <span className="field__ayuda">Recalcula al instante el costo de los productos que lo usan y su precio sugerido.</span></label>
         )}
         {error && <p className="form__error" role="alert">{error}</p>}
       </>)}
@@ -595,7 +595,7 @@ export function Almacenes() {
   const responsables = useOpciones('/almacenes/responsables', (r) => String(r.nombre));
   return (
     <Crud titulo="Almacenes" nombreExport="almacenes"
-      descripcion="Dónde se guardan los insumos y los panes, y quién responde por cada uno. Las compras, la producción y las ventas se registran en el almacén por defecto de su tipo."
+      descripcion="Dónde se guardan los insumos y los productos, y quién responde por cada uno. Las compras, la producción y las ventas se registran en el almacén por defecto de su tipo."
       cargar={() => api<Reg[]>('/almacenes')}
       nuevo={{ codigo: '', nombre: '', tipo: 'INSUMOS', responsableId: '', ubicacion: '', principal: false, estado: 'ACTIVO' }}
       crear={guardar('POST', '/almacenes')} editar={(id, d) => api(`/almacenes/${id}`, { method: 'PATCH', body: d })}
@@ -613,7 +613,7 @@ export function Almacenes() {
         { key: 'principal', label: 'Almacén por defecto de su tipo', tipo: 'bool' },
         { key: 'c-principal', label: '¿Qué significa «por defecto»?', tipo: 'calculado', ancho: true,
           calcular: (f) => (f.tipo === 'PRODUCTOS'
-            ? 'Aquí entran los panes al cerrar cada producción y de aquí salen al vender. Solo uno por tipo: marcar otro le quita el rol a este.'
+            ? 'Aquí entran los productos al cerrar cada producción y de aquí salen al vender. Solo uno por tipo: marcar otro le quita el rol a este.'
             : 'Aquí entran los insumos al verificar cada compra y de aquí salen para producir. Solo uno por tipo: marcar otro le quita el rol a este.') },
       ]} />
   );
@@ -621,7 +621,7 @@ export function Almacenes() {
 
 /* ------------------------------------------------- Gerencia: análisis de precios */
 /**
- * Análisis de costo y precio (fuera del registro): cómo se forma el costo de un pan y qué precio haría
+ * Análisis de costo y precio (fuera del registro): cómo se forma el costo de un producto y qué precio haría
  * falta para un margen o markup objetivo (COS-10 / RN-16 / RN-17).
  */
 export function AnalisisPrecio({ productos, recetas, igv }: {
@@ -664,7 +664,7 @@ export function AnalisisPrecios() {
   const productos = dataset.productos.filter((p) => !p.insumoId && p.estado === 'ACTIVO');
   return (
     <>
-      <Encabezado titulo="Análisis de precios" descripcion="Cómo se forma el costo de cada pan y qué precio conviene. Se actualiza solo cuando cambian los costos de los insumos o los costos indirectos." />
+      <Encabezado titulo="Análisis de precios" descripcion="Cómo se forma el costo de cada producto y qué precio conviene. Se actualiza solo cuando cambian los costos de los insumos o los costos indirectos." />
       {productos.length ? <AnalisisPrecio igv={dataset.negocio.igv} productos={productos} recetas={dataset.recetas as unknown as Array<Record<string, unknown>>} />
         : <Vacio titulo="Sin productos activos" detalle="Registra productos en Maestros → Productos." />}
     </>

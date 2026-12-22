@@ -102,7 +102,7 @@ export function HojaProduccion() {
     const c = det!.codigo;
     await abrir(c);
     setTurno(''); setFecha('');
-    return `${c} grabada: los panes entraron al almacén y se descargaron los insumos · ${r.listos} pedido(s) listo(s) para despacho${r.sinStock.length ? ` · no alcanzó para ${r.sinStock.join(', ')}: vuelve a Pedidos pendientes y entra en la siguiente hoja` : ''}.`;
+    return `${c} grabada: los productos entraron al almacén y se descargaron los insumos · ${r.listos} pedido(s) listo(s) para despacho${r.sinStock.length ? ` · no alcanzó para ${r.sinStock.join(', ')}: vuelve a Pedidos pendientes y entra en la siguiente hoja` : ''}.`;
   });
 
   const enCurso = hojas.filter((h) => h.estado === 'EN_PRODUCCION');
@@ -114,7 +114,7 @@ export function HojaProduccion() {
 
   return (
     <>
-      <Encabezado titulo="Hoja de producción" descripcion="Los pedidos confirmados llenan la hoja · al cerrar la producción, los panes entran al almacén y se descargan los insumos"
+      <Encabezado titulo="Hoja de producción" descripcion="Los pedidos confirmados llenan la hoja · al cerrar la producción, los productos entran al almacén y se descargan los insumos"
         acciones={<Segmentado valor={vista} onChange={setVista} opciones={[{ id: 'hoja', etiqueta: 'Hoja' }, { id: 'pendientes', etiqueta: `Pedidos pendientes${pendientes.length ? ` (${pendientes.length})` : ''}` }, { id: 'historial', etiqueta: 'Producciones' }]} />} />
       {aviso && <div className={`aviso aviso--${aviso.tono}`} role="status"><span className="aviso__icono">{aviso.tono === 'ok' ? '✓' : '!'}</span><div><p>{aviso.texto}</p></div></div>}
       {cargaError && <Tarjeta><Vacio titulo="No se pudo cargar" detalle={cargaError} onReintentar={() => void cargar()} /></Tarjeta>}

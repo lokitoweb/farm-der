@@ -7,7 +7,7 @@ import { hashClave } from '../src/seguridad.js';
  * La base de uso diario NO la usa: arranca limpia con db/seed.ts.
  *
  * Semilla reproducible del sistema.
- * Genera una panadería operando: catálogo, recetas, kárdex con CPP, 30 días de ventas,
+ * Genera una farmacia operando: catálogo, recetas, kárdex con CPP, 30 días de ventas,
  * pedidos, órdenes de producción y cartera. Todos los importes son coherentes entre sí
  * porque se calculan, no se escriben a mano.
  */
@@ -95,7 +95,7 @@ const PERMISOS: Array<[string, string, string]> = [
   ['despacho.gestionar', 'Despacho', 'Cargar pedidos a una móvil, usar empaques y administrar vehículos'],
   ['conteo.aprobar', 'Almacén', 'Aprobar las diferencias del conteo físico'],
   // 067: venta de stock, factura de SUNAT y reclamos (mismas filas que la migración: el seed reinicia estas tablas).
-  ['ventas.stock', 'Ventas', 'Registrar ventas de stock: pan ya producido, con precio por producto, directo a despacho'],
+  ['ventas.stock', 'Ventas', 'Registrar ventas de stock: producto ya elaborado, con precio por producto, directo a despacho'],
   ['pedidos.ver_todos', 'Ventas', 'Ver pedidos y clientes de todos los vendedores (sin esto, cada vendedor ve solo su cartera)'],
   ['comprobantes.subir', 'Ventas', 'Subir la factura de SUNAT (PDF) a un pedido para que el cliente la descargue'],
   ['reclamos.ver', 'Reclamos', 'Ver los reclamos de los clientes y su seguimiento'],
@@ -131,7 +131,7 @@ const NAV: Array<[string, string, string, string, string, string, number, number
   ['n-produccion', 'Producción e Inventario', 'Producción', '/produccion', 'oven', 'produccion.ver', 1, 2],
   ['n-hoja-produccion', 'Producción e Inventario', 'Hoja de producción', '/produccion/hoja', 'clipboard', 'produccion.ver', 2, 2],
   ['n-almacen', 'Producción e Inventario', 'Almacén', '/almacen', 'box', 'inventario.ver', 3, 2],
-  ['n-vencidos', 'Producción e Inventario', 'Pan por vencer', '/almacen/vencimientos', 'box', 'inventario.ver', 4, 2],
+  ['n-vencidos', 'Producción e Inventario', 'Lotes por vencer', '/almacen/vencimientos', 'box', 'inventario.ver', 4, 2],
   ['n-kardex', 'Producción e Inventario', 'Kárdex', '/almacen/kardex', 'ledger', 'inventario.ver', 5, 2],
   ['n-requisiciones', 'Producción e Inventario', 'Requisiciones', '/almacen/requisiciones', 'clipboard', 'requisiciones.atender', 6, 2],
   ['n-compras', 'Producción e Inventario', 'Compras', '/almacen/compras', 'sack', 'compras.ver', 7, 2],
@@ -171,46 +171,46 @@ const NAV: Array<[string, string, string, string, string, string, number, number
   ['n-auditoria', 'Maestros y Sistema', 'Auditoría', '/sistema/auditoria', 'ledger', 'auditoria.ver', 14, 6],
 ];
 
-// Una sola categoría: Panadería. Cada pan con su receta.
+// Una sola categoría: fórmulas magistrales. Cada producto con su receta.
 const CATEGORIAS: Array<[string, string, number]> = [
-  ['pan', 'Panadería', 0.45],
+  ['pan', 'Fórmulas magistrales', 0.45],
 ];
 
 /** [categoria, nombre, unidad, precioConIgv, vendidos30d, peso de la receta] */
 const PRODUCTOS: Array<[string, string, string, number, number]> = [
-  ['pan', 'Pan francés', 'UNIDAD', 0.5, 1200],
-  ['pan', 'Pan ciabatta', 'UNIDAD', 2.36, 260],
-  ['pan', 'Pan de yema', 'UNIDAD', 0.6, 540],
-  ['pan', 'Pan integral de molde', 'UNIDAD', 9.9, 48],
-  ['pan', 'Bagguette artesanal', 'UNIDAD', 4.5, 96],
-  ['pan', 'Pan de masa madre', 'UNIDAD', 12.0, 42],
+  ['pan', 'Loción de azufre', 'UNIDAD', 0.5, 1200],
+  ['pan', 'Crema de urea', 'UNIDAD', 2.36, 260],
+  ['pan', 'Gel de clindamicina', 'UNIDAD', 0.6, 540],
+  ['pan', 'Champú de ketoconazol', 'UNIDAD', 9.9, 48],
+  ['pan', 'Jabón de glicerina', 'UNIDAD', 4.5, 96],
+  ['pan', 'Emulsión hidratante', 'UNIDAD', 12.0, 42],
 ];
 
 const INSUMOS: Array<[string, string, string, number, number, number, string]> = [
-  ['INS-001', 'Harina de trigo sin preparar', 'KG', 2.1, 100, 40, 'Molino del Sur'],
-  ['INS-002', 'Harina integral', 'KG', 4.2, 42, 15, 'Molino del Sur'],
-  ['INS-003', 'Azúcar rubia', 'KG', 3.2, 61, 20, 'Distribuidora Lima'],
-  ['INS-004', 'Levadura fresca', 'KG', 12.5, 7.4, 3, 'Fermentos SAC'],
-  ['INS-005', 'Mantequilla', 'KG', 28.9, 14.2, 5, 'Lácteos Andinos'],
-  ['INS-006', 'Leche evaporada', 'L', 6.8, 22, 8, 'Gloria'],
-  ['INS-007', 'Huevos', 'UNIDAD', 0.62, 180, 60, 'Granja Sur'],
-  ['INS-008', 'Sal', 'KG', 1.1, 8.5, 2, 'Distribuidora Lima'],
+  ['INS-001', 'Crema base', 'KG', 2.1, 100, 40, 'Insumos Magistrales SAC'],
+  ['INS-002', 'Loción base', 'KG', 4.2, 42, 15, 'Insumos Magistrales SAC'],
+  ['INS-003', 'Glicerina', 'KG', 3.2, 61, 20, 'Distribuidora Lima'],
+  ['INS-004', 'Azufre precipitado', 'KG', 12.5, 7.4, 3, 'Química Andina SAC'],
+  ['INS-005', 'Vaselina sólida', 'KG', 28.9, 14.2, 5, 'Excipientes del Perú'],
+  ['INS-006', 'Agua destilada', 'L', 6.8, 22, 8, 'Aguas Puras SAC'],
+  ['INS-007', 'Frasco de 60 ml', 'UNIDAD', 0.62, 180, 60, 'Envases Lima'],
+  ['INS-008', 'Óxido de zinc', 'KG', 1.1, 8.5, 2, 'Distribuidora Lima'],
   ['INS-012', 'Gas GLP', 'BALON', 68.0, 6, 2, 'Repsol'],
 ];
 
 const PESOS: Record<string, Array<[string, number]>> = {
-  'Pan francés': [['INS-001', 1], ['INS-004', 0.02], ['INS-008', 0.01]],
-  'Pan ciabatta': [['INS-001', 1], ['INS-004', 0.03], ['INS-005', 0.04], ['INS-008', 0.005]],
-  'Pan de yema': [['INS-001', 1], ['INS-007', 0.25], ['INS-003', 0.12], ['INS-005', 0.08]],
-  'Pan integral de molde': [['INS-002', 1], ['INS-003', 0.08], ['INS-005', 0.1], ['INS-004', 0.02]],
-  'Bagguette artesanal': [['INS-001', 1], ['INS-004', 0.02], ['INS-008', 0.008]],
-  'Pan de masa madre': [['INS-001', 1], ['INS-004', 0.015], ['INS-008', 0.006]],
+  'Loción de azufre': [['INS-001', 1], ['INS-004', 0.02], ['INS-008', 0.01]],
+  'Crema de urea': [['INS-001', 1], ['INS-004', 0.03], ['INS-005', 0.04], ['INS-008', 0.005]],
+  'Gel de clindamicina': [['INS-001', 1], ['INS-007', 0.25], ['INS-003', 0.12], ['INS-005', 0.08]],
+  'Champú de ketoconazol': [['INS-002', 1], ['INS-003', 0.08], ['INS-005', 0.1], ['INS-004', 0.02]],
+  'Jabón de glicerina': [['INS-001', 1], ['INS-004', 0.02], ['INS-008', 0.008]],
+  'Emulsión hidratante': [['INS-001', 1], ['INS-004', 0.015], ['INS-008', 0.006]],
 };
 
 const CLIENTES: Array<[string, string, string, string, number, number, string]> = [
-  ['CLI-001', 'Bodega Doña Rosa', 'RUC', '20481234567', 15, 1500, 'MAYORISTA'],
-  ['CLI-002', 'Cafetería El Molino', 'RUC', '20556677889', 8, 900, 'MAYORISTA'],
-  ['CLI-003', 'Restaurante La Brasa', 'RUC', '20667788991', 30, 1200, 'MAYORISTA'],
+  ['CLI-001', 'Botica Doña Rosa', 'RUC', '20481234567', 15, 1500, 'MAYORISTA'],
+  ['CLI-002', 'Clínica El Molino', 'RUC', '20556677889', 8, 900, 'MAYORISTA'],
+  ['CLI-003', 'Policlínico La Brasa', 'RUC', '20667788991', 30, 1200, 'MAYORISTA'],
   ['CLI-004', 'Minimarket San Juan', 'RUC', '20778899112', 5, 600, 'MAYORISTA'],
   ['CLI-005', 'Colegio Santa Ana', 'RUC', '20889911223', 30, 2000, 'MAYORISTA'],
   ['CLI-006', 'María Fernández', 'DNI', '45678912', 0, 200, 'MINORISTA'],
@@ -251,6 +251,10 @@ async function main() {
     await c.query(`INSERT INTO core.presentacion_venta (codigo, nombre, equivalencia, orden) VALUES
       ('UNID', 'Unidad', 1, 1), ('PAQ6', 'Paquete x 6 unid', 6, 2), ('PAQ12', 'Paquete x 12 unid', 12, 3)
       ON CONFLICT (codigo) DO NOTHING`);
+    // Tipos que usan las pruebas del motor de costos (la migración 104 los retira de una base sin insumos): códigos internos, nombres de farmacia.
+    await c.query(`INSERT INTO core.tipo_insumo (codigo, nombre, es_harina, orden) VALUES
+      ('HARINA', 'Base sólida', true, 1), ('LEVADURA', 'Activo auxiliar', false, 5), ('LACTEO', 'Emoliente', false, 3), ('AZUCAR', 'Edulcorante', false, 4),
+      ('HUEVO', 'Emulsionante', false, 6), ('RELLENO', 'Excipiente de relleno', false, 7) ON CONFLICT (codigo) DO NOTHING`);
 
     // ---------------------------------------------------------- permisos
     for (const [id, grupo, desc] of PERMISOS) {
@@ -292,7 +296,7 @@ async function main() {
       ['hora_corte_mismo_dia', '03:00', 'texto', 'Hora límite (HH:MM) para entregar un pedido el mismo día; después se entrega al día siguiente'],
       ['margen_objetivo_global', '0.52', 'porcentaje', 'Margen objetivo por defecto'],
       ['permitir_saldo_negativo', 'false', 'booleano', 'Política estricta de inventario'],
-      ['cif_base_prorrateo', 'UNIDADES', 'texto', 'Reparto del CIF: UNIDADES = cada concepto por su base (horas de horno, kg de masa o unidades) · COSTO_INSUMOS = en proporción al costo de insumos'],
+      ['cif_base_prorrateo', 'UNIDADES', 'texto', 'Reparto del CIF: UNIDADES = cada concepto por su base (horas de equipo, kg preparados o unidades) · COSTO_INSUMOS = en proporción al costo de insumos'],
       ['formula_merma', 'MULTIPLICAR', 'texto', 'Costo con merma: MULTIPLICAR = insumos × (1 + merma) (PDF del dueño) · DIVIDIR = insumos ÷ (1 − merma) (Excel RN-07)'],
       ['metodo_costo_insumo', 'PROMEDIO', 'texto', 'Costo del insumo al verificar una compra: PROMEDIO (ponderado) o ULTIMO (último costo de compra)'],
       ['costo_insumo_formulas', 'AUTOMATICO', 'texto', 'Costo de insumo para las fórmulas de precio: MANUAL (se actualiza con «Ajustar costos») o AUTOMATICO (cada compra verificada lo cambia)'],
@@ -301,15 +305,18 @@ async function main() {
       ['sueldo_base', '1500', 'numero', 'Sueldo mensual de referencia del personal de producción (S/)'],
       ['factor_beneficios', '0', 'porcentaje', 'Beneficios y aportes sobre el sueldo (0.45 = 45 %)'],
       ['horas_mes', '192', 'numero', 'Horas trabajadas al mes por persona'],
-      ['horas_horno_dia', '11', 'numero', 'Horas diarias de horno. Con los días trabajados da las horas de horno del mes para la tarifa de costos indirectos (0 = usar la producción real de los últimos 30 días)'],
-      ['dias_trabajados_mes', '26', 'numero', 'Días trabajados al mes, para las horas de horno del mes (0 = usar la producción real)'],
+      ['horas_horno_dia', '11', 'numero', 'Horas diarias de equipo. Con los días trabajados da las horas de equipo del mes para la tarifa de costos indirectos (0 = usar la producción real de los últimos 30 días)'],
+      ['dias_trabajados_mes', '26', 'numero', 'Días trabajados al mes, para las horas de equipo del mes (0 = usar la producción real)'],
       ['tolerancia_produccion', '0.10', 'porcentaje', 'Diferencia entre lo producido y lo solicitado a partir de la cual se pide confirmar antes de grabar la producción (0.10 = 10 %; 0 = no avisar)'],
       ['tolerancia_varianza', '0.03', 'porcentaje', 'Tolerancia del consumo real frente al teórico'],
       ['merma_proceso_defecto', '0', 'porcentaje', 'Merma de proceso con que nace un producto nuevo y su primera receta (0.03 = 3 %). Cada receta puede tener la suya'],
       ['dias_alerta_pago', '3', 'numero', 'Días antes del vencimiento del pago de una compra para avisar a Administración'],
       ['dias_alerta_vencimiento', '7', 'numero', 'Días antes del vencimiento de un lote de insumo para avisar a Almacén y Gerencia'],
       ['venta_stock_descuento_maximo', '0', 'porcentaje', 'Venta de stock: cuánto puede bajar el vendedor el precio de lista sin aprobación (0 = toda rebaja la aprueba el Gerente; 0.10 = hasta 10 % sin aprobación)'],
-      ['excluir_pan_vencido', 'true', 'booleano', 'El pan vencido no se vende ni se aparta: deja de contar como disponible hasta que Almacén lo retira'],
+      ['etiqueta_clave_precio', 'ABCDEFGHIJ', 'texto', 'Precio en letras de la etiqueta (dígitos 1 a 9 y 0)'],
+      ['preparacion_exige_firma_qf', 'true', 'booleano', 'La etiqueta y la entrega esperan la firma del Q.F.'],
+      ['etiqueta_qf_responsable', '', 'texto', 'Q.F. de la etiqueta cuando la preparación no lleva firma'],
+      ['excluir_pan_vencido', 'true', 'booleano', 'El producto vencido no se vende ni se aparta: deja de contar como disponible hasta que Almacén lo retira'],
       ['ofertas_pedido_cliente', 'false', 'booleano', 'El cliente puede tomar ofertas desde la app (false = solo ve el aviso con precio y unidades; la venta la registra el vendedor)'],
       ['dias_alerta_vencimiento_producto', '30', 'numero', 'Días antes del vencimiento de un lote de producto para avisar a Almacén (0 = el mismo día)'],
       ['factura_max_mb', '3', 'numero', 'Tamaño máximo del PDF de la factura de SUNAT que se sube a un pedido (MB)'],
@@ -364,15 +371,15 @@ async function main() {
     const cppInsumo = new Map(INSUMOS.map(([cod, , , cpp]) => [cod, cpp]));
     const productosCreados: Array<{ id: string; nombre: string; precio: number; costo: number; vendidos: number; categoria: string }> = [];
 
-    // Cada categoría tiene su propia estructura de costo: el pan es volumen con margen ajustado,
+    // Cada categoría tiene su propia estructura de costo: el producto es volumen con margen ajustado,
     // la pastelería tiene margen alto. Sin esta variación el dashboard miente por uniformidad.
     const RATIO_COSTO: Record<string, number> = { pan: 0.58 };
 
     // Gramos del insumo principal por unidad vendida. Son cantidades FÍSICAS: una ciabatta
-    // lleva ~110 g de harina, no 500. Las recetas se derivan de aquí y el costo cae donde cae.
+    // lleva ~110 g de base, no 500. Las recetas se derivan de aquí y el costo cae donde cae.
     const PESO_FISICO: Record<string, number> = {
-      'Pan francés': 0.060, 'Pan ciabatta': 0.110, 'Pan de yema': 0.070,
-      'Pan integral de molde': 0.480, 'Bagguette artesanal': 0.250, 'Pan de masa madre': 0.500,
+      'Loción de azufre': 0.060, 'Crema de urea': 0.110, 'Gel de clindamicina': 0.070,
+      'Champú de ketoconazol': 0.480, 'Jabón de glicerina': 0.250, 'Emulsión hidratante': 0.500,
     };
 
     for (const [categoria, nombre, unidad, precio, vendidos] of PRODUCTOS) {
@@ -438,7 +445,7 @@ async function main() {
        WHERE c.codigo = 'CLI-006' AND u.usuario = 'mfernandez'`,
     );
 
-    // ------------------------------------------------- kárdex de la harina
+    // ------------------------------------------------- kárdex de la base
     const movimientos: Array<[string, string, number, number | null]> = [
       ['APERTURA', 'Acta 001', 400, 2.1],
       ['COMPRA', 'Factura F-001', 50, 2.36],
@@ -558,14 +565,14 @@ async function main() {
 
     // ------------------------------------------------ órdenes de producción
     const ops: Array<[string, string, number, string, string, string, number]> = [
-      ['OP-2026-000312', 'Pan ciabatta', 240, 'EN_PROCESO', '2026-11-01', 'Rosa Quispe', 0.62],
-      ['OP-2026-000313', 'Pan francés', 1800, 'PENDIENTE', '2026-11-01', 'Rosa Quispe', 0.4],
-      ['OP-2026-000314', 'Pan integral de molde', 60, 'PENDIENTE', '2026-11-01', 'Julio Ramos', 0.7],
-      ['OP-2026-000315', 'Pan de masa madre', 40, 'EN_PROCESO', '2026-11-02', 'Milagros Vega', 0.85],
-      ['OP-2026-000316', 'Pan de yema', 600, 'TERMINADA', '2026-10-31', 'Rosa Quispe', 1],
-      ['OP-2026-000317', 'Pan francés', 1500, 'TERMINADA', '2026-10-31', 'Julio Ramos', 1],
-      ['OP-2026-000318', 'Bagguette artesanal', 150, 'TERMINADA', '2026-10-31', 'Milagros Vega', 1],
-      ['OP-2026-000319', 'Pan ciabatta', 200, 'PENDIENTE', '2026-11-02', 'Milagros Vega', 0.15],
+      ['OP-2026-000312', 'Crema de urea', 240, 'EN_PROCESO', '2026-11-01', 'Rosa Quispe', 0.62],
+      ['OP-2026-000313', 'Loción de azufre', 1800, 'PENDIENTE', '2026-11-01', 'Rosa Quispe', 0.4],
+      ['OP-2026-000314', 'Champú de ketoconazol', 60, 'PENDIENTE', '2026-11-01', 'Julio Ramos', 0.7],
+      ['OP-2026-000315', 'Emulsión hidratante', 40, 'EN_PROCESO', '2026-11-02', 'Milagros Vega', 0.85],
+      ['OP-2026-000316', 'Gel de clindamicina', 600, 'TERMINADA', '2026-10-31', 'Rosa Quispe', 1],
+      ['OP-2026-000317', 'Loción de azufre', 1500, 'TERMINADA', '2026-10-31', 'Julio Ramos', 1],
+      ['OP-2026-000318', 'Jabón de glicerina', 150, 'TERMINADA', '2026-10-31', 'Milagros Vega', 1],
+      ['OP-2026-000319', 'Crema de urea', 200, 'PENDIENTE', '2026-11-02', 'Milagros Vega', 0.15],
     ];
     for (const [codigo, producto, cantidad, estado, entrega, responsable, avance] of ops) {
       const p = productosCreados.find((x) => x.nombre === producto)!;
@@ -589,7 +596,7 @@ async function main() {
 
     // ------------------------------------------ costos indirectos (PDF §3.3)
     for (const [concepto, tipo, monto] of [
-      ['Alquiler del local', 'FIJO', 3200], ['Energía eléctrica', 'VARIABLE', 1450], ['Gas GLP del horno', 'VARIABLE', 1380],
+      ['Alquiler del local', 'FIJO', 3200], ['Energía eléctrica', 'VARIABLE', 1450], ['Gas de los equipos', 'VARIABLE', 1380],
       ['Agua', 'VARIABLE', 240], ['Planilla indirecta', 'FIJO', 1650], ['Depreciación de equipos', 'FIJO', 500.5],
     ] as Array<[string, string, number]>) {
       await c.query('INSERT INTO core.costo_indirecto (concepto, tipo, monto_mensual) VALUES ($1,$2,$3)', [concepto, tipo, monto]);

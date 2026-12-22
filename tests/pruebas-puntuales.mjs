@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process';
 
 const BASE = 'http://127.0.0.1:3021/api/v1';
 const CLAVE = 'dermofarm';
-const PRODUCTO = '099f5b27-e35c-402f-865f-20471e5e813d'; // P001 · Pan francés
+const PRODUCTO = '099f5b27-e35c-402f-865f-20471e5e813d'; // P001 · Loción de azufre
 
 const psql = (sql) => {
   const r = spawnSync('docker', ['exec', 'dermofarm-pg', 'psql', '-U', 'dermofarm', '-d', 'dermofarm', '-t', '-A', '-c', sql], { encoding: 'utf8' });
@@ -53,7 +53,7 @@ const token = await login('cmedina');
 
 console.log('P1 · 6 ventas simultáneas de productos DISTINTOS');
 // Clave: si las 6 ventas usan el mismo producto, el `FOR UPDATE` de la fila las
-// serializa y el choque de código no aparece. En una panadería real dos cajas
+// serializa y el choque de código no aparece. En una farmacia real dos cajas
 // venden SKUs distintos a la vez: ahí sí se cruzan.
 const productos = psql(
   "SELECT string_agg(id::text, ',' ORDER BY codigo) FROM (SELECT id, codigo FROM core.producto WHERE estado='ACTIVO' ORDER BY codigo LIMIT 6) p",

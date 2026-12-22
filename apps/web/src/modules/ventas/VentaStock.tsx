@@ -25,9 +25,9 @@ export function SelectorDireccion({ direcciones, valor, onChange, ayuda }: { dir
 }
 
 /**
- * Venta de stock (respuesta del ingeniero): el vendedor vende pan ya producido. Ve lo que queda libre (sin lo apartado
+ * Venta de stock (respuesta del ingeniero): el vendedor vende producto ya elaborado. Ve lo que queda libre (sin lo apartado
  * ni lo vencido) y lo que vence hoy; pone el precio de cada producto. Bajar el precio necesita la aprobación del Gerente
- * por encima del tope de Parámetros. El pan queda apartado y el pedido pasa directo a Despacho (sale del almacén al despachar).
+ * por encima del tope de Parámetros. El producto queda apartado y el pedido pasa directo a Despacho (sale del almacén al despachar).
  */
 export function VentaStock({ onCerrar }: { onCerrar: (codigo?: string) => void }) {
   const { comprobantesVenta } = useCatalogos();
@@ -108,7 +108,7 @@ export function VentaStock({ onCerrar }: { onCerrar: (codigo?: string) => void }
   };
 
   return (
-    <Dialogo abierto titulo="Venta de stock" descripcion="Pan ya producido: se aparta ahora, no pasa por producción y va directo a Despacho." onCerrar={() => onCerrar()}
+    <Dialogo abierto titulo="Venta de stock" descripcion="Producto ya elaborado: se aparta ahora, no pasa por producción y va directo a Despacho." onCerrar={() => onCerrar()}
       acciones={<><Boton onClick={() => onCerrar()}>Cancelar</Boton>
         {pideAprobacion && !aprobacion && <Boton onClick={() => void pedir()} disabled={ocupado || !lineas.length}>Pedir aprobación al Gerente</Boton>}
         <Boton variant="primary" disabled={!valido || ocupado} onClick={() => void guardar()}>{ocupado ? 'Registrando…' : `Registrar · ${money(total)}`}</Boton></>}>
@@ -119,7 +119,7 @@ export function VentaStock({ onCerrar }: { onCerrar: (codigo?: string) => void }
 
         <div className="field--ancho">
           <table className="table table--compacta">
-            <thead><tr><th>Pan</th><th className="t-right">Libre</th><th className="t-right">Cantidad</th><th className="t-right">Precio lista</th><th className="t-right">Precio de venta</th><th className="t-right">Importe</th><th /></tr></thead>
+            <thead><tr><th>Producto</th><th className="t-right">Libre</th><th className="t-right">Cantidad</th><th className="t-right">Precio lista</th><th className="t-right">Precio de venta</th><th className="t-right">Importe</th><th /></tr></thead>
             <tbody>{lineas.map((l, k) => {
               const p = prod(l.productoId)!;
               const r = rebaja(l);
@@ -138,9 +138,9 @@ export function VentaStock({ onCerrar }: { onCerrar: (codigo?: string) => void }
                 </tr>);
             })}</tbody>
           </table>
-          <label className="field"><span className="field__label">Agregar pan con stock</span>
+          <label className="field"><span className="field__label">Agregar producto con stock</span>
             <select className="field__input" value="" onChange={(e) => agregar(e.target.value)} disabled={!datos}>
-              <option value="">{datos ? (conStock.length ? 'Elige un producto…' : 'No hay pan libre en el almacén') : 'Cargando…'}</option>
+              <option value="">{datos ? (conStock.length ? 'Elige un producto…' : 'No hay producto libre en el almacén') : 'Cargando…'}</option>
               {conStock.filter((p) => !lineas.some((l) => l.productoId === p.id)).map((p) =>
                 <option key={p.id} value={p.id}>{p.nombre} · quedan {p.libre}{p.venceHoy ? ` (${p.venceHoy} vencen hoy)` : ''} · {money(p.promocion?.precio ?? p.precio)}{p.promocion ? ' oferta' : ''}</option>)}
             </select></label>

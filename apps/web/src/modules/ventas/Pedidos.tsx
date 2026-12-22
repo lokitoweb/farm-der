@@ -25,7 +25,7 @@ interface Pedido { id: string; codigo: string; clienteId: string; cliente: strin
   /** Al entregar: días propuestos y máximo para la fecha en que el cliente paga lo que queda (Parámetros). */
   plazoPago?: { propuesto: number; maximo: number } | null;
   comprobanteTipo?: string; comprobante?: { nombre: string; numero: string } | null;
-  /** Pedido de stock: pan ya producido (venta de stock u oferta); no pasa por producción y se cobra aparte. */
+  /** Pedido de stock: producto ya elaborado (venta de stock u oferta); no pasa por producción y se cobra aparte. */
   esOferta?: boolean; factura?: Factura | null }
 const ANULADOS = ['CANCELADO', 'RECHAZADO'];
 // Estados desde los que se puede cancelar (máquina de estados de la API).
@@ -37,7 +37,7 @@ const ESTADOS: Record<string, { label: string; tono: 'info' | 'warn' | 'ok' | 'd
   ENTREGADO: { label: 'Entregado', tono: 'ok' }, RECHAZADO: { label: 'Rechazado', tono: 'danger' }, CANCELADO: { label: 'Cancelado', tono: 'danger' },
 };
 // Un pedido de producción pasa a Listo solo al grabar la producción en la Hoja de producción. «Completar con stock» aparece
-// únicamente si el almacén ya tiene el pan libre (sin lo apartado ni lo vencido): por ejemplo, si a la hoja le faltó producción.
+// únicamente si el almacén ya tiene el producto libre (sin lo apartado ni lo vencido): por ejemplo, si a la hoja le faltó producción.
 // WEB-01 (informe 03): un pedido «Por confirmar» se confirma solo desde la app; la web lo consulta.
 const COMPLETABLE = ['CONFIRMADO', 'EN_PRODUCCION'];
 /** Estados en que se acepta el pago adelantado (de Confirmado a antes del despacho). */
@@ -243,7 +243,7 @@ export function Pedidos() {
         <div className="card__foot"><span className="t-muted">{num(filas.length)} pedidos · {money(filas.reduce((s, p) => s + p.total, 0))} en total</span></div>
       </Tarjeta>
 
-      {ventaStock && <VentaStock onCerrar={(c) => { setVentaStock(false); if (c) { setAviso({ tono: 'ok', texto: `Venta de stock ${c} registrada: el pan quedó apartado y el pedido está listo para despacho` }); void Promise.all([cargar(), refrescarDatos()]); } }} />}
+      {ventaStock && <VentaStock onCerrar={(c) => { setVentaStock(false); if (c) { setAviso({ tono: 'ok', texto: `Venta de stock ${c} registrada: el producto quedó apartado y el pedido está listo para despacho` }); void Promise.all([cargar(), refrescarDatos()]); } }} />}
       {nuevo && <NuevoPedido elegirCliente={puede('pedidos.gestionar')} onCerrar={(c) => { setNuevo(false); if (c) { setAviso({ tono: 'ok', texto: `Pedido ${c} registrado` }); void cargar(); } }} />}
 
       <Dialogo abierto={sel !== null} titulo={`Pedido ${sel?.codigo ?? ''}`} descripcion={sel ? `${sel.cliente} · entrega ${sel.fecha_entrega}${sel.hora_entrega ? ' ' + sel.hora_entrega : ''}${sel.turnoEntrega ? ` en la ${sel.turnoEntrega.toLowerCase()} (turno ${sel.turnoNombre?.toLowerCase()})` : ''} · ${ESTADOS[sel.estado]?.label}` : ''}
@@ -255,7 +255,7 @@ export function Pedidos() {
           {['REGISTRADO', 'CONFIRMADO'].includes(sel.estado) && <Boton onClick={() => setMotivo({ destino: 'OBSERVAR', texto: '' })} disabled={ocupado}>Observar</Boton>}
           {sel.estado === 'REGISTRADO' && <Boton onClick={() => setMotivo({ destino: 'RECHAZADO', texto: '' })} disabled={ocupado}>Rechazar</Boton>}
           {['CONFIRMADO', 'EN_PRODUCCION', 'LISTO'].includes(sel.estado) && <Boton onClick={() => setMotivo({ destino: 'CANCELADO', texto: '' })} disabled={ocupado}>Anular pedido</Boton>}
-          {COMPLETABLE.includes(sel.estado) && alcanzaStock(sel) && <Boton onClick={() => void avanzar(sel, 'LISTO')} disabled={ocupado} title="Hay pan libre en el almacén: se aparta y el pedido queda listo sin esperar la hoja">Completar con stock</Boton>}
+          {COMPLETABLE.includes(sel.estado) && alcanzaStock(sel) && <Boton onClick={() => void avanzar(sel, 'LISTO')} disabled={ocupado} title="Hay producto libre en el almacén: se aparta y el pedido queda listo sin esperar la hoja">Completar con stock</Boton>}
           {sel.estado === 'DESPACHADO' && !entrega && <Boton variant="primary" onClick={() => setEntrega({ lineas: pagadoYa(sel) ? [] : [lineaNueva(debeEntrega(sel))], nota: '', voucher: null, pagaEl: sel.plazoPago && !pagadoYa(sel) ? enDias(sel.plazoPago.propuesto) : '' })} disabled={ocupado}>{pagadoYa(sel) ? 'Confirmar entrega' : 'Entregar y cobrar'}</Boton>}
           {sel.estado === 'DESPACHADO' && entrega && pagadoYa(sel) && <Boton variant="primary" onClick={() => void entregar(sel, false)} disabled={ocupado}>Confirmar entrega</Boton>}
           {sel.estado === 'DESPACHADO' && entrega && !pagadoYa(sel) && <>
@@ -288,7 +288,7 @@ export function Pedidos() {
                   return `${sel.codigo} ahora es ${t.nombre.toLowerCase()}${t.requiereRuc && !sel.factura ? ': queda en «Factura · por subir»' : ''}`;
                 })}>Cambiar a {t.nombre.toLowerCase()}</button></>))}</p>
             {sel.estado === 'REGISTRADO' && <p className="dialogo__nota t-warn">Este pedido se confirma desde la app Dermofarm.</p>}
-            {sel.esOferta && <p className="dialogo__nota">Venta de stock: pan ya producido y apartado; no pasa por producción.</p>}
+            {sel.esOferta && <p className="dialogo__nota">Venta de stock: producto ya elaborado y apartado; no pasa por producción.</p>}
             {COMPLETABLE.includes(sel.estado) && !sel.esOferta && <p className="dialogo__nota">Pasa a Listo solo al grabar la producción en la Hoja de producción.</p>}
             {!['CANCELADO', 'RECHAZADO'].includes(sel.estado) && (sel.factura || puede('comprobantes.subir')) && <FacturaPedido key={sel.codigo} codigo={sel.codigo} factura={sel.factura} puedeSubir={puede('comprobantes.subir')}
               onCambio={(t) => { setSel(null); void cargar(); setAviso({ tono: 'ok', texto: t }); }} onError={(t) => setAviso({ tono: 'danger', texto: t })} />}

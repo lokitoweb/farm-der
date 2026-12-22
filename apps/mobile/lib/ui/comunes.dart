@@ -4,7 +4,7 @@ import '../core/api.dart';
 import '../core/tema.dart';
 import '../core/tokens.dart';
 
-/// Marca de la panadería: wordmark con tracking amplio y el pill "PAN DE CASA",
+/// Marca de la farmacia: wordmark con tracking amplio y el pill "SOLUCIONES EN DERMATOLOGÍA",
 /// igual que la tarjeta de presentación.
 class Marca extends StatelessWidget {
   const Marca({super.key, this.escala = 1, this.invertida = false});

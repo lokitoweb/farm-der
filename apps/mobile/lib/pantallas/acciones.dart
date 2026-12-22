@@ -85,7 +85,7 @@ class _NuevaVentaState extends State<NuevaVenta> {
 
   @override
   Widget build(BuildContext context) {
-    // Solo el pan libre: sin lo apartado para pedidos ni lo vencido (lo valida también el servidor).
+    // Solo el producto libre: sin lo apartado para pedidos ni lo vencido (lo valida también el servidor).
     num libre(Map p) => (p['disponible'] as num?) ?? (p['stock'] as num? ?? 0);
     final productos = _lista(widget.datos, 'productos').where((p) => libre(p) >= 1).toList();
     final clientes = _lista(widget.datos, 'clientes');
@@ -293,8 +293,8 @@ class _NuevaOrdenState extends State<NuevaOrden> {
         // Cada receta rinde una cantidad fija por lote (masa); así se entiende qué pasa cuando no se completa.
         Text(
           _criterio == 'PROPORCIONAL'
-              ? 'Sale exacto lo que pides: si un lote da 100 panes y pides 150, se prepara 1.5 lotes y se piden los insumos para 150.'
-              : 'Se redondea a masas enteras: si un lote da 100 panes y pides 150, se preparan 2 lotes (200 panes) y se piden sus insumos.',
+              ? 'Sale exacto lo que pides: si un lote da 100 unidades y pides 150, se prepara 1.5 lotes y se piden los insumos para 150.'
+              : 'Se redondea a lotes enteros: si un lote da 100 unidades y pides 150, se preparan 2 lotes (200 unidades) y se piden sus insumos.',
           style: const TextStyle(fontSize: 12, color: DmColors.textMuted),
         ),
         const SizedBox(height: 12),
