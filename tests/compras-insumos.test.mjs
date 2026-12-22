@@ -230,7 +230,7 @@ after(() => sqlScript(`${ANULAR_COMPRAS_DE_PRUEBA}
 
 test('productos terminados: se compran por unidad, entran al verificar, dan costo y se revierten al anular; a precio 0 no dejan deuda', async () => {
   const nuevo = (n, tipo = 'TERMINADO') => sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, tipo)
-    SELECT 'CP-${sufijo}-${n}', 'Champú compra ${n} ${sufijo}', id, 20, 'ACTIVO', '${tipo}' FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`).split('\n')[0];
+    SELECT 'CP-${sufijo}-${n}', 'Prueba compra ${n} ${sufijo}', id, 20, 'ACTIVO', '${tipo}' FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`).split('\n')[0];
   const [a, b, elaborado] = [nuevo('A'), nuevo('B'), nuevo('E', 'ELABORADO')];
   const ficha = (id) => sql(`SELECT stock::numeric(10,2) || ' ' || costo_unitario::numeric(10,2) FROM core.producto WHERE id = '${id}'`);
   const lotes = (id) => Number(sql(`SELECT coalesce(sum(saldo), 0) FROM core.lote_producto WHERE producto_id = '${id}'`));
@@ -256,5 +256,8 @@ test('productos terminados: se compran por unidad, entran al verificar, dan cost
   assert.equal((await registrar(prov, [{ insumoId: harina, productoId: a, cantidad: 1, precioUnitario: 1 }])).s, 422, 'uno u otro');
   assert.equal((await registrar(prov, [{ productoId: a, cantidad: 1, precioUnitario: 1 }, { productoId: a, cantidad: 2, precioUnitario: 1 }])).s, 422, 'repetido');
   assert.equal((await registrar(prov, [{ productoId: elaborado, cantidad: 1, precioUnitario: 1 }])).s, 404, 'lo que elabora el laboratorio no se compra');
+  // Sin stock al terminar: otras pruebas toman «el primer producto con stock».
+  assert.equal((await api(admin, 'POST', `/compras/${cero.b.codigo}/anular`, { motivo: 'Fin de la prueba' })).s, 200);
+  assert.deepEqual([ficha(a), lotes(a), ficha(b), lotes(b)], ['0.00 0.00', 0, '0.00 0.00', 0]);
   sqlScript(`UPDATE core.producto SET estado = 'INACTIVO' WHERE id IN ('${a}','${b}','${elaborado}');`);
 });

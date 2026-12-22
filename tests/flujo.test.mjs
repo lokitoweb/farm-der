@@ -17,7 +17,7 @@ const manana = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 
 test('el cliente registra su pedido y solo ve los suyos', async () => {
   const cli = await login('mfernandez');
-  const prods = (await api(cli, 'GET', '/datos')).b.productos;
+  const prods = (await api(cli, 'GET', '/datos')).b.productos.filter((p) => p.estado === 'ACTIVO');
   // Este cliente de ejemplo ya debe más que su línea (PED-04 lo bloquearía): la prueba la suspende y la restaura.
   const cond = "(SELECT cliente_id FROM core.usuario WHERE usuario='mfernandez')";
   const limite = sql(`SELECT limite_credito FROM core.cliente WHERE id = ${cond}`);
