@@ -129,7 +129,10 @@ test('etiqueta 80 × 45: campos del informe, QR de WhatsApp y reimpresión audit
   assert.equal(e.b.titulo, 'LOCIÓN csp 30g');
   assert.equal(e.b.via, 'APLICACIÓN: USO EXTERNO');
   assert.match(e.b.paciente, /Carlos Mendoza/);
-  assert.equal(e.b.telefono, '', 'el teléfono no sale salvo que se active en Parámetros');
+  // La muestra del cliente lleva el teléfono; se puede ocultar en Parámetros.
+  sql("UPDATE core.parametro SET valor = 'false' WHERE clave = 'etiqueta_mostrar_telefono'");
+  assert.equal((await pedir(prod, 'GET', `/preparaciones/${prepId}/etiqueta`)).b.telefono, '');
+  sql("UPDATE core.parametro SET valor = 'true' WHERE clave = 'etiqueta_mostrar_telefono'");
   assert.match(e.b.enlaceWhatsapp, /^https:\/\/wa\.me\/51987654321\?text=Consulta%20sobre%20RP%20\d+$/);
   assert.ok(e.b.qr.startsWith('data:image/png;base64,'));
   assert.equal(e.b.pao, '6M');

@@ -25,6 +25,9 @@ const Paciente = z.object({
   sexo: z.enum(['', 'F', 'M']).default(''),
   telefono, whatsapp, email,
   direccion: z.string().trim().max(200).default(''),
+  // Quién trae a un menor de edad: su historial también se encuentra por el DNI o el nombre del apoderado.
+  apoderadoNombre: z.string().trim().max(160).default(''),
+  apoderadoDoc: z.string().trim().toUpperCase().max(15).regex(/^[A-Z0-9]*$/, 'Documento del apoderado: solo letras y números').default(''),
   alergias: z.string().trim().max(1000).default(''),
   observaciones: z.string().trim().max(2000).default(''),
   consentimientoDatos: z.boolean().default(false),
@@ -59,7 +62,8 @@ const registrarAcceso = (pacienteId: string, req: FastifyRequest, accion: 'VER_F
 
 const COLS_LISTA = `p.id, p.codigo, p.tipo_doc AS "tipoDoc", p.nro_doc AS "nroDoc", p.nombres, p.apellidos,
   p.fecha_nac::text AS "fechaNac", p.sexo, p.telefono, p.whatsapp, p.email, p.estado,
-  p.consentimiento_datos AS "consentimientoDatos", p.consentimiento_whatsapp AS "consentimientoWhatsapp"`;
+  p.consentimiento_datos AS "consentimientoDatos", p.consentimiento_whatsapp AS "consentimientoWhatsapp",
+  p.apoderado_nombre AS "apoderadoNombre", p.apoderado_doc AS "apoderadoDoc"`;
 
 export async function rutasClinica(app: FastifyInstance) {
   /* ------------------------------------------------------------- pacientes */
@@ -71,7 +75,8 @@ export async function rutasClinica(app: FastifyInstance) {
     const t = String(texto).trim().toLowerCase().slice(0, 80);
     return q(`SELECT ${COLS_LISTA} FROM core.paciente p
               WHERE ($1 = '' OR p.nro_doc LIKE $1 || '%' OR lower(p.apellidos || ' ' || p.nombres) LIKE '%' || $1 || '%'
-                     OR lower(p.nombres || ' ' || p.apellidos) LIKE '%' || $1 || '%')
+                     OR lower(p.nombres || ' ' || p.apellidos) LIKE '%' || $1 || '%'
+                     OR p.apoderado_doc = upper($1) OR lower(p.apoderado_nombre) LIKE '%' || $1 || '%')
                 AND ($2 OR p.estado = 'ACTIVO')
               ORDER BY p.apellidos, p.nombres LIMIT 500`, [t, todos === '1']);
   });
@@ -112,13 +117,13 @@ export async function rutasClinica(app: FastifyInstance) {
     const fila = await uno<{ id: string; codigo: string }>(
       `INSERT INTO core.paciente (codigo, tipo_doc, nro_doc, nombres, apellidos, fecha_nac, sexo, telefono, whatsapp, email, direccion,
                                   alergias_cif, observaciones_cif, consentimiento_datos, consentimiento_whatsapp, consentimiento_en, consentimiento_por,
-                                  estado, creado_por)
+                                  estado, creado_por, apoderado_nombre, apoderado_doc)
        VALUES ('PAC-' || lpad(nextval('core.paciente_correlativo_seq')::text, 6, '0'), $1, CASE WHEN $1 = 'SIN_DOC' THEN '' ELSE $2 END,
                $3, $4, NULLIF($5,'')::date, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-               CASE WHEN $13 THEN now() END, CASE WHEN $13 THEN $16::uuid END, $15, $16)
+               CASE WHEN $13 THEN now() END, CASE WHEN $13 THEN $16::uuid END, $15, $16, $17, $18)
        RETURNING id, codigo`,
       [d.tipoDoc, d.nroDoc, d.nombres, d.apellidos, d.fechaNac ?? '', d.sexo, d.telefono, d.whatsapp, d.email, d.direccion,
-        cifrar(d.alergias), cifrar(d.observaciones), d.consentimientoDatos, d.consentimientoWhatsapp, d.estado, req.usuario!.id]);
+        cifrar(d.alergias), cifrar(d.observaciones), d.consentimientoDatos, d.consentimientoWhatsapp, d.estado, req.usuario!.id, d.apoderadoNombre, d.apoderadoDoc]);
     await registrarAcceso(fila!.id, req, 'CREAR');
     // La auditoría general registra el hecho, nunca el contenido de salud.
     await auditar({ ...actor(req), accion: 'PACIENTE_CREADO', entidad: 'paciente', entidadId: fila!.id,
@@ -146,10 +151,10 @@ export async function rutasClinica(app: FastifyInstance) {
                 -- El consentimiento recuerda cuándo y quién lo registró; retirarlo lo deja sin fecha.
                 consentimiento_en = CASE WHEN NOT $14 THEN NULL WHEN consentimiento_datos THEN consentimiento_en ELSE now() END,
                 consentimiento_por = CASE WHEN NOT $14 THEN NULL WHEN consentimiento_datos THEN consentimiento_por ELSE $17::uuid END,
-                estado = $16, actualizado_en = now()
+                estado = $16, apoderado_nombre = $18, apoderado_doc = $19, actualizado_en = now()
           WHERE id = $1`,
         [id, d.tipoDoc, d.nroDoc, d.nombres, d.apellidos, d.fechaNac ?? '', d.sexo, d.telefono, d.whatsapp, d.email, d.direccion,
-          cifrar(d.alergias), cifrar(d.observaciones), d.consentimientoDatos, d.consentimientoWhatsapp, d.estado, req.usuario!.id]);
+          cifrar(d.alergias), cifrar(d.observaciones), d.consentimientoDatos, d.consentimientoWhatsapp, d.estado, req.usuario!.id, d.apoderadoNombre, d.apoderadoDoc]);
     });
     await registrarAcceso(id, req, 'EDITAR');
     await auditar({ ...actor(req), accion: 'PACIENTE_EDITADO', entidad: 'paciente', entidadId: id,

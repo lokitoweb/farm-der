@@ -54,7 +54,7 @@ export function RecetasMedicas() {
   return (
     <>
       <Encabezado titulo="Recetas médicas" descripcion="Recetas registradas en tu agencia. Abrir una receta queda registrado en la bitácora del paciente."
-        acciones={puede('recetas_medicas.registrar') && <Boton variant="primary" icono="plus" onClick={() => navegar('/atencion')}>Nueva atención</Boton>} />
+        acciones={puede('recetas_medicas.registrar') && <Boton variant="primary" icono="plus" onClick={() => navegar('/atencion')}>Registrar receta</Boton>} />
       {error && !det && <div className="aviso aviso--danger"><span className="aviso__icono">!</span><div><p>{error}</p></div></div>}
       <Tarjeta padding="none">
         <div className="card__head card__head--padded">
@@ -62,7 +62,7 @@ export function RecetasMedicas() {
             opciones={[{ id: '', etiqueta: 'Todas' }, { id: 'REGISTRADA', etiqueta: 'Registradas' }, { id: 'ATENDIDA', etiqueta: 'Atendidas' }, { id: 'ANULADA', etiqueta: 'Anuladas' }]} />
           <Buscador valor={q} onChange={setQ} placeholder="Código, DNI, paciente o CMP…" />
         </div>
-        {filas === null ? <TablaEsqueleto columnas={6} /> : filas.length === 0 ? <Vacio titulo="Sin recetas" detalle="Registra una con «Nueva atención»." icono="recipe" /> : (
+        {filas === null ? <TablaEsqueleto columnas={6} /> : filas.length === 0 ? <Vacio titulo="Sin recetas" detalle="Se registran desde el punto de venta, en la pestaña «Receta»." icono="recipe" /> : (
           <div className="table-wrap">
             <table className="table">
               <thead><tr><th>Receta</th><th>Fecha</th><th>Paciente</th><th>Médico</th><th>Preparaciones</th><th>Agencia</th><th>Estado</th></tr></thead>

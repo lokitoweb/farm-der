@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, urlApi } from '@/core/api';
 import { useApp } from '@/core/app-state';
 import { Boton, Insignia, Segmentado } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
 import { money } from '@/core/format';
+import { alTeclear, RecetaPos, type PacientePos, type Prep } from './RecetaPos';
+import { edad } from '@/modules/atencion/comun';
 import { imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
 
 interface Prod { id: string; codigo: string; sku: string | null; nombre: string; marca: string; laboratorio: string; tipo: string; afectacionIgv: string; requiereReceta: boolean; precio: number; stock: number; imagenUrl: string | null; categoria: string | null }
-interface Prep { id: string; codigo: string; cantidadTotal: string; unidad: string; formula: string; formulaId: string; pacienteId: string | null; paciente: string | null; recetaId: string | null; receta: string | null; medicoId: string | null; precioSugerido: string | null; precioOrden: string | null; afectacionIgv: string }
 interface Linea { clave: string; productoId?: string; preparacionId?: string; nombre: string; detalle: string; precio: number; precioEditable: boolean; cantidad: number; max: number; descuento: number; afectacion: string; recetaId?: string | null; pacienteId?: string | null; medicoId?: string | null; requiereReceta?: boolean; imagenUrl?: string | null }
 interface CotLinea { productoId: string | null; productoCodigo: string | null; formulaId: string | null; descripcion: string; cantidad: number; precio: number; descuento: number }
 interface Cot { id: string; codigo: string; estado: string; clienteTipoDoc: string; clienteDoc: string; cliente: string; lineas: CotLinea[] }
@@ -21,15 +22,18 @@ const MEDIOS = [{ id: 'EFECTIVO', txt: 'Efectivo', ref: false }, { id: 'YAPE', t
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Punto de venta (RF-23): búsqueda por nombre, código o lector de barras, tarjetas con imagen, carrito a la derecha,
- * venta de receta y mixta (productos + preparaciones), pago mixto y comprobante. Atajos: F4 buscar · F2 cobrar.
+ * Punto de venta (RF-23): productos en lista (nombre, código o lector de barras) y la receta del paciente en la misma
+ * pantalla; venta mixta, pago mixto y comprobante. El paciente y el cliente del comprobante son personas distintas:
+ * pasar los datos de uno al otro es un botón. Atajos: F4 buscar · F2 cobrar.
  */
 export function PuntoVenta() {
   const { puede, agencia } = useApp();
   const [turno, setTurno] = useState<Turno | null | undefined>(undefined);
   const [inicial, setInicial] = useState('0');
   const [q, setQ] = useState('');
-  const [vista, setVista] = useState<'productos' | 'preparaciones'>('productos');
+  const [vista, setVista] = useState<'productos' | 'receta'>('productos');
+  const [qPac, setQPac] = useState('');
+  const [paciente, setPaciente] = useState<PacientePos | null>(null);
   const [prods, setProds] = useState<Prod[]>([]);
   const [preps, setPreps] = useState<Prep[]>([]);
   const [lineas, setLineas] = useState<Linea[]>([]);
@@ -49,7 +53,7 @@ export function PuntoVenta() {
     const t = setTimeout(() => { api<Prod[]>(`/pos/catalogo?q=${encodeURIComponent(q.trim())}`).then(setProds).catch((e: Error) => setError(e.message)); }, 200);
     return () => clearTimeout(t);
   }, [q]);
-  const cargarPreps = () => api<Prep[]>('/pos/preparaciones').then(setPreps).catch(() => {});
+  const cargarPreps = () => api<Prep[]>('/pos/preparaciones').then((l) => { setPreps(l); return l; }).catch(() => [] as Prep[]);
   useEffect(() => { void cargarPreps(); }, []);
 
   // RF-27: /ventas/pos?cotizacion=<id> carga la cotización en el carrito sin reingresar datos.
@@ -71,7 +75,7 @@ export function PuntoVenta() {
         setCli({ tipoDoc: c.clienteTipoDoc, numero: c.clienteDoc, nombre: c.cliente, direccion: '' });
         setComp(c.clienteTipoDoc === 'RUC' ? 'FACTURA' : 'BOLETA');
         setCot(c);
-        if (c.lineas.some((x) => x.formulaId)) setVista('preparaciones');
+        if (c.lineas.some((x) => x.formulaId)) setVista('receta');
       } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo cargar la cotización.'); }
     })();
   }, []);
@@ -80,6 +84,7 @@ export function PuntoVenta() {
   const cobrarRef = useRef<() => void>(() => undefined);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
+      if (document.querySelector('.dialogo')) return; // con una ventana abierta, F4 es su calendario y no se cobra por detrás
       if (e.key === 'F4') { e.preventDefault(); buscar.current?.focus(); }
       if (e.key === 'F2') { e.preventDefault(); cobrarRef.current(); }
     };
@@ -100,7 +105,7 @@ export function PuntoVenta() {
   const agregarPrep = (p: Prep) => {
     setError(null);
     if (lineas.some((x) => x.preparacionId === p.id)) return;
-    if (lineas.some((x) => x.pacienteId && p.pacienteId && x.pacienteId !== p.pacienteId)) { setError('Esa preparación es de otro paciente: véndela en otra venta.'); return; }
+    if (lineas.some((x) => x.pacienteId && p.pacienteId && x.pacienteId !== p.pacienteId)) { setError('Esa receta es de otro paciente: véndela en otra venta.'); return; }
     // Si viene de una cotización con esa fórmula, se respeta el precio cotizado (precio libre o descuento sobre el de lista).
     const cotizada = cot?.lineas.find((x) => x.formulaId === p.formulaId);
     const lista = p.precioSugerido ? Number(p.precioSugerido) : 0;
@@ -164,7 +169,7 @@ export function PuntoVenta() {
       const c = await api<DatosComprobante>(`/facturacion/comprobantes/${r.comprobanteId}`);
       setHecho({ comprobante: c, vuelto: r.vuelto });
       if (cot) { setCot(null); window.history.replaceState(null, '', window.location.pathname); }
-      setLineas([]); setPagos([{ medio: 'EFECTIVO', monto: '', referencia: '' }]); setCli({ tipoDoc: '-', numero: '', nombre: '', direccion: '' }); setComp('BOLETA');
+      setLineas([]); setPagos([{ medio: 'EFECTIVO', monto: '', referencia: '' }]); setCli({ tipoDoc: '-', numero: '', nombre: '', direccion: '' }); setComp('BOLETA'); setPaciente(null); setVista('productos');
       void cargarTurno(); void cargarPreps();
       api<Prod[]>(`/pos/catalogo?q=${encodeURIComponent(q.trim())}`).then(setProds).catch(() => {});
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo registrar la venta.'); }
@@ -172,7 +177,14 @@ export function PuntoVenta() {
   };
   cobrarRef.current = () => void cobrar();
 
-  const prepsVisibles = useMemo(() => preps.filter((p) => !q.trim() || `${p.codigo} ${p.formula} ${p.paciente ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())), [preps, q]);
+  // Comprobante a nombre del paciente (o de quien trae al menor): se copian sus datos, no se mezclan las fichas.
+  const usarDatos = (d: { doc: string; nombre: string }) => {
+    const tipo = /^\d{8}$/.test(d.doc) ? 'DNI' : 'CE';
+    consultado.current = `${tipo}${d.doc}`;
+    setComp((c) => (c === 'FACTURA' ? 'BOLETA' : c));
+    setCli({ tipoDoc: tipo, numero: d.doc, nombre: d.nombre.trim(), direccion: '' });
+  };
+  const menor = (edad(paciente?.fechaNac) ?? 99) < 18;
 
   if (turno === undefined) return <p className="t-muted">Cargando…</p>;
   if (!turno) {
@@ -196,44 +208,47 @@ export function PuntoVenta() {
         <div className="pos__barra">
           <div className="pos__buscar">
             <Icon name="search" size={18} />
-            <input ref={buscar} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); alEnter(); } }}
-              placeholder="Nombre, marca, código o escanea el código de barras (F4)" aria-label="Buscar producto" />
+            {vista === 'productos'
+              ? <input key="prod" ref={buscar} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => {
+                  if (e.key === 'Enter') { e.preventDefault(); alEnter(); }
+                  if (e.key === 'ArrowDown') { e.preventDefault(); document.querySelector<HTMLElement>('.pos__lista tbody tr')?.focus(); }
+                }} placeholder="Nombre, marca, código o escanea el código de barras (F4)" aria-label="Buscar producto" />
+              : <input key="pac" ref={buscar} autoFocus value={qPac} disabled={paciente !== null} onChange={(e) => setQPac(e.target.value)} onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.preventDefault();
+                  if (e.key === 'ArrowDown') { e.preventDefault(); document.querySelector<HTMLElement>('.rx tbody tr')?.focus(); }
+                }} placeholder={paciente ? `${paciente.apellidos} ${paciente.nombres}` : 'DNI o nombre del paciente, o de quien lo trae (F4)'} aria-label="Buscar paciente" />}
           </div>
-          <Segmentado valor={vista} onChange={setVista} opciones={[{ id: 'productos', etiqueta: 'Productos' }, { id: 'preparaciones', etiqueta: `Preparaciones listas${preps.length ? ` (${preps.length})` : ''}` }]} />
+          <Segmentado valor={vista} onChange={setVista} opciones={[{ id: 'productos', etiqueta: 'Productos' }, { id: 'receta', etiqueta: `Receta${preps.length ? ` (${preps.length})` : ''}` }]} />
         </div>
         {vista === 'productos' ? (
-          <div className="pos__grilla">
-            {prods.map((p) => (
-              <button key={p.id} type="button" className={`pos-prod ${p.stock <= 0 ? 'is-agotado' : ''}`} onClick={() => agregar(p)}>
-                <span className="pos-prod__img">{p.imagenUrl ? <img src={urlApi(p.imagenUrl)} alt="" loading="lazy" /> : <Icon name={p.tipo === 'ELABORADO' ? 'flask' : 'capsule'} size={30} />}</span>
-                <span className="pos-prod__nombre">{p.nombre}</span>
-                <span className="pos-prod__marca">{p.marca || p.categoria || ' '}</span>
-                <span className="pos-prod__pie"><b>{money(p.precio)}</b>{p.stock > 0 ? <small>{p.stock} en stock</small> : <small className="t-neg">Agotado</small>}</span>
-                {p.requiereReceta && <span className="pos-prod__rx" title="Requiere receta">Rx</span>}
-              </button>
-            ))}
-            {prods.length === 0 && <p className="t-muted">Sin productos para esa búsqueda.</p>}
-          </div>
+          <div className="table-wrap pos__lista"><table className="table">
+            <thead><tr><th>Producto</th><th>Marca</th><th className="t-right">Stock</th><th className="t-right">Precio</th></tr></thead>
+            <tbody>
+              {prods.map((p) => (
+                <tr key={p.id} className={`is-clickable ${p.stock <= 0 ? 'is-agotado' : ''}`} tabIndex={0} onClick={() => agregar(p)} onKeyDown={alTeclear(() => agregar(p))}>
+                  <td><span className="pos-fila"><span className="pos-fila__img">{p.imagenUrl ? <img src={urlApi(p.imagenUrl)} alt="" loading="lazy" /> : <Icon name={p.tipo === 'ELABORADO' ? 'flask' : 'capsule'} size={16} />}</span>
+                    <span><b>{p.nombre}</b> {p.requiereReceta && <span className="pos-fila__rx" title="Requiere receta">Rx</span>}<small>{p.codigo}</small></span></span></td>
+                  <td>{p.marca || <span className="t-muted">—</span>}</td>
+                  <td className="t-right t-nowrap">{p.stock > 0 ? p.stock : <span className="t-neg">Agotado</span>}</td>
+                  <td className="t-right t-nowrap"><b>{money(p.precio)}</b></td>
+                </tr>
+              ))}
+              {prods.length === 0 && <tr><td colSpan={4} className="t-muted">Sin productos para esa búsqueda.</td></tr>}
+            </tbody>
+          </table>
+          {prods.length >= 200 && <p className="pos__tope">Se muestran los primeros 200: escribe para encontrar los demás.</p>}</div>
         ) : (
-          <div className="pos__preps">
-            {prepsVisibles.map((p) => (
-              <button key={p.id} type="button" className="pos-prep" onClick={() => agregarPrep(p)}>
-                <span className="pos-prep__icono"><Icon name="flask" size={20} /></span>
-                <span><b>{p.formula}</b><small>{p.codigo} · {Number(p.cantidadTotal)} {p.unidad.toLowerCase()} · {p.paciente}{p.receta ? ` · ${p.receta}` : ''}</small></span>
-                <span>{p.precioSugerido || p.precioOrden ? money(Number(p.precioSugerido || p.precioOrden)) : <small className="t-muted">precio a indicar</small>}</span>
-              </button>
-            ))}
-            {prepsVisibles.length === 0 && <p className="t-muted">No hay preparaciones verificadas por entregar en tu agencia.</p>}
-          </div>
+          <RecetaPos q={qPac} setQ={setQPac} paciente={paciente} setPaciente={setPaciente} preps={preps} enCarrito={lineas.flatMap((l) => (l.preparacionId ? [l.preparacionId] : []))}
+            agregar={agregarPrep} recargar={cargarPreps} />
         )}
       </section>
 
       <aside className="pos__carrito">
         <div className="pos__turno"><Icon name="clock" size={14} /> {turno.codigo} · {turno.ventas} venta(s) · {agencia?.nombre}</div>
-        {cot && <div className="aviso aviso--info"><span className="aviso__icono">i</span><div><p>Cotización <b>{cot.codigo}</b>{cot.lineas.some((x) => x.formulaId) ? ': agrega las preparaciones desde «Preparaciones listas» (se aplica el precio cotizado).' : '.'}</p></div>
+        {cot && <div className="aviso aviso--info"><span className="aviso__icono">i</span><div><p>Cotización <b>{cot.codigo}</b>{cot.lineas.some((x) => x.formulaId) ? ': agrega sus recetas desde la pestaña «Receta» (se aplica el precio cotizado).' : '.'}</p></div>
           <button type="button" className="pos-linea__quitar" aria-label="Quitar cotización" onClick={() => { setCot(null); window.history.replaceState(null, '', window.location.pathname); }}><Icon name="close" size={14} /></button></div>}
         <div className="pos__lineas">
-          {lineas.length === 0 ? <p className="pos__vacio"><Icon name="tag" size={22} /> Agrega productos o preparaciones</p> : lineas.map((l) => (
+          {lineas.length === 0 ? <p className="pos__vacio"><Icon name="tag" size={22} /> Agrega productos o una receta</p> : lineas.map((l) => (
             <div key={l.clave} className="pos-linea">
               <div className="pos-linea__txt"><b>{l.nombre}</b><small>{l.detalle}</small>{l.requiereReceta && !receta && <small className="t-neg">Requiere receta</small>}</div>
               <div className="pos-linea__cant">
@@ -259,7 +274,12 @@ export function PuntoVenta() {
                 onClick={() => { setComp(t); if (t === 'FACTURA') setCli((c) => ({ ...c, tipoDoc: 'RUC' })); }}>
                 {t === 'NOTA_PEDIDO' ? 'Nota de pedido' : t === 'CORTESIA' ? 'Cortesía' : t === 'BOLETA' ? 'Boleta' : 'Factura'}</button>))}
           </div>
-          <span className="pos__rotulo">Cliente</span>
+          <span className="pos__rotulo">Cliente{cli.tipoDoc === '-' ? ' · clientes varios' : ''}</span>
+          {paciente && (paciente.nroDoc || paciente.apoderadoDoc) && (
+            <div className="pos__copiar">
+              {menor && paciente.apoderadoDoc && paciente.apoderadoNombre && <button type="button" className="chipfilter" onClick={() => usarDatos({ doc: paciente.apoderadoDoc, nombre: paciente.apoderadoNombre })}>Usar datos del apoderado</button>}
+              {paciente.tipoDoc !== 'SIN_DOC' && <button type="button" className="chipfilter" onClick={() => usarDatos({ doc: paciente.nroDoc, nombre: `${paciente.nombres} ${paciente.apellidos}` })}>Usar datos del paciente</button>}
+            </div>)}
           <div className="pos__cliente">
             <select className="field__input" value={cli.tipoDoc} onChange={(e) => setCli({ ...cli, tipoDoc: e.target.value })} aria-label="Tipo de documento" disabled={comp === 'FACTURA'}>
               <option value="-">Sin documento</option><option value="DNI">DNI</option><option value="CE">CE</option><option value="RUC">RUC</option></select>
@@ -305,7 +325,7 @@ export function PuntoVenta() {
             {pagado > 0 && <div className={`pos__vuelto ${vuelto < -0.001 ? 'is-falta' : ''}`}>{vuelto < -0.001 ? `Falta ${money(-vuelto)}` : `Vuelto ${money(vuelto)}`}</div>}
           </div>
         )}
-        {faltaReceta && <p className="form__error"><Icon name="alert" size={14} /> Un producto requiere receta: agrega la preparación de la receta o véndelo desde Recetas médicas.</p>}
+        {faltaReceta && <p className="form__error"><Icon name="alert" size={14} /> Un producto requiere receta: regístrala en Recetas médicas para poder venderlo.</p>}
         {error && <p className="form__error" role="alert"><Icon name="alert" size={14} /> {error}</p>}
         <button type="button" className="pos__cobrar" disabled={!listo || cobrando} onClick={() => void cobrar()}>
           {cobrando ? 'Registrando…' : <>Cobrar {money(cortesia ? 0 : total)} <small>F2</small></>}

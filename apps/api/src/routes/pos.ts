@@ -116,18 +116,19 @@ export async function rutasPos(app: FastifyInstance) {
     return filas.map((f) => ({ ...f, precio: num(f.precio), stock: num(f.stock), imagenUrl: f.imagenId ? `/archivos/${f.imagenId}` : null }));
   });
 
-  // Preparaciones verificadas por el Q.F. listas para entregar en la agencia (de un paciente, si se indica).
+  // Recetas registradas y sin cobrar en la agencia (de un paciente, si se indica).
   app.get('/pos/preparaciones', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'pos.vender')) return;
     const { pacienteId } = req.query as { pacienteId?: string };
     return q(`SELECT o.id, o.codigo, o.cantidad_total AS "cantidadTotal", o.unidad, f.nombre AS formula, o.formula_id AS "formulaId", o.paciente_id AS "pacienteId",
                      trim(pa.apellidos || ' ' || pa.nombres) AS paciente, r.id AS "recetaId", r.codigo AS receta, r.medico_id AS "medicoId",
-                     pr.precio_con_igv AS "precioSugerido", o.precio AS "precioOrden", coalesce(pr.afectacion_igv, '10') AS "afectacionIgv"
+                     pr.precio_con_igv AS "precioSugerido", o.precio AS "precioOrden", coalesce(pr.afectacion_igv, '10') AS "afectacionIgv", o.estado
                 FROM core.orden_preparacion o JOIN core.formula_maestra f ON f.id = o.formula_id
                 LEFT JOIN core.producto pr ON pr.id = f.producto_id LEFT JOIN core.paciente pa ON pa.id = o.paciente_id
                 LEFT JOIN core.receta_medica_item ri ON ri.id = o.receta_item_id LEFT JOIN core.receta_medica r ON r.id = ri.receta_id
-               WHERE o.estado = 'VERIFICADA' AND o.tipo = 'DEMANDA' AND o.agencia_id::text = $1 AND ($2::text IS NULL OR o.paciente_id::text = $2)
-               ORDER BY o.verificado_en DESC LIMIT 100`, [req.usuario!.agenciaId, pacienteId && uuidOk(pacienteId) ? pacienteId : null]);
+               WHERE o.estado IN ('PREPARADA','VERIFICADA') AND o.tipo = 'DEMANDA'
+                 AND NOT EXISTS (SELECT 1 FROM core.venta_detalle vd JOIN core.venta v ON v.id = vd.venta_id WHERE vd.orden_preparacion_id = o.id AND v.estado = 'CONFIRMADA') AND o.agencia_id::text = $1 AND ($2::text IS NULL OR o.paciente_id::text = $2)
+               ORDER BY o.creado_en DESC LIMIT 100`, [req.usuario!.agenciaId, pacienteId && uuidOk(pacienteId) ? pacienteId : null]);
   });
 
   /* -------------------------------------------------------------------- venta */
@@ -218,7 +219,9 @@ export async function rutasPos(app: FastifyInstance) {
                  FROM core.orden_preparacion o JOIN core.formula_maestra f ON f.id = o.formula_id LEFT JOIN core.producto pr ON pr.id = f.producto_id
                 WHERE o.id = $1 FOR UPDATE OF o`, [l.preparacionId])).rows[0];
             if (!o) throw fallo(422, 'PREPARACION_INEXISTENTE', 'Una preparación del carrito no existe.');
-            if (o.estado !== 'VERIFICADA') throw fallo(409, 'SIN_VERIFICACION', `${o.codigo}: solo se entrega una preparación verificada por el Q.F.`);
+            // Flujo A del informe: se cobra al registrar la receta; la firma del Q.F. es lo que libera la etiqueta y la entrega.
+            if (o.estado !== 'VERIFICADA' && o.estado !== 'PREPARADA') throw fallo(409, 'SIN_VERIFICACION', `${o.codigo}: la preparación todavía no está registrada como preparada.`);
+            if ((await c.query("SELECT 1 FROM core.venta_detalle d JOIN core.venta v ON v.id = d.venta_id WHERE d.orden_preparacion_id = $1 AND v.estado = 'CONFIRMADA'", [l.preparacionId])).rowCount) throw fallo(409, 'YA_VENDIDA', `${o.codigo} ya se cobró en otra venta.`);
             if (o.tipo !== 'DEMANDA') throw fallo(422, 'PREPARACION_DE_STOCK', `${o.codigo} es producción para stock: véndela como producto.`);
             if (o.agencia_id !== u.agenciaId) throw fallo(409, 'OTRA_AGENCIA', `${o.codigo} se preparó en otra agencia.`);
             if (pacienteId && o.paciente_id !== pacienteId) throw fallo(422, 'PREPARACION_DE_OTRO', `${o.codigo} es de otro paciente.`);
@@ -311,7 +314,12 @@ export async function rutasPos(app: FastifyInstance) {
               ((cortesia ? 0 : precioNeto) - f.costo).toFixed(4) , precioNeto > 0 && !cortesia ? ((precioNeto - f.costo) / precioNeto).toFixed(6) : '0',
               f.preparacionId, f.afectacion, f.descuento.toFixed(4), JSON.stringify(f.lotes)]);
           if (f.preparacionId) {
-            await c.query("UPDATE core.orden_preparacion SET estado = 'ENTREGADA', actualizado_en = now() WHERE id = $1", [f.preparacionId]);
+            // Con firma se entrega ya; sin ella queda cobrada y se entrega al firmar. El precio cobrado es el del historial.
+            await c.query(`UPDATE core.orden_preparacion SET estado = CASE WHEN estado = 'VERIFICADA' THEN 'ENTREGADA' ELSE estado END,
+                             precio = CASE WHEN $2::numeric > 0 THEN $2 ELSE precio END, actualizado_en = now() WHERE id = $1`, [f.preparacionId, f.precio.toFixed(2)]);
+            await c.query(`UPDATE core.receta_medica r SET estado = 'ATENDIDA' FROM core.receta_medica_item i, core.orden_preparacion o
+                            WHERE o.id = $1 AND i.id = o.receta_item_id AND r.id = i.receta_id AND r.estado = 'REGISTRADA'
+                              AND NOT EXISTS (SELECT 1 FROM core.receta_medica_item x WHERE x.receta_id = r.id AND x.id <> i.id)`, [f.preparacionId]);
             continue;
           }
           // Salida de stock por lote (el trigger consume el mismo lote FEFO vigente dentro del almacén).

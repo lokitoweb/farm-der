@@ -99,8 +99,8 @@ retira del menú y se reemplaza módulo por módulo.
   con «…»), FF/FV, PAO, conservación y advertencias en franja azul, Q.F. con CQFP y sello Fórmula Magistral.
   Tamaño configurable en Parámetros (80 u 81 mm). Impresión por navegador (PDF / impresora); cada
   impresión queda registrada y la reimpresión exige permiso y motivo.
-- Pendiente de confirmar con el cliente: significado de «RP» y «ABJ» (hoy RP = número de preparación,
-  siglas = iniciales del preparador) y la impresora real (ZPL/TSPL si fuera necesario).
+- «ABJ» = precio en letras (aclarado por el ingeniero, dic-2026; clave de 10 letras en Parámetros, por confirmar). Pendiente:
+  significado de «RP» (hoy = número de preparación) y la impresora real (ZPL/TSPL si fuera necesario).
 
 ## 8. Fase 4 · Ventas, facturación y caja (hecho)
 

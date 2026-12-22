@@ -3,6 +3,13 @@ import { api, apiArchivo } from '@/core/api';
 /** "2026-12-12" → "12/12/2026" sin pasar por Date (evita el desfase de zona horaria). */
 export const fechaDia = (iso?: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
 
+/** Años cumplidos de una fecha AAAA-MM-DD; null si no hay fecha. */
+export const edad = (f?: string | null): number | null => {
+  if (!f) return null;
+  const [a, m, d] = f.slice(0, 10).split('-').map(Number), h = new Date();
+  return h.getFullYear() - a - (h.getMonth() + 1 < m || (h.getMonth() + 1 === m && h.getDate() < d) ? 1 : 0);
+};
+
 export const ESTADO_RECETA: Record<string, { tono: 'ok' | 'info' | 'neutral' | 'warn' | 'danger'; texto: string }> = {
   REGISTRADA: { tono: 'info', texto: 'Registrada' },
   ATENDIDA: { tono: 'ok', texto: 'Atendida' },

@@ -15,6 +15,7 @@ import { rutasRecetas } from './routes/recetas.js';
 import { rutasTransferencias } from './routes/transferencias.js';
 import { rutasPreparaciones } from './routes/preparaciones.js';
 import { rutasPos } from './routes/pos.js';
+import { rutasMostrador } from './routes/mostrador.js';
 import { rutasCotizaciones } from './routes/cotizaciones.js';
 import { rutasGestion } from './routes/gestion.js';
 import { rutasMigracion } from './routes/migracion.js';
@@ -219,6 +220,7 @@ export async function construir() {
     await api.register(rutasTransferencias);
     await api.register(rutasPreparaciones);
     await api.register(rutasPos);
+    await api.register(rutasMostrador);
     await api.register(rutasCotizaciones);
     await api.register(rutasGestion);
     await api.register(rutasMigracion);

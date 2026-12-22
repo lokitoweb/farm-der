@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fechaDia, ESTADO_RECETA, enviarWhatsapp } from '@/modules/atencion/comun';
+import { edad as anios, fechaDia, ESTADO_RECETA, enviarWhatsapp } from '@/modules/atencion/comun';
 import { api } from '@/core/api';
 import { useApp } from '@/core/app-state';
 import { Boton, Buscador, Encabezado, Insignia, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
@@ -12,20 +12,17 @@ import { CampoFecha } from '@/ui/CampoFecha';
 interface Fila {
   id: string; codigo: string; tipoDoc: string; nroDoc: string; nombres: string; apellidos: string; fechaNac: string | null;
   sexo: string; telefono: string; whatsapp: string; email: string; estado: string; consentimientoDatos: boolean; consentimientoWhatsapp: boolean;
+  apoderadoNombre: string; apoderadoDoc: string;
 }
 interface Ficha extends Fila { direccion: string; alergias: string; observaciones: string; consentimientoEn: string | null; consentimientoPor: string | null }
 
 const VACIO = {
-  tipoDoc: 'DNI', nroDoc: '', nombres: '', apellidos: '', fechaNac: '', sexo: '', telefono: '', whatsapp: '', email: '', direccion: '',
+  tipoDoc: 'DNI', nroDoc: '', nombres: '', apellidos: '', fechaNac: '', sexo: '', telefono: '', whatsapp: '', email: '', direccion: '', apoderadoNombre: '', apoderadoDoc: '',
   alergias: '', observaciones: '', consentimientoDatos: false, consentimientoWhatsapp: false, estado: 'ACTIVO',
 };
 type Form = typeof VACIO & { id?: string };
 
-const edad = (f: string | null) => {
-  if (!f) return '';
-  const n = new Date(f), h = new Date();
-  return String(h.getFullYear() - n.getFullYear() - (h < new Date(h.getFullYear(), n.getMonth(), n.getDate()) ? 1 : 0));
-};
+const edad = (f: string | null) => String(anios(f) ?? '');
 
 /**
  * Pacientes (RF-08): búsqueda por DNI o nombre; la ficha registra el consentimiento (Ley 29733) y los datos
@@ -124,6 +121,7 @@ export function Pacientes() {
                 <div><dt>WhatsApp</dt><dd>{ficha.whatsapp || '—'}{ficha.consentimientoWhatsapp ? ' · acepta avisos' : ''}</dd></div>
                 <div><dt>Correo</dt><dd>{ficha.email || '—'}</dd></div>
                 <div><dt>Dirección</dt><dd>{ficha.direccion || '—'}</dd></div>
+                {ficha.apoderadoNombre && <div><dt>Apoderado</dt><dd>{ficha.apoderadoNombre}{ficha.apoderadoDoc ? ` · ${ficha.apoderadoDoc}` : ''}</dd></div>}
               </dl>
             </div>
             <div className={`ficha__bloque ficha__bloque--salud ${ficha.alergias ? 'tiene-alergias' : ''}`}>
@@ -205,6 +203,10 @@ export function Pacientes() {
             <div className="form__fila">
               <label className="field"><span className="field__label">Correo</span><input className="field__input" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} /></label>
               <label className="field"><span className="field__label">Dirección</span><input className="field__input" maxLength={200} value={form.direccion} onChange={(e) => set('direccion', e.target.value)} /></label>
+            </div>
+            <div className="form__fila">
+              <label className="field field--ancho"><span className="field__label">Apoderado (si es menor de edad)</span><input className="field__input" maxLength={160} value={form.apoderadoNombre} onChange={(e) => set('apoderadoNombre', e.target.value)} /></label>
+              <label className="field field--corto"><span className="field__label">DNI del apoderado</span><input className="field__input" maxLength={15} value={form.apoderadoDoc} onChange={(e) => set('apoderadoDoc', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} /></label>
             </div>
             <p className="form__seccion">Consentimiento y datos de salud</p>
             <label className="check"><input type="checkbox" checked={form.consentimientoDatos}

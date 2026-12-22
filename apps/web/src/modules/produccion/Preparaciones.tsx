@@ -13,7 +13,7 @@ type Estado = 'PENDIENTE' | 'EN_PREPARACION' | 'PREPARADA' | 'VERIFICADA' | 'REC
 interface Fila { id: string; codigo: string; numero: string; tipo: 'DEMANDA' | 'ANTICIPADA'; estado: Estado; cantidadTotal: string; unidad: string; unidades: number;
   fechaVencimiento: string | null; creadoEn: string; formula: string; formulaCodigo: string; version: number; paciente: string | null; receta: string | null; agencia: string; preparador: string | null; qf: string | null }
 interface Consumo { id: number; insumoId: string; insumo: string; modo: string; esActivo: boolean; teorica: number; real: number | null; unidad: string; costoUnitario?: number | null; lotes: Array<{ lote: string; venceEn: string | null; cantidad: number }> }
-interface Detalle { id: string; codigo: string; numero: string; tipo: string; estado: Estado; cantidadTotal: number; unidad: string; unidades: number; indicaciones: string; lote: string | null;
+export interface Detalle { id: string; codigo: string; numero: string; tipo: string; estado: Estado; cantidadTotal: number; unidad: string; unidades: number; indicaciones: string; lote: string | null;
   fechaElaboracion: string | null; fechaVencimiento: string | null; checklist: Record<string, unknown>; observacionCalidad: string; verificadoEn: string | null; motivoAnulacion: string;
   costoInsumos?: number; costoManoObra?: number; costoTotal?: number; formula: string; formulaCodigo: string; version: number; formaFarmaceutica: string; instrucciones: string;
   vigenciaMeses: number; paciente: string | null; pacienteId: string | null; receta: string | null; agencia: string; preparador: string | null; qf: string | null; creadoPor: string; deMiAgencia: boolean;
@@ -113,7 +113,8 @@ function NuevaAnticipada({ onCerrar }: { onCerrar: (id?: string) => void }) {
   );
 }
 
-function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: { det: Detalle; verCosto: boolean; igv: number; onCambio: () => Promise<void>; onCerrar: () => void }) {
+/** Ficha de la preparación: consumo, firma del Q.F. y etiqueta (también se abre desde el punto de venta). */
+export function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: { det: Detalle; verCosto: boolean; igv: number; onCambio: () => Promise<void>; onCerrar: () => void }) {
   const { puede } = useApp();
   const [reales, setReales] = useState<Record<number, string>>(Object.fromEntries(det.consumo.map((c) => [c.id, String(c.real ?? c.teorica)])));
   const [justif, setJustif] = useState('');

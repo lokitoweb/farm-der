@@ -27,12 +27,14 @@ export function Autocompletar({ opciones, valor, onChange, placeholder, ariaLabe
   const filtradas = useMemo(() => {
     const palabras = norm(texto ?? '').split(/\s+/).filter(Boolean);
     if (!palabras.length) return opciones.slice(0, MAX);
-    const r: OpcionAuto[] = [];
+    // Primero la coincidencia exacta, luego las que empiezan igual y después el resto: Enter elige la primera.
+    const buscado = palabras.join(' '), grupos: OpcionAuto[][] = [[], [], []];
     for (const o of opciones) {
-      const h = norm(`${o.texto} ${o.detalle ?? ''}`);
-      if (palabras.every((p) => h.includes(p))) { r.push(o); if (r.length >= MAX) break; }
+      const t = norm(o.texto).trim();
+      if (!palabras.every((p) => `${t} ${norm(o.detalle ?? '')}`.includes(p))) continue;
+      grupos[t === buscado || norm(o.detalle ?? '') === buscado ? 0 : t.startsWith(buscado) ? 1 : 2].push(o);
     }
-    return r;
+    return grupos.flat().slice(0, MAX);
   }, [opciones, texto]);
 
   useEffect(() => { lista.current?.querySelector('.auto__op--activa')?.scrollIntoView({ block: 'nearest' }); }, [activo, abierto]);

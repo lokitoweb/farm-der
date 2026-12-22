@@ -5,7 +5,7 @@ import { q, uno, tx, num, type Cliente } from '../db.js';
 import { autenticar, exigir, error, verificarClave, proyectarCostos } from '../seguridad.js';
 import { auditar } from '../auditoria.js';
 import { invalidar } from '../cache.js';
-import { calcularFormula, composicionEtiqueta, ErrorFormula, type Unidad, type ComponenteCalc } from '../formulas.js';
+import { calcularFormula, composicionEtiqueta, precioEnLetras, ErrorFormula, type Unidad, type ComponenteCalc } from '../formulas.js';
 
 /**
  * Fase 3 · Fórmulas maestras (RF-16), preparaciones a demanda y anticipadas (RF-17/18), consumo y costo
@@ -39,7 +39,7 @@ const Formula = z.object({
   .refine((f) => f.componentes.some((c) => c.esActivo), { message: 'Marca al menos un principio activo (sale en la etiqueta)', path: ['componentes'] });
 
 /** Preparación al paso (como la arma el Q.F.): envase + 1 a 4 sustancias con su % + base c.s.p. con cantidad y precio. */
-const Composicion = z.object({
+export const Composicion = z.object({
   envaseId: z.string().uuid('Elige un envase válido').nullable().default(null),
   sustancias: z.array(z.object({
     insumoId: z.string().uuid('Elige cada sustancia de la lista'),
@@ -99,8 +99,8 @@ async function formulaMagistral(c: Cliente, d: z.infer<typeof Composicion>, usua
   return { id, precio: d.precio ?? (base.precio_venta === null || num(base.precio_venta) <= 0 ? null : num(base.precio_venta)) };
 }
 
-const fallo = (status: number, codigo: string, mensaje: string) => Object.assign(new Error(mensaje), { status, codigo });
-async function responder<T>(reply: FastifyReply, fn: () => Promise<T>) {
+export const fallo = (status: number, codigo: string, mensaje: string) => Object.assign(new Error(mensaje), { status, codigo });
+export async function responder<T>(reply: FastifyReply, fn: () => Promise<T>) {
   try { return await fn(); } catch (e) {
     const x = e as { status?: number; codigo?: string; message: string; code?: string };
     if (e instanceof ErrorFormula) return reply.code(422).send(error(422, 'FORMULA_INVALIDA', x.message));
@@ -189,7 +189,119 @@ async function leerFormula(id: string) {
     componentes: comps.map((c) => ({ insumoId: c.insumo_id, insumo: c.nombre, modo: c.modo, valor: num(c.valor), unidad: c.unidad, esActivo: c.es_activo, unidadInventario: c.unidad_inventario })) };
 }
 
+type Actor = { id: string; agenciaId: string; permisos: Set<string> };
+const esDeSuAgencia = (u: Actor, agenciaId: string) => agenciaId === u.agenciaId || u.permisos.has('agencias.consolidado');
+
+/** Crea la orden (PENDIENTE) con su consumo teórico: a demanda (ítem de una receta) o anticipada (lote para stock). */
+export async function crearOrden(c: Cliente, u: Actor, d: z.infer<typeof NuevaPreparacion>): Promise<{ id: string; codigo: string }> {
+  let formulaId = d.formulaId ?? null, pacienteId: string | null = null, indicaciones = '', precio: number | null = null;
+  if (d.composicion) ({ id: formulaId, precio } = await formulaMagistral(c, d.composicion, u.id));
+  const cantidadTotal = d.composicion?.cantidad ?? d.cantidadTotal!;
+  if (d.tipo === 'DEMANDA') {
+    const it = (await c.query<{ receta_id: string; estado: string; vencida: boolean; agencia_id: string; paciente_id: string; requiere_preparacion: boolean; producto_id: string | null; indicaciones: string; tipo: string }>(
+      `SELECT i.receta_id, r.estado, r.vigente_hasta < core.hoy_lima() AS vencida, r.agencia_id, r.paciente_id, i.requiere_preparacion, i.producto_id, i.indicaciones, i.tipo
+         FROM core.receta_medica_item i JOIN core.receta_medica r ON r.id = i.receta_id WHERE i.id = $1`, [d.recetaItemId])).rows[0];
+    if (!it) throw fallo(422, 'ITEM_INEXISTENTE', 'El ítem de la receta no existe.');
+    if (!it.requiere_preparacion) throw fallo(422, 'NO_REQUIERE_PREPARACION', 'Ese ítem es un producto terminado: no se prepara.');
+    if (it.estado !== 'REGISTRADA') throw fallo(409, 'RECETA_NO_VIGENTE', `La receta está ${it.estado.toLowerCase()}.`);
+    if (it.vencida) throw fallo(409, 'RECETA_VENCIDA', 'La receta ya venció: pide una receta nueva al paciente.');
+    if (it.agencia_id !== u.agenciaId && !u.permisos.has('agencias.consolidado')) throw fallo(403, 'SIN_ACCESO_AGENCIA', 'La receta es de otra agencia.');
+    // Producto elaborado: su fórmula vigente, salvo que se indique otra.
+    if (!formulaId && it.producto_id) formulaId = (await c.query<{ id: string }>("SELECT id FROM core.formula_maestra WHERE producto_id = $1 AND estado = 'VIGENTE'", [it.producto_id])).rows[0]?.id ?? null;
+    if (!formulaId) throw fallo(422, 'SIN_FORMULA', 'Elige la fórmula maestra o arma la composición (envase, sustancias y base).');
+    pacienteId = it.paciente_id; indicaciones = it.indicaciones;
+  }
+  const f = (await c.query<{ id: string; estado: string; unidad_total: string; cantidad_base: string; producto_id: string | null; nombre: string }>(
+    'SELECT id, estado, unidad_total, cantidad_base, producto_id, nombre FROM core.formula_maestra WHERE id = $1', [formulaId])).rows[0];
+  if (!f) throw fallo(422, 'FORMULA_INEXISTENTE', 'La fórmula no existe.');
+  if (f.estado !== 'VIGENTE') throw fallo(409, 'FORMULA_ARCHIVADA', `${f.nombre}: usa la versión vigente de la fórmula.`);
+  if (d.tipo === 'ANTICIPADA' && !f.producto_id) throw fallo(422, 'SIN_PRODUCTO', 'Una producción anticipada necesita que la fórmula tenga su producto de venta (para el stock).');
+  // El consumo teórico se calcula y se guarda ahora: la orden no cambia si después editan la fórmula.
+  const lineas = calcularFormula({ unidadTotal: f.unidad_total, cantidadBase: num(f.cantidad_base) }, aCalc(await componentesDe(f.id, c)), cantidadTotal, await unidades(c))
+    .map((l) => ({ ...l, cantidad: l.modo === 'FIJO' ? r6(l.cantidad * d.unidades) : l.cantidad }));
+  const almacen = await almacenDeAgencia(c, u.agenciaId, 'INSUMOS');
+  const n = (await c.query<{ n: string }>("SELECT nextval('core.preparacion_correlativo_seq') n")).rows[0].n;
+  const o = (await c.query<{ id: string; codigo: string }>(
+    `INSERT INTO core.orden_preparacion (codigo, numero, tipo, receta_item_id, paciente_id, formula_id, agencia_id, almacen_insumos_id, cantidad_total, unidad, unidades, indicaciones, creado_por, precio)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, codigo`,
+    [`PRE-${String(n).padStart(6, '0')}`, n, d.tipo, d.recetaItemId ?? null, pacienteId, f.id, u.agenciaId, almacen, cantidadTotal, f.unidad_total, d.unidades, indicaciones, u.id, precio])).rows[0];
+  for (const l of lineas) {
+    await c.query(`INSERT INTO core.orden_preparacion_consumo (orden_id, insumo_id, modo, es_activo, cantidad_teorica, unidad) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [o.id, l.insumoId, l.modo, l.esActivo, l.cantidad.toFixed(6), l.unidad]);
+  }
+  return o;
+}
+
+/** Descuenta insumos y envases (lotes FEFO vigentes), costea y fija FF/FV: EN_PREPARACION → PREPARADA. */
+export async function registrarConsumo(c: Cliente, u: Actor, id: string, lineasReales: Array<{ consumoId: number; cantidadReal: number }> | null, justificacion: string) {
+  const o = (await c.query<{ codigo: string; estado: string; agencia_id: string; almacen_insumos_id: string; vigencia: number; unidades: number }>(
+    `SELECT o.codigo, o.estado, o.agencia_id, o.almacen_insumos_id, f.vigencia_meses AS vigencia, o.unidades
+       FROM core.orden_preparacion o JOIN core.formula_maestra f ON f.id = o.formula_id WHERE o.id = $1 FOR UPDATE OF o`, [id])).rows[0];
+  if (!o) throw fallo(404, 'NO_ENCONTRADO', 'La preparación no existe.');
+  if (!esDeSuAgencia(u, o.agencia_id)) throw fallo(403, 'SIN_ACCESO_AGENCIA', 'La preparación es de otra agencia.');
+  if (o.estado !== 'EN_PREPARACION') throw fallo(409, 'ESTADO_INVALIDO', 'Primero inicia la preparación (y solo se registra el consumo una vez).');
+  const lineas = (await c.query<{ id: string; insumo_id: string; cantidad_teorica: string }>('SELECT id, insumo_id, cantidad_teorica FROM core.orden_preparacion_consumo WHERE orden_id = $1 ORDER BY id', [id])).rows;
+  // Sin líneas (receta registrada en el mostrador) se toma el consumo teórico de la composición.
+  const reales = lineasReales ?? lineas.map((l) => ({ consumoId: Number(l.id), cantidadReal: num(l.cantidad_teorica) }));
+  if (reales.length !== lineas.length || !lineas.every((l) => reales.some((x) => x.consumoId === Number(l.id)))) {
+    throw fallo(422, 'LINEAS_INCOMPLETAS', 'Indica el consumo real de cada insumo de la preparación.');
+  }
+  const tol = num((await c.query<{ v: string }>("SELECT valor v FROM core.parametro WHERE clave = 'preparacion_tolerancia_consumo'")).rows[0]?.v ?? '0.10');
+  const fueraDeTolerancia = lineas.some((l) => {
+    const teo = num(l.cantidad_teorica), real = reales.find((x) => x.consumoId === Number(l.id))!.cantidadReal;
+    return teo > 0 ? Math.abs(real - teo) / teo > tol + 1e-9 : real > 0;
+  });
+  if (fueraDeTolerancia && justificacion.length < 5) {
+    throw fallo(422, 'JUSTIFICACION_REQUERIDA', `El consumo real difiere más de ${Math.round(tol * 100)} % del teórico: justifica la diferencia.`);
+  }
+  const hoy = (await c.query<{ h: string }>('SELECT core.hoy_lima()::text h')).rows[0].h;
+  let costoInsumos = 0, vencLotes: string | null = null;
+  for (const l of lineas) {
+    const real = r6(reales.find((x) => x.consumoId === Number(l.id))!.cantidadReal);
+    const ins = (await c.query<{ nombre: string; stock: string; cpp: string; maneja_stock: boolean }>('SELECT nombre, stock, cpp, maneja_stock FROM core.insumo WHERE id = $1 FOR UPDATE', [l.insumo_id])).rows[0];
+    const usados: Array<{ lote: string; venceEn: string | null; cantidad: number }> = [];
+    // Sin «maneja stock» (sustancias, bases, envases por ahora): se registra lo usado, sin lotes ni kárdex.
+    if (real > 0 && ins.maneja_stock) {
+      const lotes = (await c.query<{ lote: string; vence_en: string | null; saldo: string }>(
+        `SELECT lote, vence_en::text, sum(saldo) saldo FROM core.lote_insumo WHERE insumo_id = $1 AND almacen_id = $2 AND saldo > 0
+           AND (vence_en IS NULL OR vence_en >= core.hoy_lima()) GROUP BY lote, vence_en ORDER BY vence_en NULLS LAST, lote`, [l.insumo_id, o.almacen_insumos_id])).rows;
+      const disp = lotes.reduce((s, x) => s + num(x.saldo), 0);
+      if (disp + 1e-6 < real) throw fallo(409, 'STOCK_INSUFICIENTE', `${ins.nombre}: hay ${r6(disp)} vigente(s) en el almacén de la agencia y se necesitan ${real}.`);
+      let resto = real, stock = num(ins.stock);
+      const cpp = num(ins.cpp);
+      for (const x of lotes) {
+        if (resto <= 1e-6) break;
+        const toma = r6(Math.min(num(x.saldo), resto));
+        stock = r6(stock - toma);
+        await c.query(`INSERT INTO core.movimiento_inventario
+            (tipo,item_tipo,insumo_id,documento,cantidad,costo_unitario,valor,saldo_cantidad,saldo_valor,cpp,registrado_por,almacen_id,lote,vence_en,motivo_tipo)
+          VALUES ('CONSUMO_PREPARACION','INSUMO',$1,$2,$3,$4,$5,$6,$7,$4,$8,$9,$10,$11,'CONSUMO')`,
+          [l.insumo_id, o.codigo, (-toma).toFixed(6), cpp.toFixed(6), (-toma * cpp).toFixed(4), stock.toFixed(6), (stock * cpp).toFixed(4), u.id, o.almacen_insumos_id, x.lote, x.vence_en]);
+        usados.push({ lote: x.lote, venceEn: x.vence_en, cantidad: toma });
+        if (x.vence_en && (!vencLotes || x.vence_en < vencLotes)) vencLotes = x.vence_en;
+        resto = r6(resto - toma);
+      }
+      await c.query('UPDATE core.insumo SET stock = $1, actualizado_en = now() WHERE id = $2', [stock.toFixed(6), l.insumo_id]);
+      costoInsumos += real * cpp;
+    }
+    await c.query('UPDATE core.orden_preparacion_consumo SET cantidad_real = $2, costo_unitario = $3, lotes = $4 WHERE id = $1',
+      [l.id, real.toFixed(6), num(ins.cpp).toFixed(6), JSON.stringify(usados)]);
+  }
+  const mo = num((await c.query<{ v: string }>("SELECT valor v FROM core.parametro WHERE clave = 'preparacion_mano_obra'")).rows[0]?.v ?? '0');
+  // FV: FF + vigencia, pero nunca después del primer lote de insumo que vence.
+  const porVigencia = (await c.query<{ d: string }>("SELECT ($1::date + make_interval(months => $2))::date::text d", [hoy, o.vigencia])).rows[0].d;
+  const fv = vencLotes && vencLotes < porVigencia ? vencLotes : porVigencia;
+  await c.query(`UPDATE core.orden_preparacion SET estado = 'PREPARADA', fecha_elaboracion = $2, fecha_vencimiento = $3, lote = codigo,
+                   costo_insumos = $4::numeric, costo_mano_obra = $5::numeric, costo_total = $4::numeric + $5::numeric,
+                   checklist = checklist || jsonb_build_object('justificacionConsumo', $6::text), actualizado_en = now() WHERE id = $1`,
+    [id, hoy, fv, r4(costoInsumos).toFixed(4), r4(mo).toFixed(4), justificacion]);
+  return { codigo: o.codigo, fv, limitadoPorLote: fv !== porVigencia };
+}
+
 export async function rutasPreparaciones(app: FastifyInstance) {
+  /** Ver la preparación y su etiqueta: Producción, o quien atiende la receta en el mostrador (la imprime al entregar). */
+  const puedeVer = (req: FastifyRequest, reply: FastifyReply) => req.usuario!.permisos.has('recetas_medicas.ver') || exigir(req, reply, 'produccion.ver');
+  const deMiAgencia = (req: FastifyRequest, agenciaId: string) => esDeSuAgencia(req.usuario!, agenciaId);
   /* ---------------------------------------------------------------- fórmulas */
   app.get('/formulas', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'recetas.ver')) return;
@@ -280,7 +392,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
   });
 
   app.get('/preparaciones/:id', { preHandler: autenticar }, async (req, reply) => {
-    if (!exigir(req, reply, 'produccion.ver')) return;
+    if (!puedeVer(req, reply)) return;
     const { id } = req.params as { id: string };
     if (!uuidOk(id)) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La preparación no existe.'));
     const o = await uno<Record<string, unknown>>(
@@ -318,50 +430,12 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     const d = p.data;
     const u = req.usuario!;
     return responder(reply, async () => {
-      const r = await tx(async (c) => {
-        let formulaId = d.formulaId ?? null, pacienteId: string | null = null, indicaciones = '', precio: number | null = null;
-        if (d.composicion) ({ id: formulaId, precio } = await formulaMagistral(c, d.composicion, u.id));
-        const cantidadTotal = d.composicion?.cantidad ?? d.cantidadTotal!;
-        if (d.tipo === 'DEMANDA') {
-          const it = (await c.query<{ receta_id: string; estado: string; vencida: boolean; agencia_id: string; paciente_id: string; requiere_preparacion: boolean; producto_id: string | null; indicaciones: string; tipo: string }>(
-            `SELECT i.receta_id, r.estado, r.vigente_hasta < core.hoy_lima() AS vencida, r.agencia_id, r.paciente_id, i.requiere_preparacion, i.producto_id, i.indicaciones, i.tipo
-               FROM core.receta_medica_item i JOIN core.receta_medica r ON r.id = i.receta_id WHERE i.id = $1`, [d.recetaItemId])).rows[0];
-          if (!it) throw fallo(422, 'ITEM_INEXISTENTE', 'El ítem de la receta no existe.');
-          if (!it.requiere_preparacion) throw fallo(422, 'NO_REQUIERE_PREPARACION', 'Ese ítem es un producto terminado: no se prepara.');
-          if (it.estado !== 'REGISTRADA') throw fallo(409, 'RECETA_NO_VIGENTE', `La receta está ${it.estado.toLowerCase()}.`);
-          if (it.vencida) throw fallo(409, 'RECETA_VENCIDA', 'La receta ya venció: pide una receta nueva al paciente.');
-          if (it.agencia_id !== u.agenciaId && !u.permisos.has('agencias.consolidado')) throw fallo(403, 'SIN_ACCESO_AGENCIA', 'La receta es de otra agencia.');
-          // Producto elaborado: su fórmula vigente, salvo que se indique otra.
-          if (!formulaId && it.producto_id) formulaId = (await c.query<{ id: string }>("SELECT id FROM core.formula_maestra WHERE producto_id = $1 AND estado = 'VIGENTE'", [it.producto_id])).rows[0]?.id ?? null;
-          if (!formulaId) throw fallo(422, 'SIN_FORMULA', 'Elige la fórmula maestra o arma la composición (envase, sustancias y base).');
-          pacienteId = it.paciente_id; indicaciones = it.indicaciones;
-        }
-        const f = (await c.query<{ id: string; estado: string; unidad_total: string; cantidad_base: string; producto_id: string | null; nombre: string }>(
-          'SELECT id, estado, unidad_total, cantidad_base, producto_id, nombre FROM core.formula_maestra WHERE id = $1', [formulaId])).rows[0];
-        if (!f) throw fallo(422, 'FORMULA_INEXISTENTE', 'La fórmula no existe.');
-        if (f.estado !== 'VIGENTE') throw fallo(409, 'FORMULA_ARCHIVADA', `${f.nombre}: usa la versión vigente de la fórmula.`);
-        if (d.tipo === 'ANTICIPADA' && !f.producto_id) throw fallo(422, 'SIN_PRODUCTO', 'Una producción anticipada necesita que la fórmula tenga su producto de venta (para el stock).');
-        // El consumo teórico se calcula y se guarda ahora: la orden no cambia si después editan la fórmula.
-        const lineas = calcularFormula({ unidadTotal: f.unidad_total, cantidadBase: num(f.cantidad_base) }, aCalc(await componentesDe(f.id, c)), cantidadTotal, await unidades(c))
-          .map((l) => ({ ...l, cantidad: l.modo === 'FIJO' ? r6(l.cantidad * d.unidades) : l.cantidad }));
-        const almacen = await almacenDeAgencia(c, u.agenciaId, 'INSUMOS');
-        const n = (await c.query<{ n: string }>("SELECT nextval('core.preparacion_correlativo_seq') n")).rows[0].n;
-        const o = (await c.query<{ id: string; codigo: string }>(
-          `INSERT INTO core.orden_preparacion (codigo, numero, tipo, receta_item_id, paciente_id, formula_id, agencia_id, almacen_insumos_id, cantidad_total, unidad, unidades, indicaciones, creado_por, precio)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, codigo`,
-          [`PRE-${String(n).padStart(6, '0')}`, n, d.tipo, d.recetaItemId ?? null, pacienteId, f.id, u.agenciaId, almacen, cantidadTotal, f.unidad_total, d.unidades, indicaciones, u.id, precio])).rows[0];
-        for (const l of lineas) {
-          await c.query(`INSERT INTO core.orden_preparacion_consumo (orden_id, insumo_id, modo, es_activo, cantidad_teorica, unidad) VALUES ($1,$2,$3,$4,$5,$6)`,
-            [o.id, l.insumoId, l.modo, l.esActivo, l.cantidad.toFixed(6), l.unidad]);
-        }
-        return o;
-      });
+      const r = await tx((c) => crearOrden(c, u, d));
       await auditar({ ...actor(req), accion: 'PREPARACION_CREADA', entidad: 'preparacion', entidadId: r.id, detalle: { codigo: r.codigo, tipo: d.tipo, cantidad: d.composicion?.cantidad ?? d.cantidadTotal, magistral: Boolean(d.composicion) }, ip: req.ip });
       return reply.code(201).send({ id: r.id, codigo: r.codigo, estado: 'PENDIENTE' });
     });
   });
 
-  const deMiAgencia = (req: FastifyRequest, agenciaId: string) => agenciaId === req.usuario!.agenciaId || req.usuario!.permisos.has('agencias.consolidado');
 
   app.post('/preparaciones/:id/iniciar', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'produccion.ejecutar')) return;
@@ -392,68 +466,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Datos inválidos.'));
     const u = req.usuario!;
     return responder(reply, async () => {
-      const r = await tx(async (c) => {
-        const o = (await c.query<{ codigo: string; estado: string; agencia_id: string; almacen_insumos_id: string; vigencia: number; unidades: number }>(
-          `SELECT o.codigo, o.estado, o.agencia_id, o.almacen_insumos_id, f.vigencia_meses AS vigencia, o.unidades
-             FROM core.orden_preparacion o JOIN core.formula_maestra f ON f.id = o.formula_id WHERE o.id = $1 FOR UPDATE OF o`, [id])).rows[0];
-        if (!o) throw fallo(404, 'NO_ENCONTRADO', 'La preparación no existe.');
-        if (!deMiAgencia(req, o.agencia_id)) throw fallo(403, 'SIN_ACCESO_AGENCIA', 'La preparación es de otra agencia.');
-        if (o.estado !== 'EN_PREPARACION') throw fallo(409, 'ESTADO_INVALIDO', 'Primero inicia la preparación (y solo se registra el consumo una vez).');
-        const lineas = (await c.query<{ id: string; insumo_id: string; cantidad_teorica: string }>('SELECT id, insumo_id, cantidad_teorica FROM core.orden_preparacion_consumo WHERE orden_id = $1 ORDER BY id', [id])).rows;
-        if (p.data.lineas.length !== lineas.length || !lineas.every((l) => p.data.lineas.some((x) => x.consumoId === Number(l.id)))) {
-          throw fallo(422, 'LINEAS_INCOMPLETAS', 'Indica el consumo real de cada insumo de la preparación.');
-        }
-        const tol = num((await c.query<{ v: string }>("SELECT valor v FROM core.parametro WHERE clave = 'preparacion_tolerancia_consumo'")).rows[0]?.v ?? '0.10');
-        const fueraDeTolerancia = lineas.some((l) => {
-          const teo = num(l.cantidad_teorica), real = p.data.lineas.find((x) => x.consumoId === Number(l.id))!.cantidadReal;
-          return teo > 0 ? Math.abs(real - teo) / teo > tol + 1e-9 : real > 0;
-        });
-        if (fueraDeTolerancia && p.data.justificacion.length < 5) {
-          throw fallo(422, 'JUSTIFICACION_REQUERIDA', `El consumo real difiere más de ${Math.round(tol * 100)} % del teórico: justifica la diferencia.`);
-        }
-        const hoy = (await c.query<{ h: string }>('SELECT core.hoy_lima()::text h')).rows[0].h;
-        let costoInsumos = 0, vencLotes: string | null = null;
-        for (const l of lineas) {
-          const real = r6(p.data.lineas.find((x) => x.consumoId === Number(l.id))!.cantidadReal);
-          const ins = (await c.query<{ nombre: string; stock: string; cpp: string; maneja_stock: boolean }>('SELECT nombre, stock, cpp, maneja_stock FROM core.insumo WHERE id = $1 FOR UPDATE', [l.insumo_id])).rows[0];
-          const usados: Array<{ lote: string; venceEn: string | null; cantidad: number }> = [];
-          // Sin «maneja stock» (sustancias, bases, envases por ahora): se registra lo usado, sin lotes ni kárdex.
-          if (real > 0 && ins.maneja_stock) {
-            const lotes = (await c.query<{ lote: string; vence_en: string | null; saldo: string }>(
-              `SELECT lote, vence_en::text, sum(saldo) saldo FROM core.lote_insumo WHERE insumo_id = $1 AND almacen_id = $2 AND saldo > 0
-                 AND (vence_en IS NULL OR vence_en >= core.hoy_lima()) GROUP BY lote, vence_en ORDER BY vence_en NULLS LAST, lote`, [l.insumo_id, o.almacen_insumos_id])).rows;
-            const disp = lotes.reduce((s, x) => s + num(x.saldo), 0);
-            if (disp + 1e-6 < real) throw fallo(409, 'STOCK_INSUFICIENTE', `${ins.nombre}: hay ${r6(disp)} vigente(s) en el almacén de la agencia y se necesitan ${real}.`);
-            let resto = real, stock = num(ins.stock);
-            const cpp = num(ins.cpp);
-            for (const x of lotes) {
-              if (resto <= 1e-6) break;
-              const toma = r6(Math.min(num(x.saldo), resto));
-              stock = r6(stock - toma);
-              await c.query(`INSERT INTO core.movimiento_inventario
-                  (tipo,item_tipo,insumo_id,documento,cantidad,costo_unitario,valor,saldo_cantidad,saldo_valor,cpp,registrado_por,almacen_id,lote,vence_en,motivo_tipo)
-                VALUES ('CONSUMO_PREPARACION','INSUMO',$1,$2,$3,$4,$5,$6,$7,$4,$8,$9,$10,$11,'CONSUMO')`,
-                [l.insumo_id, o.codigo, (-toma).toFixed(6), cpp.toFixed(6), (-toma * cpp).toFixed(4), stock.toFixed(6), (stock * cpp).toFixed(4), u.id, o.almacen_insumos_id, x.lote, x.vence_en]);
-              usados.push({ lote: x.lote, venceEn: x.vence_en, cantidad: toma });
-              if (x.vence_en && (!vencLotes || x.vence_en < vencLotes)) vencLotes = x.vence_en;
-              resto = r6(resto - toma);
-            }
-            await c.query('UPDATE core.insumo SET stock = $1, actualizado_en = now() WHERE id = $2', [stock.toFixed(6), l.insumo_id]);
-            costoInsumos += real * cpp;
-          }
-          await c.query('UPDATE core.orden_preparacion_consumo SET cantidad_real = $2, costo_unitario = $3, lotes = $4 WHERE id = $1',
-            [l.id, real.toFixed(6), num(ins.cpp).toFixed(6), JSON.stringify(usados)]);
-        }
-        const mo = num((await c.query<{ v: string }>("SELECT valor v FROM core.parametro WHERE clave = 'preparacion_mano_obra'")).rows[0]?.v ?? '0');
-        // FV: FF + vigencia, pero nunca después del primer lote de insumo que vence.
-        const porVigencia = (await c.query<{ d: string }>("SELECT ($1::date + make_interval(months => $2))::date::text d", [hoy, o.vigencia])).rows[0].d;
-        const fv = vencLotes && vencLotes < porVigencia ? vencLotes : porVigencia;
-        await c.query(`UPDATE core.orden_preparacion SET estado = 'PREPARADA', fecha_elaboracion = $2, fecha_vencimiento = $3, lote = codigo,
-                         costo_insumos = $4::numeric, costo_mano_obra = $5::numeric, costo_total = $4::numeric + $5::numeric,
-                         checklist = checklist || jsonb_build_object('justificacionConsumo', $6::text), actualizado_en = now() WHERE id = $1`,
-          [id, hoy, fv, r4(costoInsumos).toFixed(4), r4(mo).toFixed(4), p.data.justificacion]);
-        return { codigo: o.codigo, fv, limitadoPorLote: fv !== porVigencia };
-      });
+      const r = await tx((c) => registrarConsumo(c, u, id, p.data.lineas, p.data.justificacion));
       invalidar('cat:');
       await auditar({ ...actor(req), accion: 'PREPARACION_CONSUMO', entidad: 'preparacion', entidadId: id, detalle: { codigo: r.codigo, fechaVencimiento: r.fv, justificacion: p.data.justificacion }, ip: req.ip });
       return { id, estado: 'PREPARADA', fechaVencimiento: r.fv, vencimientoPorLote: r.limitadoPorLote };
@@ -496,6 +509,9 @@ export async function rutasPreparaciones(app: FastifyInstance) {
         await c.query(`UPDATE core.orden_preparacion SET estado = $2, qf_id = $3, verificado_en = now(), checklist = checklist || $4::jsonb,
                          observacion_calidad = $5, actualizado_en = now() WHERE id = $1`,
           [id, p.data.aprobado ? 'VERIFICADA' : 'RECHAZADA', u.id, JSON.stringify(p.data.checklist), p.data.observacion]);
+        // Ya cobrada en el punto de venta: solo esperaba la firma, se entrega.
+        if (p.data.aprobado) await c.query(`UPDATE core.orden_preparacion o SET estado = 'ENTREGADA' WHERE o.id = $1 AND EXISTS (
+          SELECT 1 FROM core.venta_detalle d JOIN core.venta v ON v.id = d.venta_id WHERE d.orden_preparacion_id = o.id AND v.estado = 'CONFIRMADA')`, [id]);
         // Producción anticipada liberada: el lote entra al stock vendible de la agencia con su FF/FV.
         if (p.data.aprobado && o.tipo === 'ANTICIPADA' && o.producto_id) {
           const alm = await almacenDeAgencia(c, o.agencia_id, 'PRODUCTOS');
@@ -535,11 +551,11 @@ export async function rutasPreparaciones(app: FastifyInstance) {
   /* ----------------------------------------------------------------- etiqueta */
   // Datos de la etiqueta 80 × 45 mm (informe §5.2). Solo de preparaciones verificadas por el Q.F.
   app.get('/preparaciones/:id/etiqueta', { preHandler: autenticar }, async (req, reply) => {
-    if (!exigir(req, reply, 'produccion.ver')) return;
+    if (!puedeVer(req, reply)) return;
     const { id } = req.params as { id: string };
     if (!uuidOk(id)) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La preparación no existe.'));
     const o = await uno<Record<string, string | number | null>>(
-      `SELECT o.numero, o.estado, o.cantidad_total, o.unidad, o.indicaciones, o.fecha_elaboracion::text AS ff, o.fecha_vencimiento::text AS fv,
+      `SELECT o.numero, o.estado, o.precio, o.cantidad_total, o.unidad, o.indicaciones, o.fecha_elaboracion::text AS ff, o.fecha_vencimiento::text AS fv,
               f.forma_farmaceutica, f.via_aplicacion, f.conservacion, f.advertencias, f.pao_meses, f.unidad_total, f.cantidad_base, f.id AS formula_id,
               trim(p.nombres || ' ' || p.apellidos) AS paciente, p.telefono, a.whatsapp AS whatsapp_agencia, n.whatsapp AS whatsapp_negocio,
               n.nombre AS negocio, n.claim, up.nombre AS preparador, uq.nombre AS qf, uq.cqfp
@@ -550,14 +566,15 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     if (o.estado !== 'VERIFICADA' && o.estado !== 'ENTREGADA') return reply.code(409).send(error(409, 'SIN_VERIFICACION', 'La etiqueta se emite solo después de la verificación del Q.F.'));
     const comps = await componentesDe(String(o.formula_id));
     const params = Object.fromEntries((await q<{ clave: string; valor: string }>(
-      "SELECT clave, valor FROM core.parametro WHERE clave IN ('etiqueta_mostrar_telefono','etiqueta_ancho_mm','etiqueta_alto_mm')")).map((x) => [x.clave, x.valor]));
+      "SELECT clave, valor FROM core.parametro WHERE clave IN ('etiqueta_mostrar_telefono','etiqueta_ancho_mm','etiqueta_alto_mm','etiqueta_clave_precio','etiqueta_qf_responsable')")).map((x) => [x.clave, x.valor]));
     const whatsapp = String(o.whatsapp_agencia || '').replace(/\D/g, '') || String(o.whatsapp_negocio || '').replace(/\D/g, '');
     const rp = String(o.numero);
     const enlace = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Consulta sobre RP ${rp}`)}` : null;
-    const siglas = String(o.preparador ?? '').split(/\s+/).filter(Boolean).slice(0, 3).map((x) => x[0]!.toUpperCase()).join('');
+    // El ingeniero aclaró qué es «ABJ» en la muestra: el precio, escrito en letras para que solo lo lea la farmacia.
+    const precioLetras = precioEnLetras(o.precio === null ? null : num(o.precio as string), params.etiqueta_clave_precio ?? '');
     const unidad = String(o.unidad).toLowerCase() === 'unidad' ? 'unid.' : String(o.unidad).toLowerCase();
     return {
-      rp, siglas,
+      rp, precioLetras,
       qr: enlace ? await QRCode.toDataURL(enlace, { errorCorrectionLevel: 'M', margin: 0, width: 300 }) : null,
       enlaceWhatsapp: enlace,
       titulo: `${String(o.forma_farmaceutica)} csp ${Number(num(o.cantidad_total))}${unidad}`,
@@ -566,7 +583,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
       via: `APLICACIÓN: ${String(o.via_aplicacion)}`,
       paciente: o.paciente ?? '', telefono: params.etiqueta_mostrar_telefono === 'true' ? (o.telefono ?? '') : '',
       indicaciones: o.indicaciones ?? '', ff: o.ff, fv: o.fv, conservacion: o.conservacion, advertencias: o.advertencias,
-      qf: o.qf ? `Q.F. ${o.qf}${o.cqfp ? ` · CQFP ${o.cqfp}` : ''}` : '', pao: o.pao_meses ? `${o.pao_meses}M` : null,
+      qf: o.qf ? `Q.F. ${o.qf}${o.cqfp ? ` · CQFP ${o.cqfp}` : ''}` : params.etiqueta_qf_responsable ? `Q.F. ${params.etiqueta_qf_responsable.replace(/^Q\.?\s*F\.?\s*/i, '')}` : '', pao: o.pao_meses ? `${o.pao_meses}M` : null,
       negocio: o.negocio, claim: o.claim,
       tamano: { anchoMm: num(params.etiqueta_ancho_mm ?? '80') || 80, altoMm: num(params.etiqueta_alto_mm ?? '45') || 45 },
       sinWhatsapp: !enlace,
@@ -575,7 +592,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
 
   // Cada impresión queda registrada; la reimpresión exige permiso y motivo (RF-20).
   app.post('/preparaciones/:id/etiqueta/impresiones', { preHandler: autenticar }, async (req, reply) => {
-    if (!exigir(req, reply, 'produccion.ver')) return;
+    if (!puedeVer(req, reply)) return;
     const { id } = req.params as { id: string };
     const p = z.object({ copias: z.number().int().min(1).max(500).default(1), motivo: z.string().trim().max(200).default('') }).safeParse(req.body);
     if (!uuidOk(id) || !p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Datos inválidos.'));

@@ -100,7 +100,7 @@ export function NuevaAtencion() {
   if (hecho) {
     return (
       <>
-        <Encabezado titulo="Nueva atención" />
+        <Encabezado titulo="Registrar receta" />
         <Tarjeta>
           <div className="atencion-ok">
             <span className="atencion-ok__icono"><Icon name="check" size={28} /></span>
@@ -108,7 +108,7 @@ export function NuevaAtencion() {
             <p>{hecho.preparaciones ? `${hecho.preparaciones} ítem(s) requieren preparación: ábrela con «Ver receta» y usa «Preparar» en cada uno.` : 'Todos los ítems son productos terminados: pasan directo a la venta.'}</p>
             <div className="acciones-fila">
               <Boton onClick={() => navegar(`/atencion/recetas?id=${hecho.id}`)}>Ver receta</Boton>
-              <Boton variant="primary" icono="plus" onClick={reiniciar}>Nueva atención</Boton>
+              <Boton variant="primary" icono="plus" onClick={reiniciar}>Registrar otra</Boton>
             </div>
           </div>
         </Tarjeta>
@@ -121,7 +121,7 @@ export function NuevaAtencion() {
 
   return (
     <>
-      <Encabezado titulo="Nueva atención" descripcion="Paciente → receta del médico → imagen o PDF de la receta. Los ítems que requieren preparación pasarán a producción." />
+      <Encabezado titulo="Registrar receta" descripcion="Paciente → receta del médico → imagen o PDF de la receta. Los ítems que requieren preparación pasarán a producción." />
       {error && <div className="aviso aviso--danger"><span className="aviso__icono">!</span><div><p>{error}</p></div></div>}
 
       <div className="atencion">

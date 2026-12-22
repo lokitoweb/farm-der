@@ -90,3 +90,15 @@ export function composicionEtiqueta(componentes: Array<{ nombre: string; modo: s
     .map((c) => { const p = pct(c); return `${c.nombre.toUpperCase()}${p !== null ? ` ${Number(p.toFixed(3))}%` : ''}`; })
     .join(' + ');
 }
+
+/**
+ * Precio en letras para la etiqueta (la muestra del cliente: «ABJ»). La clave son 10 letras distintas para 1 2 … 9 0.
+ * S/ 20 con ABCDEFGHIJ → «BJ»; los céntimos, si los hay, van tras un punto. Clave inválida o sin precio → vacío.
+ */
+export function precioEnLetras(precio: number | null, clave: string): string {
+  const k = clave.trim().toUpperCase();
+  if (precio === null || !(precio > 0) || [...k].length !== 10 || new Set(k).size !== 10) return '';
+  const letras = (n: string) => [...n].map((d) => [...k][(Number(d) + 9) % 10]).join('');
+  const [soles, cent] = precio.toFixed(2).split('.');
+  return letras(soles) + (cent === '00' ? '' : `.${letras(cent)}`);
+}

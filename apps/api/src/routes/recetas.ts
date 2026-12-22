@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { q, uno, tx, num } from '../db.js';
+import { q, uno, tx, num, type Cliente } from '../db.js';
 import { autenticar, exigir, error } from '../seguridad.js';
 import { auditar } from '../auditoria.js';
 import { cifrar, descifrar, mimeReal } from './sistema.js';
@@ -85,6 +85,48 @@ async function leerReceta(id: string) {
   };
 }
 
+/** Valida y guarda la receta con sus ítems (la usan Recetas médicas y el punto de venta). Devuelve los ids de los ítems en orden. */
+export async function crearReceta(c: Cliente, u: { id: string; agenciaId: string }, d: z.infer<typeof Receta>) {
+  const pac = (await c.query<{ estado: string; consentimiento_datos: boolean }>('SELECT estado, consentimiento_datos FROM core.paciente WHERE id = $1', [d.pacienteId])).rows[0];
+  if (!pac) throw fallo(422, 'PACIENTE_INEXISTENTE', 'El paciente no existe.');
+  if (pac.estado !== 'ACTIVO') throw fallo(409, 'PACIENTE_INACTIVO', 'El paciente está inactivo.');
+  // La receta es un dato de salud: sin consentimiento no se registra (Ley 29733).
+  if (!pac.consentimiento_datos) throw fallo(409, 'SIN_CONSENTIMIENTO', 'Registra primero el consentimiento de datos del paciente en su ficha.');
+  if (d.medicoId && !(await c.query("SELECT 1 FROM core.medico WHERE id = $1 AND estado = 'ACTIVO'", [d.medicoId])).rowCount) throw fallo(422, 'MEDICO_INEXISTENTE', 'El médico no existe o está inactivo.');
+  if (d.diagnostico && !d.medicoId) throw fallo(422, 'SIN_MEDICO', 'Una receta con diagnóstico debe indicar el médico.');
+  const hoy = (await c.query<{ h: string }>('SELECT core.hoy_lima()::text h')).rows[0].h;
+  if (d.fechaReceta > hoy) throw fallo(422, 'FECHA_FUTURA', 'La fecha de la receta no puede ser futura.');
+  const dias = num((await c.query<{ v: string }>("SELECT valor v FROM core.parametro WHERE clave = 'receta_vigencia_dias'")).rows[0]?.v ?? '30') || 30;
+  const vigente = d.vigenteHasta ?? new Date(Date.parse(d.fechaReceta + 'T12:00:00Z') + dias * 86_400_000).toISOString().slice(0, 10);
+  if (vigente < d.fechaReceta) throw fallo(422, 'VIGENCIA_INVALIDA', 'La vigencia no puede ser anterior a la fecha de la receta.');
+
+  // Productos activos; los elaborados requieren preparación (las fórmulas siempre).
+  const ids = [...new Set(d.items.filter((i) => i.productoId).map((i) => i.productoId!))];
+  const prods = ids.length ? (await c.query<{ id: string; tipo: string; estado: string; unidad: string; nombre: string }>(
+    'SELECT id, tipo, estado, unidad, nombre FROM core.producto WHERE id = ANY($1::uuid[])', [ids])).rows : [];
+  for (const pid of ids) {
+    const x = prods.find((y) => y.id === pid);
+    if (!x) throw fallo(422, 'PRODUCTO_INEXISTENTE', 'Un producto de la receta no existe.');
+    if (x.estado !== 'ACTIVO') throw fallo(409, 'PRODUCTO_INACTIVO', `${x.nombre} está inactivo.`);
+  }
+
+  const r = (await c.query<{ id: string; codigo: string }>(
+      `INSERT INTO core.receta_medica (codigo, paciente_id, medico_id, agencia_id, fecha_receta, vigente_hasta, diagnostico_cif, observaciones, receta_origen_id, creado_por)
+       VALUES ('RM-' || lpad(nextval('core.receta_medica_correlativo_seq')::text, 6, '0'), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, codigo`,
+      [d.pacienteId, d.medicoId ?? null, u.agenciaId, d.fechaReceta, vigente, cifrar(d.diagnostico), d.observaciones, d.recetaOrigenId ?? null, u.id])).rows[0];
+  const items: number[] = [];
+    for (const [orden, it] of d.items.entries()) {
+      const prod = prods.find((x) => x.id === it.productoId);
+      const prepara = it.tipo === 'FORMULA' || prod?.tipo === 'ELABORADO';
+      items.push(Number((await c.query<{ id: string }>(
+        `INSERT INTO core.receta_medica_item (receta_id, orden, tipo, producto_id, descripcion, cantidad, unidad, indicaciones, requiere_preparacion)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+        [r.id, orden, it.tipo, it.tipo === 'PRODUCTO' ? it.productoId : null, it.descripcion, it.cantidad.toFixed(4),
+          it.tipo === 'PRODUCTO' ? (prod?.unidad ?? it.unidad) : it.unidad, it.indicaciones, prepara])).rows[0].id));
+    }
+  return { ...r, vigenteHasta: vigente, items };
+}
+
 export async function rutasRecetas(app: FastifyInstance) {
   /** Historial del paciente: línea de tiempo, la más reciente primero (RF-14). */
   app.get('/pacientes/:id/recetas', { preHandler: autenticar }, async (req, reply) => {
@@ -140,49 +182,11 @@ export async function rutasRecetas(app: FastifyInstance) {
     const d = p.data;
     const u = req.usuario!;
     return responder(reply, async () => {
-      const pac = await uno<{ estado: string; consentimiento_datos: boolean }>('SELECT estado, consentimiento_datos FROM core.paciente WHERE id = $1', [d.pacienteId]);
-      if (!pac) throw fallo(422, 'PACIENTE_INEXISTENTE', 'El paciente no existe.');
-      if (pac.estado !== 'ACTIVO') throw fallo(409, 'PACIENTE_INACTIVO', 'El paciente está inactivo.');
-      // La receta es un dato de salud: sin consentimiento no se registra (Ley 29733).
-      if (!pac.consentimiento_datos) throw fallo(409, 'SIN_CONSENTIMIENTO', 'Registra primero el consentimiento de datos del paciente en su ficha.');
-      if (d.medicoId && !(await uno("SELECT 1 FROM core.medico WHERE id = $1 AND estado = 'ACTIVO'", [d.medicoId]))) throw fallo(422, 'MEDICO_INEXISTENTE', 'El médico no existe o está inactivo.');
-      if (d.diagnostico && !d.medicoId) throw fallo(422, 'SIN_MEDICO', 'Una receta con diagnóstico debe indicar el médico.');
-      const hoy = (await uno<{ h: string }>('SELECT core.hoy_lima()::text h'))!.h;
-      if (d.fechaReceta > hoy) throw fallo(422, 'FECHA_FUTURA', 'La fecha de la receta no puede ser futura.');
-      const dias = num((await uno<{ v: string }>("SELECT valor v FROM core.parametro WHERE clave = 'receta_vigencia_dias'"))?.v ?? '30') || 30;
-      const vigente = d.vigenteHasta ?? new Date(Date.parse(d.fechaReceta + 'T12:00:00Z') + dias * 86_400_000).toISOString().slice(0, 10);
-      if (vigente < d.fechaReceta) throw fallo(422, 'VIGENCIA_INVALIDA', 'La vigencia no puede ser anterior a la fecha de la receta.');
-
-      // Productos activos; los elaborados requieren preparación (las fórmulas siempre).
-      const ids = [...new Set(d.items.filter((i) => i.productoId).map((i) => i.productoId!))];
-      const prods = ids.length ? await q<{ id: string; tipo: string; estado: string; unidad: string; nombre: string }>(
-        'SELECT id, tipo, estado, unidad, nombre FROM core.producto WHERE id = ANY($1::uuid[])', [ids]) : [];
-      for (const pid of ids) {
-        const x = prods.find((y) => y.id === pid);
-        if (!x) throw fallo(422, 'PRODUCTO_INEXISTENTE', 'Un producto de la receta no existe.');
-        if (x.estado !== 'ACTIVO') throw fallo(409, 'PRODUCTO_INACTIVO', `${x.nombre} está inactivo.`);
-      }
-
-      const creada = await tx(async (c) => {
-        const r = (await c.query<{ id: string; codigo: string }>(
-          `INSERT INTO core.receta_medica (codigo, paciente_id, medico_id, agencia_id, fecha_receta, vigente_hasta, diagnostico_cif, observaciones, receta_origen_id, creado_por)
-           VALUES ('RM-' || lpad(nextval('core.receta_medica_correlativo_seq')::text, 6, '0'), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, codigo`,
-          [d.pacienteId, d.medicoId ?? null, u.agenciaId, d.fechaReceta, vigente, cifrar(d.diagnostico), d.observaciones, d.recetaOrigenId ?? null, u.id])).rows[0];
-        for (const [orden, it] of d.items.entries()) {
-          const prod = prods.find((x) => x.id === it.productoId);
-          const prepara = it.tipo === 'FORMULA' || prod?.tipo === 'ELABORADO';
-          await c.query(
-            `INSERT INTO core.receta_medica_item (receta_id, orden, tipo, producto_id, descripcion, cantidad, unidad, indicaciones, requiere_preparacion)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-            [r.id, orden, it.tipo, it.tipo === 'PRODUCTO' ? it.productoId : null, it.descripcion, it.cantidad.toFixed(4),
-              it.tipo === 'PRODUCTO' ? (prod?.unidad ?? it.unidad) : it.unidad, it.indicaciones, prepara]);
-        }
-        return r;
-      });
+      const creada = await tx((c) => crearReceta(c, u, d));
       await bitacora(d.pacienteId, req, 'REGISTRAR_RECETA');
       await auditar({ ...actor(req), accion: d.recetaOrigenId ? 'RECETA_REPETIDA' : 'RECETA_REGISTRADA', entidad: 'receta_medica', entidadId: creada.id,
         detalle: { codigo: creada.codigo, items: d.items.length, medicoId: d.medicoId ?? null }, ip: req.ip });
-      return reply.code(201).send({ id: creada.id, codigo: creada.codigo, vigenteHasta: vigente });
+      return reply.code(201).send({ id: creada.id, codigo: creada.codigo, vigenteHasta: creada.vigenteHasta });
     });
   });
 

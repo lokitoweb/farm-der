@@ -6,7 +6,11 @@ agencia (Configuración y Seguridad → Roles y permisos). Arriba a la derecha s
 ## Cajero / Vendedor
 1. **Abrir turno** (Ventas y Caja → Punto de venta): indica el sencillo inicial. Sin turno no se vende.
 2. **Vender**: busca por nombre, marca o código, o usa el lector de barras (Enter). F4 busca, F2 cobra.
-   - Preparaciones listas: pestaña «Preparaciones listas»; se venden al paciente de la receta.
+   - **Receta** (pestaña «Receta»): escribe el DNI o el nombre del paciente (o de quien trae al menor). Si no existe, regístralo ahí
+     mismo. «Crear receta» pide base y cantidad, 1 a 4 sustancias con su %, envase y precio; al registrarla entra sola a la venta.
+     Si ya vino antes, «Replicar» en su historial copia la receta y puedes cambiar el precio. «Descartar» quita una mal digitada.
+   - La receta es del paciente; el comprobante puede ir a clientes varios, a él («Usar datos del paciente»), al apoderado o a una empresa.
+   - Se puede cobrar antes de la firma del Q.F.; la etiqueta y la entrega esperan esa firma (Parámetros → preparacion_exige_firma_qf).
    - Comprobante: Boleta (desde S/ 700 pide documento), Factura (RUC, razón social y dirección), Nota de pedido
      (interna, se convierte después) o Cortesía (solo con permiso).
    - Pago mixto: agrega medios; Yape, Plin, tarjeta y transferencia piden el número de operación.
@@ -15,9 +19,10 @@ agencia (Configuración y Seguridad → Roles y permisos). Arriba a la derecha s
 4. **Cerrar turno** (Caja por turno): cuenta lo que tienes por medio de pago; si hay diferencia, explícala.
 
 ## Químico Farmacéutico (Q.F.)
-1. **Recetas** (Atención → Nueva atención): paciente, médico, ítems y archivo de la receta.
+1. **Recetas**: se crean en el punto de venta (pestaña «Receta»); Atención → Recetas médicas sirve para consultarlas o registrar una de productos.
 2. **Preparaciones**: el preparador registra el consumo; el Q.F. verifica con el checklist y firma. Sin firma no se entrega.
-3. **Etiqueta** 80 × 45 mm: se imprime desde la preparación verificada (la reimpresión queda auditada).
+3. **Etiqueta** 80 × 45 mm: se imprime desde la preparación verificada (la reimpresión queda auditada). Las letras junto al RP son el
+   precio; la clave se cambia en Parámetros → etiqueta_clave_precio.
 4. **Avisar por WhatsApp** que está lista (solo si el paciente lo autorizó).
 5. **Fórmulas maestras** (Producción → Fórmulas): cada cambio crea una versión nueva; las anteriores quedan archivadas.
 

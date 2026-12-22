@@ -5,7 +5,7 @@ import { Autocompletar, type OpcionAuto } from '@/ui/Autocompletar';
 import type { Insumo } from '@/core/types';
 
 /**
- * Preparación al paso, como la arma el Q.F.: envase → 1 a 4 sustancias con su % → base c.s.p. con cantidad y precio.
+ * Preparación al paso, como la arma el Q.F.: base c.s.p. con su cantidad → 1 a 4 sustancias con su % → envase → precio.
  * Las listas salen de Maestros → Insumos por tipo (Envase, Base / vehículo; el resto son sustancias).
  */
 export interface ComposicionForm {
@@ -58,9 +58,13 @@ export function Composicion({ valor, onChange }: { valor: ComposicionForm; onCha
 
   return (
     <div className="composicion">
-      <div className="field"><span className="field__label">1 · Envase <small className="t-muted">(no sale en la etiqueta)</small></span>
-        <Autocompletar opciones={l.envases} valor={valor.envaseId} onChange={(id) => set({ envaseId: id })} ariaLabel="Envase"
-          placeholder="Tubo, frasco, pote… (opcional)" vacio="Ningún envase coincide" /></div>
+      <div className="field"><span className="field__label">1 · Base y cantidad <small className="t-muted">(lo que sale en grande en la etiqueta)</small></span>
+        <div className="form__fila">
+          <Autocompletar opciones={l.bases} valor={valor.baseId} onChange={elegirBase} ariaLabel="Base" placeholder="Loción, crema, gel, champú…" vacio="Ninguna base coincide" />
+          <input className="field__input composicion__pct" type="number" min="0" step="any" value={valor.cantidad} onChange={(e) => set({ cantidad: e.target.value })} placeholder="Cantidad" aria-label="Cantidad" />
+          <select className="field__input composicion__pct" value={valor.unidad} onChange={(e) => set({ unidad: e.target.value as ComposicionForm['unidad'] })} aria-label="Unidad">
+            <option value="G">g</option><option value="ML">ml</option><option value="UNIDAD">unid.</option></select>
+        </div></div>
 
       <div className="field"><span className="field__label">2 · Sustancias y su porcentaje <small className="t-muted">(de 1 a {MAX_SUSTANCIAS})</small></span>
         {valor.sustancias.map((s, i) => (
@@ -74,15 +78,12 @@ export function Composicion({ valor, onChange }: { valor: ComposicionForm; onCha
         {valor.sustancias.length < MAX_SUSTANCIAS && <Boton size="sm" variant="ghost" icono="plus" onClick={() => set({ sustancias: [...valor.sustancias, { insumoId: '', porcentaje: '' }] })}>Agregar sustancia</Boton>}
       </div>
 
-      <div className="field"><span className="field__label">3 · Base c.s.p. <small className="t-muted">(cierra la preparación)</small></span>
-        <div className="form__fila">
-          <Autocompletar opciones={l.bases} valor={valor.baseId} onChange={elegirBase} ariaLabel="Base" placeholder="Crema, loción, gel…" vacio="Ninguna base coincide" />
-          <input className="field__input composicion__pct" type="number" min="0" step="any" value={valor.cantidad} onChange={(e) => set({ cantidad: e.target.value })} placeholder="Cantidad" aria-label="Cantidad" />
-          <select className="field__input composicion__pct" value={valor.unidad} onChange={(e) => set({ unidad: e.target.value as ComposicionForm['unidad'] })} aria-label="Unidad">
-            <option value="G">g</option><option value="ML">ml</option><option value="UNIDAD">unid.</option></select>
-          <input className="field__input composicion__pct" type="number" min="0" step="0.01" value={valor.precio} onChange={(e) => set({ precio: e.target.value })} placeholder="S/ precio" aria-label="Precio de la preparación" />
-        </div>
-        {base && !base.precioVenta && valor.precio === '' && <span className="field__ayuda">Esta base no tiene precio en Insumos: escríbelo aquí o cóbralo en el punto de venta.</span>}
+      <div className="form__fila composicion__cierre">
+        <div className="field"><span className="field__label">3 · Envase <small className="t-muted">(no sale en la etiqueta)</small></span>
+          <Autocompletar opciones={l.envases} valor={valor.envaseId} onChange={(id) => set({ envaseId: id })} ariaLabel="Envase"
+            placeholder="Tubo, frasco, pote…" vacio="Ningún envase coincide" /></div>
+        <label className="field composicion__precio"><span className="field__label">4 · Precio (S/)</span>
+          <input className="field__input" type="number" min="0" step="0.01" value={valor.precio} onChange={(e) => set({ precio: e.target.value })} placeholder="0.00" aria-label="Precio de la receta" /></label>
       </div>
 
       <div className="composicion__vista" aria-label="Así sale en la etiqueta">
