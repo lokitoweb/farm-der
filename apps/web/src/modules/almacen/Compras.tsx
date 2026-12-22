@@ -7,12 +7,13 @@ import { money } from '@/core/format';
 import { Dialogo } from '@/ui/Dialogo';
 import { Boton, Encabezado, Insignia, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
 import type { Insumo } from '@/core/types';
+import { Autocompletar } from '@/ui/Autocompletar';
 import { CampoFecha } from '@/ui/CampoFecha';
 
 interface Proveedor { id: string; codigo: string; razonSocial: string; ruc: string; estado: string; direccion: string; cuentas: Array<{ bancoNombre: string; numero: string }> }
 interface PrecioAnterior { precio: number; fecha: string; proveedor: string; sinIgv: boolean }
 interface Item {
-  item: number; insumoId: string; insumo: string; presentacion: string; unidadBase: string; unidadInventario: string;
+  item: number; insumoId: string | null; productoId: string | null; codigo: string; stock: number; insumo: string; presentacion: string; unidadBase: string; unidadInventario: string;
   cantidad: number; contenido: number; factor: number; cantidadBase: number; cantidadInventario: number;
   cantidadVerificada: number | null; observacion: string | null; lote: string | null; venceEn: string | null;
   precioUnitario?: number; precioLote?: number; costoInventario?: number;
@@ -22,9 +23,11 @@ interface Compra {
   codigo: string; estado: Estado; docTipo: string; serie: string; nro: string; documento: string; fecha: string; vencePago: string | null;
   condicion: 'CONTADO' | 'CREDITO'; preciosConIgv: boolean; ruc: string; direccion: string; creadoEn: string;
   proveedorId: string; proveedor: string; total: number; base: number | null; igv: number | null; observacion: string | null;
-  motivoAnulacion: string | null; registradoPor: string; verificadoPor: string | null; anuladoPor: string | null; anuladoEn: string | null; items: Item[];
+  motivoAnulacion: string | null; registradoPor: string | null; verificadoPor: string | null; anuladoPor: string | null; anuladoEn: string | null; items: Item[];
 }
-interface Linea { insumoId: string; buscar: string; cantidad: string; precioUnitario: string; lote: string; venceEn: string }
+/** Lo que se compra: un insumo (en su presentación) o un producto terminado (por unidad). */
+interface Comprable { id: string; codigo: string; nombre: string; esProducto: boolean; unidad: string; unidadInventario: string; presentacion: string; contenido: number; factor: number }
+interface Linea { id: string; cantidad: string; precioUnitario: string; lote: string; venceEn: string }
 interface Form { codigo?: string; proveedorId: string; docTipo: string; serie: string; nro: string; fechaCompra: string; vencePago: string;
   condicion: 'CONTADO' | 'CREDITO'; preciosConIgv: boolean; lineas: Linea[] }
 
@@ -37,7 +40,7 @@ const n4 = (x: number) => (Math.round(x * 10_000) / 10_000).toLocaleString('es-P
 const u = (x: string) => x.toLowerCase();
 
 /**
- * Compra de insumos (informe v1.1): Compras registra en presentaciones, Almacén verifica lo recibido,
+ * Compra de insumos (informe v1.1) y de productos terminados: Compras registra en presentaciones, Almacén verifica lo recibido,
  * Administración autoriza correcciones y anula. El stock solo ingresa al verificar.
  */
 export function Compras() {
@@ -65,10 +68,17 @@ export function Compras() {
       .catch((e) => setAviso({ tono: 'danger', texto: `No se pudieron cargar los proveedores: ${e.message}` }));
   }, []);
 
-  const insumos = useMemo(() => dataset.insumos.filter((i) => (i as Insumo & { activo?: boolean }).activo !== false), [dataset.insumos]);
-  // Búsqueda por código (SKU) o nombre: «HAR-01 · Base panadera».
-  const etiqueta = (i: Insumo) => `${i.codigo ?? ''} · ${i.nombre}${i.presentacion ? ` · ${i.presentacion}` : ''}`;
-  const lineaVacia = (insumoId = ''): Linea => { const i = insumos.find((x) => x.id === insumoId); return { insumoId, buscar: i ? etiqueta(i) : '', cantidad: '', precioUnitario: '', lote: '', venceEn: '' }; };
+  const comprables = useMemo<Comprable[]>(() => [
+    ...dataset.productos.filter((p) => p.tipo !== 'ELABORADO' && !p.insumoId && p.estado === 'ACTIVO')
+      .map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, esProducto: true, unidad: p.unidad, unidadInventario: p.unidad, presentacion: '', contenido: 1, factor: 1 })),
+    ...dataset.insumos.filter((i) => (i as Insumo & { activo?: boolean }).activo !== false)
+      .map((i) => ({ id: i.id, codigo: i.codigo ?? '', nombre: i.nombre, esProducto: false, unidad: i.unidad, unidadInventario: i.unidadInventario ?? i.unidad,
+        presentacion: i.presentacion ?? '', contenido: i.contenido ?? 1, factor: i.factor ?? 1 })),
+  ], [dataset.productos, dataset.insumos]);
+  const porId = useMemo(() => new Map(comprables.map((x) => [x.id, x])), [comprables]);
+  const opciones = useMemo(() => comprables.map((x) => ({ id: x.id, detalle: x.codigo,
+    texto: `${x.nombre}${x.presentacion ? ` · ${x.presentacion}` : ''} · ${x.esProducto ? 'Producto' : 'Insumo'}` })), [comprables]);
+  const lineaVacia = (id = ''): Linea => ({ id, cantidad: '', precioUnitario: '', lote: '', venceEn: '' });
   const cargarAnteriores = (excluir?: string) => api<Record<string, PrecioAnterior>>(`/compras/precios-anteriores${excluir ? `?excluir=${excluir}` : ''}`).then(setAnteriores).catch(() => setAnteriores({}));
   const porEstado = (e: Estado) => compras.filter((c) => c.estado === e).length;
   const filas = compras.filter((c) => filtro === 'todas' || c.estado === filtro);
@@ -89,7 +99,7 @@ export function Compras() {
     void cargarAnteriores(c.codigo);
     setForm({ codigo: c.codigo, proveedorId: c.proveedorId, docTipo: c.docTipo, serie: c.serie, nro: c.nro, fechaCompra: c.fecha, vencePago: c.vencePago ?? '',
       condicion: c.condicion ?? (c.vencePago ? 'CREDITO' : 'CONTADO'), preciosConIgv: c.preciosConIgv ?? true,
-      lineas: c.items.map((i) => ({ ...lineaVacia(i.insumoId), cantidad: String(i.cantidad), precioUnitario: String(i.precioUnitario ?? ''), lote: i.lote ?? '', venceEn: i.venceEn ?? '' })) });
+      lineas: c.items.map((i) => ({ ...lineaVacia(i.productoId ?? i.insumoId ?? ''), cantidad: String(i.cantidad), precioUnitario: String(i.precioUnitario ?? ''), lote: i.lote ?? '', venceEn: i.venceEn ?? '' })) });
   };
   const linea = (i: number, cambio: Partial<Linea>) => form && setForm({ ...form, lineas: form.lineas.map((l, j) => (j === i ? { ...l, ...cambio } : l)) });
   const suma = form?.lineas.reduce((s, l) => s + Math.round(Number(l.cantidad) * Number(l.precioUnitario) * 100) / 100, 0) ?? 0;
@@ -100,14 +110,15 @@ export function Compras() {
   const total = conIgv ? suma : Math.round(suma * (1 + tasa) * 100) / 100;
   const subtotal = fiscal ? (conIgv ? Math.round(total / (1 + tasa) * 100) / 100 : suma) : total;
   const prov = proveedores.find((p) => p.id === form?.proveedorId);
-  const lineasOk = !!form && form.lineas.every((l) => l.insumoId && Number(l.cantidad) > 0 && Number(l.precioUnitario) > 0)
-    && new Set(form.lineas.map((l) => l.insumoId)).size === form.lineas.length;
+  const lineasOk = !!form && form.lineas.every((l) => l.id && Number(l.cantidad) > 0 && l.precioUnitario !== ''
+    && (Number(l.precioUnitario) > 0 || (Number(l.precioUnitario) === 0 && !!porId.get(l.id)?.esProducto)))
+    && new Set(form.lineas.map((l) => l.id)).size === form.lineas.length;
   const valido = !!form && !!form.proveedorId && /^[A-Za-z0-9]{0,4}$/.test(form.serie.trim()) && /^[A-Za-z0-9]{1,10}$/.test(form.nro.trim())
     && !!form.fechaCompra && form.fechaCompra <= hoy() && lineasOk && (form.condicion === 'CONTADO' || !!form.vencePago);
   const guardar = () => form && accion(async () => {
     const body = { proveedorId: form.proveedorId, docTipo: form.docTipo, serie: form.serie.trim(), nro: form.nro.trim(), fechaCompra: form.fechaCompra,
       vencePago: form.condicion === 'CREDITO' ? form.vencePago : '', condicion: form.condicion, preciosConIgv: conIgv,
-      items: form.lineas.map((l) => ({ insumoId: l.insumoId, cantidad: Number(l.cantidad), precioUnitario: Number(l.precioUnitario), lote: l.lote.trim(), venceEn: l.venceEn })) };
+      items: form.lineas.map((l) => ({ [porId.get(l.id)?.esProducto ? 'productoId' : 'insumoId']: l.id, cantidad: Number(l.cantidad), precioUnitario: Number(l.precioUnitario), lote: l.lote.trim(), venceEn: l.venceEn })) };
     const r = await api<Compra>(form.codigo ? `/compras/${form.codigo}` : '/compras', { method: form.codigo ? 'PUT' : 'POST', body, conIdempotencia: !form.codigo });
     setForm(null);
     return `Compra ${r.codigo} ${form.codigo ? 'corregida' : 'registrada'} por ${money(r.total)}: Almacén la verificará antes de que el stock ingrese.`;
@@ -134,7 +145,7 @@ export function Compras() {
     const r = await api<{ lineasRevertidas: number }>(`/compras/${c.codigo}/anular`, { method: 'POST', body: { motivo: anular } });
     setAnular(null);
     setVer(null);
-    return `${c.codigo} anulada${r.lineasRevertidas ? `: se revirtió el stock de ${r.lineasRevertidas} insumo(s)` : ''}.`;
+    return `${c.codigo} anulada${r.lineasRevertidas ? `: se revirtió el stock de ${r.lineasRevertidas} ítem(s)` : ''}.`;
   });
 
   return (
@@ -154,7 +165,7 @@ export function Compras() {
 
       {/* ---------------------------------------------------- registrar o corregir */}
       <Dialogo abierto={form !== null} titulo={form?.codigo ? `Corregir ${form.codigo}` : 'Registrar compra'}
-        descripcion={`Fecha de registro: ${hoy()} (la pone el sistema). Cantidades en presentaciones de compra (sacos, botellas); se convierten a unidad base y de inventario.`}
+        descripcion={`Fecha de registro: ${hoy()} (la pone el sistema). Los productos terminados se compran por unidad; los insumos, en su presentación (bidón, bolsa), y se convierten a unidad de inventario.`}
         onCerrar={() => setForm(null)}
         acciones={<><Boton onClick={() => setForm(null)}>Cancelar</Boton><Boton variant="primary" disabled={!valido || ocupado} onClick={() => void guardar()}>{ocupado ? 'Guardando…' : `${form?.codigo ? 'Enviar a verificación' : 'Guardar'} ${money(total)}`}</Boton></>}>
         {form && (<>
@@ -188,24 +199,21 @@ export function Compras() {
                 Los precios del documento incluyen IGV (desmárcalo si el detalle viene sin IGV)</label>
             )}
           </div>
-          <datalist id="insumos-compra">{insumos.map((x) => <option key={x.id} value={etiqueta(x)} />)}</datalist>
           {form.lineas.map((l, i) => {
-            const ins = insumos.find((x) => x.id === l.insumoId);
+            const ins = porId.get(l.id);
             const contenido = ins?.contenido ?? 1, factor = ins?.factor ?? 1;
             const cant = Number(l.cantidad), precio = Number(l.precioUnitario);
             const uInv = u(ins?.unidadInventario ?? ins?.unidad ?? '');
             // Mismo cálculo que el servidor: con crédito fiscal el costo va sin IGV (la tasa viene del parámetro igv).
             const sinIgv = fiscal && conIgv ? 1 / (1 + tasa) : 1;
-            const ant = anteriores[l.insumoId];
+            const ant = anteriores[l.id];
             const delta = ant && precio > 0 ? (precio - ant.precio) / ant.precio : null;
             return (
               <div key={i} className="linea-compra">
                 <div className="form form--2col">
-                  <label className="field field--ancho"><span className="field__label">Insumo {i + 1} · busca por código o nombre</span>
-                    <input className="field__input" list="insumos-compra" placeholder="Código o nombre" value={l.buscar}
-                      onChange={(e) => { const x = insumos.find((y) => etiqueta(y) === e.target.value); linea(i, { buscar: e.target.value, insumoId: x?.id ?? '' }); }} />
-                    {!l.insumoId && l.buscar && <span className="field__aviso">Elige un insumo de la lista</span>}</label>
-                  <label className="field"><span className="field__label">Cantidad ({ins?.presentacion || `de ${n4(contenido)} ${u(ins?.unidad ?? '')}`})</span>
+                  <div className="field field--ancho"><span className="field__label">Ítem {i + 1} · producto o insumo</span>
+                    <Autocompletar ariaLabel={`Producto o insumo ${i + 1}`} placeholder="Código o nombre" opciones={opciones} valor={l.id} onChange={(id) => linea(i, { id })} /></div>
+                  <label className="field"><span className="field__label">Cantidad ({ins?.esProducto ? u(ins.unidad) : ins?.presentacion || `de ${n4(contenido)} ${u(ins?.unidad ?? '')}`})</span>
                     <input className="field__input" type="number" min="0" step="any" value={l.cantidad} onChange={(e) => linea(i, { cantidad: e.target.value })} /></label>
                   <label className="field"><span className="field__label">Precio unitario (S/{fiscal ? (conIgv ? ', inc. IGV' : ', sin IGV') : ''})</span>
                     <input className="field__input" type="number" min="0" step="any" value={l.precioUnitario} onChange={(e) => linea(i, { precioUnitario: e.target.value })} />
@@ -220,19 +228,20 @@ export function Compras() {
                   <label className="field"><span className="field__label">Vence (opcional)</span>
                     <CampoFecha min={hoy()} value={l.venceEn} onChange={(v) => linea(i, { venceEn: v })} /></label>
                 </div>
-                {ins && cant > 0 && (
+                {ins?.esProducto && l.precioUnitario !== '' && precio === 0 && <p className="linea-compra__conv">Precio 0: entra el stock sin costo ni deuda (bonificación o inventario inicial).</p>}
+                {ins && !ins.esProducto && cant > 0 && (
                   <p className="linea-compra__conv">
                     {n4(cant)} × {n4(contenido)} {u(ins.unidad)} = <b>{n4(cant * contenido)} {u(ins.unidad)}</b> · × {n4(factor)} = <b>{n4(cant * contenido * factor)} {uInv}</b> al inventario
                     {precio > 0 && <> · <b>{money(precio * sinIgv / (contenido * factor))}</b> por {uInv}{sinIgv < 1 ? ' sin IGV' : ''} · importe {money(cant * precio)}</>}
                   </p>
                 )}
-                {form.lineas.length > 1 && <Boton onClick={() => setForm({ ...form, lineas: form.lineas.filter((_, j) => j !== i) })}>Quitar insumo</Boton>}
+                {form.lineas.length > 1 && <Boton onClick={() => setForm({ ...form, lineas: form.lineas.filter((_, j) => j !== i) })}>Quitar ítem</Boton>}
               </div>
             );
           })}
           <div className="form__acciones">
-            {!lineasOk && <span className="field__aviso">Cantidad y precio mayores a cero, sin insumos repetidos</span>}
-            <Boton icono="plus" onClick={() => setForm({ ...form, lineas: [...form.lineas, lineaVacia()] })}>Agregar insumo</Boton>
+            {!lineasOk && <span className="field__aviso">Elige cada ítem sin repetir, con cantidad y precio (0 solo en productos)</span>}
+            <Boton icono="plus" onClick={() => setForm({ ...form, lineas: [...form.lineas, lineaVacia()] })}>Agregar ítem</Boton>
           </div>
           <div className="totales-compra">
             {fiscal && <><span>Subtotal</span><b>{money(subtotal)}</b><span>IGV</span><b>{money(total - subtotal)}</b></>}
@@ -243,7 +252,7 @@ export function Compras() {
 
       {/* ---------------------------------------------------- detalle y acciones por rol */}
       <Dialogo abierto={ver !== null} titulo={ver ? `${ver.codigo} · ${ESTADO[ver.estado].texto}` : ''}
-        descripcion={ver ? `${ver.proveedor}${ver.ruc ? ` (RUC ${ver.ruc})` : ''} · ${ver.documento} · emitido ${ver.fecha} · registrado ${ver.creadoEn?.slice(0, 10) ?? ''} por ${ver.registradoPor} · ${ver.condicion === 'CREDITO' ? `crédito, vence ${ver.vencePago ?? ''}` : 'contado'}${ver.verificadoPor ? ` · verificó ${ver.verificadoPor}` : ''}` : ''}
+        descripcion={ver ? `${ver.proveedor}${ver.ruc ? ` (RUC ${ver.ruc})` : ''} · ${ver.documento} · emitido ${ver.fecha} · registrado ${ver.creadoEn?.slice(0, 10) ?? ''} por ${ver.registradoPor ?? 'el sistema'} · ${ver.condicion === 'CREDITO' ? `crédito, vence ${ver.vencePago ?? ''}` : 'contado'}${ver.verificadoPor ? ` · verificó ${ver.verificadoPor}` : ''}` : ''}
         onCerrar={() => { setVer(null); setConteo(null); setAnular(null); }}
         acciones={ver && (<>
           {anular === null && ver.estado !== 'ANULADA' && puede('compras.anular') && <Boton onClick={() => setAnular('')}>Anular</Boton>}
@@ -258,20 +267,20 @@ export function Compras() {
           {ver.observacion && <div className="aviso aviso--danger"><span className="aviso__icono">!</span><div><p>Observación de Almacén: {ver.observacion}</p></div></div>}
           {ver.motivoAnulacion && <p className="dialogo__nota">Anulada por {ver.anuladoPor} el {ver.anuladoEn?.slice(0, 16).replace('T', ' ')}: {ver.motivoAnulacion}</p>}
           <div className="table-wrap"><table className="table table--compacta">
-            <thead><tr><th>Insumo</th><th className="t-right">Documento</th><th className="t-right">Unidad base</th><th className="t-right">Inventario</th>
+            <thead><tr><th>Ítem</th><th className="t-right">Documento</th><th className="t-right">Unidad base</th><th className="t-right">Inventario</th>
               {ver.items[0]?.costoInventario !== undefined && <th className="t-right">Costo</th>}
               {ver.estado === 'REGISTRADA' && <><th className="t-right">Stock actual</th><th className="t-right">Stock esperado</th></>}
               <th className="t-right">{conteo ? 'Contado' : 'Verificado'}</th></tr></thead>
             <tbody>{ver.items.map((i) => (
               <tr key={i.item}>
-                <td>{dataset.insumos.find((x) => x.id === i.insumoId)?.codigo ?? ''} · {i.insumo}<br /><small className="t-muted">{i.presentacion || `${n4(i.contenido)} ${u(i.unidadBase)} c/u`}{i.lote ? ` · lote ${i.lote}` : ''}</small></td>
+                <td>{i.codigo} · {i.insumo}<br /><small className="t-muted">{i.productoId ? 'Producto terminado' : i.presentacion || `${n4(i.contenido)} ${u(i.unidadBase)} c/u`}{i.lote ? ` · lote ${i.lote}` : ''}</small></td>
                 <td className="t-right">{n4(i.cantidad)}{i.precioUnitario !== undefined && <><br /><small className="t-muted">{money(i.precioUnitario)} c/u</small></>}</td>
                 <td className="t-right">{n4(i.cantidadBase)} {u(i.unidadBase)}</td>
                 <td className="t-right"><b>{n4(i.cantidadInventario)} {u(i.unidadInventario)}</b></td>
                 {i.costoInventario !== undefined && <td className="t-right">{money(i.costoInventario)}/{u(i.unidadInventario)}</td>}
                 {ver.estado === 'REGISTRADA' && (() => {
                   // Validar ingreso (Excel): stock de hoy y el que quedará al ingresar lo contado.
-                  const stock = dataset.insumos.find((x) => x.id === i.insumoId)?.stock ?? 0;
+                  const stock = i.stock;
                   const contado = conteo ? Number(conteo[i.item]?.cantidad) : i.cantidad;
                   const ingreso = i.cantidad > 0 ? i.cantidadInventario * (contado / i.cantidad) : 0;
                   return <><td className="t-right">{n4(stock)} {u(i.unidadInventario)}</td><td className="t-right"><b>{n4(stock + (Number.isFinite(ingreso) ? ingreso : 0))}</b></td></>;
@@ -288,7 +297,7 @@ export function Compras() {
             ))}</tbody>
           </table></div>
           {ver.items[0]?.costoInventario !== undefined && <p className="dialogo__nota">Total {money(ver.total)}{ver.base !== null ? ` · base ${money(ver.base)} · IGV ${money(ver.igv ?? 0)}` : ''}{ver.vencePago ? ` · vence el pago ${ver.vencePago}` : ''}</p>}
-          {conteo && <p className="dialogo__nota">Cuenta en presentaciones (botellas, sacos). Si algo no coincide, la compra queda observada y el stock no ingresa.</p>}
+          {conteo && <p className="dialogo__nota">Cuenta los productos por unidad y los insumos por presentación. Si algo no coincide, la compra queda observada y el stock no ingresa.</p>}
           {anular !== null && (
             <label className="field"><span className="field__label">Motivo de la anulación{ver.estado === 'VERIFICADA' ? ' (se revierte el stock ingresado)' : ''}</span>
               <input className="field__input" autoFocus maxLength={300} value={anular} onChange={(e) => setAnular(e.target.value)} /></label>
@@ -301,7 +310,7 @@ export function Compras() {
           : lista === null ? <TablaEsqueleto columnas={7} />
           : !filas.length ? <Vacio titulo="Sin compras en este estado" icono="sack" /> : (
           <div className="table-wrap"><table className="table">
-            <thead><tr><th>Código</th><th>Emisión</th><th>Proveedor</th><th>Documento</th><th>Condición</th><th className="t-right">Insumos</th><th className="t-right">Total</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Código</th><th>Emisión</th><th>Proveedor</th><th>Documento</th><th>Condición</th><th className="t-right">Ítems</th><th className="t-right">Total</th><th>Estado</th></tr></thead>
             <tbody>{filas.map((c) => (
               <tr key={c.codigo} className="is-clickable" onClick={() => { setConteo(null); setAnular(null); setVer(c); }}>
                 <td><strong>{c.codigo}</strong></td><td>{c.fecha}</td><td>{c.proveedor}</td><td>{c.documento}</td><td>{c.condicion === 'CREDITO' ? `Crédito${c.vencePago ? ` · ${c.vencePago}` : ''}` : 'Contado'}</td>

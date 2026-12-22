@@ -31,7 +31,7 @@ Producción → Preparaciones: inicia la preparación, registra cantidades reale
 «preparada» para la verificación del Q.F.
 
 ## Almacén
-Compras con verificación, transferencias entre agencias (salida y recepción), conteos, lotes y vencimientos
+Compras de productos terminados e insumos con verificación, transferencias entre agencias (salida y recepción), conteos, lotes y vencimientos
 (Reportes → F-11). El stock de cada agencia sale de sus propios almacenes.
 
 ## Gerente

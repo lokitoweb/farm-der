@@ -227,3 +227,34 @@ test('sección 7 y alertas: cada rol hace lo suyo; Almacén recibe la compra por
 after(() => sqlScript(`${ANULAR_COMPRAS_DE_PRUEBA}
   UPDATE core.insumo SET activo = false WHERE nombre LIKE '%${sufijo}%' OR nombre = 'Insumo prueba anulación';
   UPDATE core.proveedor SET estado = 'INACTIVO' WHERE razon_social LIKE 'Proveedor prueba %';`));
+
+test('productos terminados: se compran por unidad, entran al verificar, dan costo y se revierten al anular; a precio 0 no dejan deuda', async () => {
+  const nuevo = (n, tipo = 'TERMINADO') => sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado, tipo)
+    SELECT 'CP-${sufijo}-${n}', 'Champú compra ${n} ${sufijo}', id, 20, 'ACTIVO', '${tipo}' FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`).split('\n')[0];
+  const [a, b, elaborado] = [nuevo('A'), nuevo('B'), nuevo('E', 'ELABORADO')];
+  const ficha = (id) => sql(`SELECT stock::numeric(10,2) || ' ' || costo_unitario::numeric(10,2) FROM core.producto WHERE id = '${id}'`);
+  const lotes = (id) => Number(sql(`SELECT coalesce(sum(saldo), 0) FROM core.lote_producto WHERE producto_id = '${id}'`));
+
+  const r = await registrar(prov, [{ productoId: a, cantidad: 100, precioUnitario: 8 }, { insumoId: harina, cantidad: 1, precioUnitario: 140 }]);
+  assert.equal(r.s, 201, JSON.stringify(r.b));
+  assert.equal(ficha(a), '0.00 0.00', 'registrada no ingresa');
+  const v = await verificar(r.b);
+  assert.equal(v.b.estado, 'VERIFICADA', JSON.stringify(v.b));
+  assert.equal(ficha(a), '100.00 8.00');
+  assert.equal(lotes(a), 100, 'el lote queda en el almacén: el punto de venta lo ve');
+  assert.equal((await api(admin, 'POST', `/compras/${r.b.codigo}/anular`, { motivo: 'Prueba de reversa' })).s, 200);
+  assert.equal(ficha(a), '0.00 0.00');
+  assert.equal(lotes(a), 0);
+
+  const cero = await registrar(prov, [{ productoId: a, cantidad: 100, precioUnitario: 0 }, { productoId: b, cantidad: 100, precioUnitario: 0 }], { docTipo: 'NOTA_PEDIDO', serie: '' });
+  assert.equal(cero.s, 201, JSON.stringify(cero.b));
+  assert.equal((await verificar(cero.b)).b.estado, 'VERIFICADA');
+  assert.deepEqual([ficha(a), ficha(b)], ['100.00 0.00', '100.00 0.00']);
+  assert.equal(sql(`SELECT estado_pago FROM core.compra WHERE codigo = '${cero.b.codigo}'`), 'PAGADO', 'total 0: sin deuda');
+
+  assert.equal((await registrar(prov, [{ insumoId: harina, cantidad: 1, precioUnitario: 0 }])).s, 422, 'un insumo no entra a precio 0');
+  assert.equal((await registrar(prov, [{ insumoId: harina, productoId: a, cantidad: 1, precioUnitario: 1 }])).s, 422, 'uno u otro');
+  assert.equal((await registrar(prov, [{ productoId: a, cantidad: 1, precioUnitario: 1 }, { productoId: a, cantidad: 2, precioUnitario: 1 }])).s, 422, 'repetido');
+  assert.equal((await registrar(prov, [{ productoId: elaborado, cantidad: 1, precioUnitario: 1 }])).s, 404, 'lo que elabora el laboratorio no se compra');
+  sqlScript(`UPDATE core.producto SET estado = 'INACTIVO' WHERE id IN ('${a}','${b}','${elaborado}');`);
+});
