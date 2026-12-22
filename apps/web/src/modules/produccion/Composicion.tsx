@@ -83,7 +83,7 @@ export function Composicion({ valor, onChange }: { valor: ComposicionForm; onCha
           <Autocompletar opciones={l.envases} valor={valor.envaseId} onChange={(id) => set({ envaseId: id })} ariaLabel="Envase"
             placeholder="Tubo, frasco, pote…" vacio="Ningún envase coincide" /></div>
         <label className="field composicion__precio"><span className="field__label">4 · Precio (S/)</span>
-          <input className="field__input" type="number" min="0" step="0.01" value={valor.precio} onChange={(e) => set({ precio: e.target.value })} placeholder="0.00" aria-label="Precio de la receta" /></label>
+          <input className="field__input" type="number" min="0" step="0.01" value={valor.precio} onFocus={(e) => e.currentTarget.select()} onChange={(e) => set({ precio: e.target.value })} placeholder="0.00" aria-label="Precio de la receta" /></label>
       </div>
 
       <div className="composicion__vista" aria-label="Así sale en la etiqueta">

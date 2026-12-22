@@ -32,6 +32,9 @@ export function PuntoVenta() {
   const [inicial, setInicial] = useState('0');
   const [q, setQ] = useState('');
   const [vista, setVista] = useState<'productos' | 'receta'>('productos');
+  // Lista o cuadros con imagen: preferencia de cada computadora.
+  const [forma, setForma] = useState<'lista' | 'cuadros'>(() => { try { return localStorage.getItem('dermofarm.pos.forma') === 'cuadros' ? 'cuadros' : 'lista'; } catch { return 'lista'; } });
+  const cambiarForma = (f: 'lista' | 'cuadros') => { setForma(f); try { localStorage.setItem('dermofarm.pos.forma', f); } catch { /* sin almacenamiento */ } };
   const [qPac, setQPac] = useState('');
   const [paciente, setPaciente] = useState<PacientePos | null>(null);
   const [prods, setProds] = useState<Prod[]>([]);
@@ -211,16 +214,31 @@ export function PuntoVenta() {
             {vista === 'productos'
               ? <input key="prod" ref={buscar} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => {
                   if (e.key === 'Enter') { e.preventDefault(); alEnter(); }
-                  if (e.key === 'ArrowDown') { e.preventDefault(); document.querySelector<HTMLElement>('.pos__lista tbody tr')?.focus(); }
+                  if (e.key === 'ArrowDown') { e.preventDefault(); document.querySelector<HTMLElement>('.pos__lista tbody tr, .pos__cuadros button')?.focus(); }
                 }} placeholder="Nombre, marca, código o escanea el código de barras (F4)" aria-label="Buscar producto" />
               : <input key="pac" ref={buscar} autoFocus value={qPac} disabled={paciente !== null} onChange={(e) => setQPac(e.target.value)} onKeyDown={(e) => {
                   if (e.key === 'Enter') e.preventDefault();
                   if (e.key === 'ArrowDown') { e.preventDefault(); document.querySelector<HTMLElement>('.rx tbody tr')?.focus(); }
                 }} placeholder={paciente ? `${paciente.apellidos} ${paciente.nombres}` : 'DNI o nombre del paciente, o de quien lo trae (F4)'} aria-label="Buscar paciente" />}
           </div>
+          {vista === 'productos' && <Segmentado valor={forma} onChange={cambiarForma} opciones={[{ id: 'lista', etiqueta: 'Lista' }, { id: 'cuadros', etiqueta: 'Cuadros' }]} />}
           <Segmentado valor={vista} onChange={setVista} opciones={[{ id: 'productos', etiqueta: 'Productos' }, { id: 'receta', etiqueta: `Receta${preps.length ? ` (${preps.length})` : ''}` }]} />
         </div>
-        {vista === 'productos' ? (
+        {vista === 'productos' && forma === 'cuadros' ? (
+          <>
+            <div className="pos__cuadros">
+              {prods.map((p) => (
+                <button key={p.id} type="button" className={`pos-cuadro ${p.stock <= 0 ? 'is-agotado' : ''}`} onClick={() => agregar(p)}>
+                  <span className="pos-cuadro__img">{p.imagenUrl ? <img src={urlApi(p.imagenUrl)} alt="" loading="lazy" /> : <Icon name={p.tipo === 'ELABORADO' ? 'flask' : 'capsule'} size={34} />}
+                    {p.requiereReceta && <span className="pos-fila__rx" title="Requiere receta">Rx</span>}</span>
+                  <b title={p.nombre}>{p.nombre}</b>
+                  <span className="pos-cuadro__pie"><small>{p.stock > 0 ? `Stock ${p.stock}` : <span className="t-neg">Agotado</span>}</small><strong>{money(p.precio)}</strong></span>
+                </button>))}
+            </div>
+            {prods.length === 0 && <p className="rx__vacio">Sin productos para esa búsqueda.</p>}
+            {prods.length >= 200 && <p className="pos__tope">Se muestran los primeros 200: escribe para encontrar los demás.</p>}
+          </>
+        ) : vista === 'productos' ? (
           <div className="table-wrap pos__lista"><table className="table">
             <thead><tr><th>Producto</th><th>Marca</th><th className="t-right">Stock</th><th className="t-right">Precio</th></tr></thead>
             <tbody>

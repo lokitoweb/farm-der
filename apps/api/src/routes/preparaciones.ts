@@ -12,7 +12,8 @@ import { calcularFormula, composicionEtiqueta, precioEnLetras, ErrorFormula, typ
  * (RF-19), verificación del Q.F. con su clave (RF-22) y etiqueta 80 × 45 mm con QR de WhatsApp (RF-20/21).
  *
  * Estados: PENDIENTE → EN_PREPARACION → PREPARADA (consumo registrado) → VERIFICADA (firma del Q.F.)
- * → ENTREGADA (fase 4). RECHAZADA y ANULADA son finales. Sin VERIFICADA no hay etiqueta ni entrega.
+ * → ENTREGADA (fase 4). RECHAZADA y ANULADA son finales. Sin VERIFICADA no hay impresión ni entrega.
+ * Una receta (DEMANDA) también llega a VERIFICADA sin firma si la aprueba un rol con «recetas_medicas.aprobar».
  */
 
 const Componente = z.object({
@@ -232,6 +233,18 @@ export async function crearOrden(c: Cliente, u: Actor, d: z.infer<typeof NuevaPr
   return o;
 }
 
+/**
+ * Aprueba una receta preparada sin la firma del Q.F. (permiso «recetas_medicas.aprobar»); queda anotado quién lo hizo.
+ * Si ya se cobró, solo esperaba esto: se entrega. La producción anticipada sí exige la firma.
+ */
+export async function aprobarReceta(c: Cliente, u: { nombre: string }, id: string): Promise<{ codigo: string; estado: string } | undefined> {
+  return (await c.query<{ codigo: string; estado: string }>(
+    `UPDATE core.orden_preparacion o SET verificado_en = now(), actualizado_en = now(), checklist = checklist || jsonb_build_object('sinFirma', true, 'aprobadaPor', $2::text),
+            estado = CASE WHEN EXISTS (SELECT 1 FROM core.venta_detalle d JOIN core.venta v ON v.id = d.venta_id WHERE d.orden_preparacion_id = o.id AND v.estado = 'CONFIRMADA')
+                          THEN 'ENTREGADA' ELSE 'VERIFICADA' END
+      WHERE o.id = $1 AND o.estado = 'PREPARADA' AND o.tipo = 'DEMANDA' RETURNING o.codigo, o.estado`, [id, u.nombre])).rows[0];
+}
+
 /** Descuenta insumos y envases (lotes FEFO vigentes), costea y fija FF/FV: EN_PREPARACION → PREPARADA. */
 export async function registrarConsumo(c: Cliente, u: Actor, id: string, lineasReales: Array<{ consumoId: number; cantidadReal: number }> | null, justificacion: string) {
   const o = (await c.query<{ codigo: string; estado: string; agencia_id: string; almacen_insumos_id: string; vigencia: number; unidades: number }>(
@@ -397,7 +410,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     if (!uuidOk(id)) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La preparación no existe.'));
     const o = await uno<Record<string, unknown>>(
       `SELECT o.id, o.codigo, o.numero, o.tipo, o.estado, o.cantidad_total AS "cantidadTotal", o.unidad, o.unidades, o.indicaciones, o.lote,
-              o.fecha_elaboracion::text AS "fechaElaboracion", o.fecha_vencimiento::text AS "fechaVencimiento", o.checklist,
+              o.fecha_elaboracion::text AS "fechaElaboracion", o.fecha_vencimiento::text AS "fechaVencimiento", o.checklist->>'aprobadaPor' AS "aprobadaPor",
               o.observacion_calidad AS "observacionCalidad", o.verificado_en AS "verificadoEn", o.motivo_anulacion AS "motivoAnulacion",
               o.costo_insumos AS "costoInsumos", o.costo_mano_obra AS "costoManoObra", o.costo_total AS "costoTotal", o.creado_en AS "creadoEn",
               o.precio, f.magistral, f.id AS "formulaId", f.nombre AS formula, f.codigo AS "formulaCodigo", f.version, f.forma_farmaceutica AS "formaFarmaceutica", f.instrucciones,
@@ -535,6 +548,20 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     });
   });
 
+  /** Aprobar sin firma una receta que quedó «por aprobar» (la registró alguien sin el permiso). */
+  app.post('/preparaciones/:id/aprobar', { preHandler: autenticar }, async (req, reply) => {
+    if (!exigir(req, reply, 'recetas_medicas.aprobar')) return;
+    const { id } = req.params as { id: string };
+    const o = uuidOk(id) ? await uno<{ agencia_id: string }>('SELECT agencia_id FROM core.orden_preparacion WHERE id = $1', [id]) : null;
+    if (!o) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La preparación no existe.'));
+    if (!deMiAgencia(req, o.agencia_id)) return reply.code(403).send(error(403, 'SIN_ACCESO_AGENCIA', 'La preparación es de otra agencia.'));
+    const r = await tx((c) => aprobarReceta(c, req.usuario!, id));
+    if (!r) return reply.code(409).send(error(409, 'NO_APROBABLE', 'Solo se aprueba una receta preparada que está por aprobar.'));
+    invalidar('cat:');
+    await auditar({ ...actor(req), accion: 'RECETA_APROBADA', entidad: 'preparacion', entidadId: id, detalle: { codigo: r.codigo }, ip: req.ip });
+    return { id, estado: r.estado };
+  });
+
   app.post('/preparaciones/:id/anular', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'produccion.planificar')) return;
     const { id } = req.params as { id: string };
@@ -552,7 +579,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
   });
 
   /* ----------------------------------------------------------------- etiqueta */
-  // Datos de la etiqueta 80 × 45 mm (informe §5.2). Desde que está preparada se puede ver; imprimirla exige la firma del Q.F.
+  // Datos de la etiqueta 80 × 45 mm (informe §5.2). Desde que está preparada se puede ver; se imprime cuando está aprobada o firmada.
   app.get('/preparaciones/:id/etiqueta', { preHandler: autenticar }, async (req, reply) => {
     if (!puedeVer(req, reply)) return;
     const { id } = req.params as { id: string };
@@ -566,8 +593,8 @@ export async function rutasPreparaciones(app: FastifyInstance) {
          CROSS JOIN core.negocio n LEFT JOIN core.paciente p ON p.id = o.paciente_id
          LEFT JOIN core.usuario up ON up.id = o.preparador_id LEFT JOIN core.usuario uq ON uq.id = o.qf_id WHERE o.id = $1`, [id]);
     if (!o) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La preparación no existe.'));
-    const sinFirma = o.estado === 'PREPARADA';
-    if (!sinFirma && o.estado !== 'VERIFICADA' && o.estado !== 'ENTREGADA') return reply.code(409).send(error(409, 'SIN_VERIFICACION', 'La etiqueta existe desde que la preparación está hecha y no fue rechazada.'));
+    const porAprobar = o.estado === 'PREPARADA';
+    if (!porAprobar && o.estado !== 'VERIFICADA' && o.estado !== 'ENTREGADA') return reply.code(409).send(error(409, 'SIN_VERIFICACION', 'La etiqueta existe desde que la preparación está hecha y no fue rechazada.'));
     const comps = await componentesDe(String(o.formula_id));
     const params = Object.fromEntries((await q<{ clave: string; valor: string }>(
       "SELECT clave, valor FROM core.parametro WHERE clave IN ('etiqueta_mostrar_telefono','etiqueta_ancho_mm','etiqueta_alto_mm','etiqueta_clave_precio','etiqueta_qf_responsable')")).map((x) => [x.clave, x.valor]));
@@ -587,8 +614,8 @@ export async function rutasPreparaciones(app: FastifyInstance) {
       via: `APLICACIÓN: ${String(o.via_aplicacion)}`,
       paciente: o.paciente ?? '', telefono: params.etiqueta_mostrar_telefono === 'true' ? (o.telefono ?? '') : '',
       indicaciones: o.indicaciones ?? '', ff: o.ff, fv: o.fv, conservacion: o.conservacion, advertencias: o.advertencias,
-      sinFirma,
-      qf: sinFirma ? 'FALTA FIRMA DEL Q.F.' : o.qf ? `Q.F. ${o.qf}${o.cqfp ? ` · CQFP ${o.cqfp}` : ''}` : params.etiqueta_qf_responsable ? `Q.F. ${params.etiqueta_qf_responsable.replace(/^Q\.?\s*F\.?\s*/i, '')}` : '', pao: o.pao_meses ? `${o.pao_meses}M` : null,
+      porAprobar,
+      qf: porAprobar ? 'POR APROBAR' : o.qf ? `Q.F. ${o.qf}${o.cqfp ? ` · CQFP ${o.cqfp}` : ''}` : params.etiqueta_qf_responsable ? `Q.F. ${params.etiqueta_qf_responsable.replace(/^Q\.?\s*F\.?\s*/i, '')}` : '', pao: o.pao_meses ? `${o.pao_meses}M` : null,
       negocio: o.negocio, claim: o.claim,
       tamano: { anchoMm: num(params.etiqueta_ancho_mm ?? '80') || 80, altoMm: num(params.etiqueta_alto_mm ?? '45') || 45 },
       sinWhatsapp: !enlace,
@@ -604,7 +631,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     const o = await uno<{ estado: string; codigo: string; impresas: string }>(
       `SELECT estado, codigo, (SELECT count(*) FROM core.etiqueta_impresion e WHERE e.orden_id = o.id) impresas FROM core.orden_preparacion o WHERE id = $1`, [id]);
     if (!o) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La preparación no existe.'));
-    if (o.estado !== 'VERIFICADA' && o.estado !== 'ENTREGADA') return reply.code(409).send(error(409, 'SIN_VERIFICACION', 'La etiqueta se emite solo después de la verificación del Q.F.'));
+    if (o.estado !== 'VERIFICADA' && o.estado !== 'ENTREGADA') return reply.code(409).send(error(409, 'SIN_VERIFICACION', 'La receta está por aprobar: la etiqueta se imprime cuando alguien con permiso la aprueba.'));
     const reimpresion = Number(o.impresas) > 0;
     if (reimpresion) {
       if (!req.usuario!.permisos.has('etiquetas.reimprimir')) return reply.code(403).send(error(403, 'SIN_PERMISO', 'La etiqueta ya se imprimió: reimprimir requiere el permiso etiquetas.reimprimir.'));

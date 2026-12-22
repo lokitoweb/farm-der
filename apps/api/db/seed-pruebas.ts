@@ -314,7 +314,6 @@ async function main() {
       ['dias_alerta_vencimiento', '7', 'numero', 'Días antes del vencimiento de un lote de insumo para avisar a Almacén y Gerencia'],
       ['venta_stock_descuento_maximo', '0', 'porcentaje', 'Venta de stock: cuánto puede bajar el vendedor el precio de lista sin aprobación (0 = toda rebaja la aprueba el Gerente; 0.10 = hasta 10 % sin aprobación)'],
       ['etiqueta_clave_precio', 'ABCDEFGHIJ', 'texto', 'Precio en letras de la etiqueta (dígitos 1 a 9 y 0)'],
-      ['preparacion_exige_firma_qf', 'true', 'booleano', 'La etiqueta y la entrega esperan la firma del Q.F.'],
       ['etiqueta_qf_responsable', '', 'texto', 'Q.F. de la etiqueta cuando la preparación no lleva firma'],
       ['excluir_pan_vencido', 'true', 'booleano', 'El producto vencido no se vende ni se aparta: deja de contar como disponible hasta que Almacén lo retira'],
       ['ofertas_pedido_cliente', 'false', 'booleano', 'El cliente puede tomar ofertas desde la app (false = solo ve el aviso con precio y unidades; la venta la registra el vendedor)'],
@@ -651,10 +650,12 @@ async function main() {
       ) AS x(r, p) ON CONFLICT DO NOTHING`);
     // Preparaciones (migración 094): firma del Q.F. y reimpresión de etiquetas.
     await c.query(`INSERT INTO core.permiso (id, grupo, descripcion) VALUES
-      ('produccion.verificar', 'Producción', 'Firmar preparaciones'), ('etiquetas.reimprimir', 'Producción', 'Reimprimir etiquetas')
+      ('produccion.verificar', 'Producción', 'Firmar preparaciones'), ('etiquetas.reimprimir', 'Producción', 'Reimprimir etiquetas'),
+      ('recetas_medicas.aprobar', 'Recetas médicas', 'Aprobar recetas del punto de venta sin la firma del Q.F.')
       ON CONFLICT (id) DO NOTHING`);
     await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id) VALUES
-      ('SUPERADMIN','produccion.verificar'), ('SUPERADMIN','etiquetas.reimprimir'), ('ADMINISTRADOR','etiquetas.reimprimir')
+      ('SUPERADMIN','produccion.verificar'), ('SUPERADMIN','etiquetas.reimprimir'), ('ADMINISTRADOR','etiquetas.reimprimir'),
+      ('SUPERADMIN','recetas_medicas.aprobar'), ('ADMINISTRADOR','recetas_medicas.aprobar'), ('VENDEDOR','recetas_medicas.aprobar')
       ON CONFLICT DO NOTHING`);
     // Punto de venta, caja por turno y comprobantes (migración 095).
     await c.query(`INSERT INTO core.permiso (id, grupo, descripcion) VALUES

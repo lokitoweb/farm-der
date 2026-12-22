@@ -125,6 +125,25 @@ test('roles editables en caliente', async () => {
   assert.equal((await api(await login('cmedina'), 'GET', '/cxc')).s, 200);
 });
 
+test('quien gestiona roles conserva lo que el rol ya tenía, pero no agrega lo que él no tiene', async () => {
+  const sa = await login('superadmin'), ajeno = 'produccion.verificar'; // solo del Q.F.: el administrador no lo tiene
+  const { asignados } = (await api(sa, 'GET', '/sistema/roles')).b;
+  const antes = asignados.filter((x) => x.startsWith('VENDEDOR:')).map((x) => x.split(':')[1]);
+  assert.ok(!asignados.includes('ADMINISTRADOR:' + ajeno));
+  sql("INSERT INTO core.rol_permiso VALUES ('ADMINISTRADOR','roles.gestionar') ON CONFLICT DO NOTHING");
+  try {
+    const admin = await login('lbermudez'), poner = (t, permisos) => api(t, 'PUT', '/sistema/roles/VENDEDOR/permisos', { permisos });
+    assert.equal((await poner(admin, [...antes, ajeno])).s, 403, 'no reparte lo que no tiene');
+    assert.equal((await poner(sa, [...antes, ajeno])).s, 200);
+    assert.equal((await poner(admin, [...antes, ajeno])).s, 200, 'lo que el rol ya tenía no impide guardar las demás casillas');
+    assert.equal((await poner(admin, antes)).s, 200, 'y puede quitarlo');
+    assert.equal((await poner(admin, [...antes, ajeno])).s, 403, 'pero no devolverlo');
+  } finally {
+    await api(sa, 'PUT', '/sistema/roles/VENDEDOR/permisos', { permisos: antes });
+    sql("DELETE FROM core.rol_permiso WHERE rol_id = 'ADMINISTRADOR' AND permiso_id = 'roles.gestionar'");
+  }
+});
+
 test('si PostgreSQL corta las conexiones, la API sigue viva y se reconecta', async () => {
   assert.ok(await login('cmedina'), 'hay conexiones abiertas');
   sql("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'dermofarm-api' AND datname = current_database()");

@@ -16,13 +16,13 @@ interface Consumo { id: number; insumoId: string; insumo: string; modo: string; 
 export interface Detalle { id: string; codigo: string; numero: string; tipo: string; estado: Estado; cantidadTotal: number; unidad: string; unidades: number; indicaciones: string; lote: string | null;
   fechaElaboracion: string | null; fechaVencimiento: string | null; checklist: Record<string, unknown>; observacionCalidad: string; verificadoEn: string | null; motivoAnulacion: string;
   costoInsumos?: number; costoManoObra?: number; costoTotal?: number; formula: string; formulaCodigo: string; version: number; formaFarmaceutica: string; instrucciones: string;
-  vigenciaMeses: number; paciente: string | null; pacienteId: string | null; receta: string | null; agencia: string; preparador: string | null; qf: string | null; creadoPor: string; deMiAgencia: boolean;
+  vigenciaMeses: number; paciente: string | null; pacienteId: string | null; receta: string | null; agencia: string; preparador: string | null; qf: string | null; aprobadaPor: string | null; creadoPor: string; deMiAgencia: boolean;
   precio?: number | null; magistral?: boolean;
   consumo: Consumo[]; impresiones: Array<{ copias: number; motivo: string; impresoEn: string; usuario: string }> }
 
 export const ESTADO_PREP: Record<Estado, { tono: 'neutral' | 'info' | 'warn' | 'ok' | 'danger'; texto: string }> = {
-  PENDIENTE: { tono: 'neutral', texto: 'Pendiente' }, EN_PREPARACION: { tono: 'info', texto: 'En preparación' }, PREPARADA: { tono: 'warn', texto: 'Por verificar (Q.F.)' },
-  VERIFICADA: { tono: 'ok', texto: 'Verificada' }, RECHAZADA: { tono: 'danger', texto: 'Rechazada' }, ENTREGADA: { tono: 'ok', texto: 'Entregada' }, ANULADA: { tono: 'danger', texto: 'Anulada' },
+  PENDIENTE: { tono: 'neutral', texto: 'Pendiente' }, EN_PREPARACION: { tono: 'info', texto: 'En preparación' }, PREPARADA: { tono: 'warn', texto: 'Por aprobar' },
+  VERIFICADA: { tono: 'ok', texto: 'Aprobada' }, RECHAZADA: { tono: 'danger', texto: 'Rechazada' }, ENTREGADA: { tono: 'ok', texto: 'Entregada' }, ANULADA: { tono: 'danger', texto: 'Anulada' },
 };
 const CHECKLIST: Array<[string, string]> = [['aspecto', 'Aspecto'], ['color', 'Color'], ['olor', 'Olor'], ['homogeneidad', 'Homogeneidad'], ['envase', 'Envase y cierre'], ['rotulado', 'Datos del rótulo']];
 const dia = (iso?: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
@@ -47,15 +47,15 @@ export function Preparaciones() {
   const porVerificar = (filas ?? []).filter((f) => f.estado === 'PREPARADA').length;
   return (
     <>
-      <Encabezado titulo="Preparaciones" descripcion="Órdenes a demanda (desde la receta) y anticipadas (lote para stock). Ninguna se rotula ni se entrega sin la firma del Q.F."
+      <Encabezado titulo="Preparaciones" descripcion="Órdenes a demanda (desde la receta) y anticipadas (lote para stock). Se rotulan y entregan cuando están aprobadas."
         acciones={puede('produccion.planificar') && <Boton variant="primary" icono="plus" onClick={() => setNueva(true)}>Producción anticipada</Boton>} />
       {error && !det && <div className="aviso aviso--danger"><span className="aviso__icono">!</span><div><p>{error}</p></div></div>}
-      {porVerificar > 0 && puede('produccion.verificar') && <div className="aviso aviso--warn"><span className="aviso__icono">!</span><div><p><b>{porVerificar}</b> preparación(es) esperan tu verificación.</p></div>
+      {porVerificar > 0 && (puede('produccion.verificar') || puede('recetas_medicas.aprobar')) && <div className="aviso aviso--warn"><span className="aviso__icono">!</span><div><p><b>{porVerificar}</b> preparación(es) por aprobar.</p></div>
         <Boton size="sm" onClick={() => setFiltro('PREPARADA')}>Ver</Boton></div>}
       <Tarjeta padding="none">
         <div className="card__head card__head--padded">
           <Segmentado<'' | Estado> valor={filtro} onChange={setFiltro} opciones={[{ id: '', etiqueta: 'Todas' }, { id: 'PENDIENTE', etiqueta: 'Pendientes' },
-            { id: 'EN_PREPARACION', etiqueta: 'En preparación' }, { id: 'PREPARADA', etiqueta: 'Por verificar' }, { id: 'VERIFICADA', etiqueta: 'Verificadas' }]} />
+            { id: 'EN_PREPARACION', etiqueta: 'En preparación' }, { id: 'PREPARADA', etiqueta: 'Por aprobar' }, { id: 'VERIFICADA', etiqueta: 'Aprobadas' }]} />
           <Buscador valor={q} onChange={setQ} placeholder="Código, fórmula o paciente…" />
         </div>
         {filas === null ? <TablaEsqueleto columnas={6} /> : filas.length === 0 ? <Vacio titulo="Sin preparaciones" detalle="Se crean desde una receta (Recetas médicas) o como producción anticipada." icono="flask" /> : (
@@ -139,7 +139,7 @@ export function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: {
     try { await fn(); await onCambio(); } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar.'); } finally { setTrabajando(false); }
   };
   const imprimir = () => hacer(async () => {
-    if (!etiqueta || etiqueta.sinFirma) return;
+    if (!etiqueta || etiqueta.porAprobar) return;
     const n = Math.max(1, Math.min(500, Number(copias) || 1));
     await api(`/preparaciones/${det.id}/etiqueta/impresiones`, { method: 'POST', body: { copias: n, motivo } });
     imprimirEtiquetas(etiqueta, n);
@@ -158,12 +158,38 @@ export function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: {
             <div><dt>Estado</dt><dd><Insignia tono={ESTADO_PREP[det.estado].tono} punto>{ESTADO_PREP[det.estado].texto}</Insignia></dd></div>
             <div><dt>Fórmula</dt><dd>{det.formulaCodigo} v{det.version} · {det.formaFarmaceutica}</dd></div>
             <div><dt>Elaboración (FF) · Vencimiento (FV)</dt><dd>{dia(det.fechaElaboracion)} · {dia(det.fechaVencimiento)}</dd></div>
-            <div><dt>Preparó · Verificó</dt><dd>{det.preparador ?? '—'} · {det.qf ? `Q.F. ${det.qf}` : '—'}</dd></div>
+            <div><dt>Preparó · Aprobó</dt><dd>{det.preparador ?? '—'} · {det.qf ? `Q.F. ${det.qf}` : det.aprobadaPor ?? '—'}</dd></div>
             {det.magistral && <div><dt>Precio de la preparación</dt><dd>{det.precio != null ? money(det.precio) : 'A indicar en el punto de venta'}</dd></div>}
             {det.indicaciones && <div style={{ gridColumn: '1 / -1' }}><dt>Indicaciones</dt><dd>{det.indicaciones}</dd></div>}
           </dl>
         </div>
         {det.instrucciones && det.estado === 'EN_PREPARACION' && <div className="ficha__bloque"><p className="ficha__titulo"><Icon name="recipe" size={15} /> Instrucciones</p><p className="ficha__texto">{det.instrucciones}</p></div>}
+
+        {etiqueta && (
+          <div className="ficha__bloque">
+            <p className="ficha__titulo"><Icon name="tag" size={15} /> Etiqueta {etiqueta.tamano.anchoMm} × {etiqueta.tamano.altoMm} mm</p>
+            {etiqueta.sinWhatsapp && <p className="form__error"><Icon name="alert" size={14} /> La agencia no tiene WhatsApp: la etiqueta sale sin QR (Agencias → WhatsApp).</p>}
+            <style>{CSS_ETIQUETA}</style>
+            <div className="etiqueta-previa" dangerouslySetInnerHTML={{ __html: htmlEtiqueta(etiqueta) }} />
+            {etiqueta.porAprobar ? (
+              mia && puede('recetas_medicas.aprobar')
+                ? <div className="acciones-fila" style={{ marginTop: 10 }}>
+                    <Boton variant="primary" icono="check" disabled={trabajando} onClick={() => void hacer(() => api(`/preparaciones/${det.id}/aprobar`, { method: 'POST', body: {} }))}>Aprobar</Boton>
+                    <small className="t-muted">Está por aprobar. Al aprobarla se puede imprimir y queda anotado que fuiste tú.</small></div>
+                : <p className="form__error" style={{ marginTop: 10 }}><Icon name="alert" size={14} /> {mia && puede('produccion.verificar')
+                    ? 'Así saldrá. Para imprimirla, completa la verificación de calidad y firma, más abajo.'
+                    : 'Así saldrá. Para imprimirla falta que la apruebe alguien con el permiso «Aprobar recetas» (Roles y permisos).'}</p>
+            ) : <div className="acciones-fila acciones-fila--campo" style={{ marginTop: 10 }}>
+              <label className="field field--fijo"><span className="field__label">Copias</span>
+                <input className="field__input" style={{ width: 80 }} type="number" min="1" max="500" value={copias} onChange={(e) => setCopias(e.target.value)} /></label>
+              {yaImpresa && <label className="field"><span className="field__label">Motivo de la reimpresión</span>
+                <input className="field__input" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Mínimo 5 caracteres" /></label>}
+              <Boton variant="primary" icono="download" disabled={trabajando || (yaImpresa && (!puede('etiquetas.reimprimir') || motivo.trim().length < 5))} onClick={() => void imprimir()}>
+                {yaImpresa ? 'Reimprimir' : 'Imprimir'}</Boton>
+            </div>}
+            {det.impresiones.length > 0 && <p className="field__ayuda">{det.impresiones.map((i) => `${fechaHora(i.impresoEn)} · ${i.usuario} · ${i.copias} copia(s)${i.motivo ? ` · ${i.motivo}` : ''}`).join(' | ')}</p>}
+          </div>
+        )}
 
         <div className="ficha__bloque">
           <p className="ficha__titulo"><Icon name="flask" size={15} /> Insumos {det.estado === 'EN_PREPARACION' ? '— registra lo que usaste' : ''}</p>
@@ -211,28 +237,6 @@ export function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: {
           </div>
         )}
         {det.observacionCalidad && <p className="ficha__texto"><b>Calidad:</b> {det.observacionCalidad}</p>}
-
-        {etiqueta && (
-          <div className="ficha__bloque">
-            <p className="ficha__titulo"><Icon name="tag" size={15} /> Etiqueta {etiqueta.tamano.anchoMm} × {etiqueta.tamano.altoMm} mm</p>
-            {etiqueta.sinWhatsapp && <p className="form__error"><Icon name="alert" size={14} /> La agencia no tiene WhatsApp: la etiqueta sale sin QR (Agencias → WhatsApp).</p>}
-            <style>{CSS_ETIQUETA}</style>
-            <div className="etiqueta-previa" dangerouslySetInnerHTML={{ __html: htmlEtiqueta(etiqueta) }} />
-            {etiqueta.sinFirma ? (
-              <p className="form__error" style={{ marginTop: 10 }}><Icon name="alert" size={14} /> {mia && puede('produccion.verificar')
-                ? 'Así saldrá. Para imprimirla, marca la verificación de calidad y firma con tu contraseña, aquí arriba.'
-                : 'Así saldrá. Para imprimirla falta la firma del químico farmacéutico: que entre con su usuario y la firme en Producción → Preparaciones.'}</p>
-            ) : <div className="acciones-fila acciones-fila--campo" style={{ marginTop: 10 }}>
-              <label className="field field--fijo"><span className="field__label">Copias</span>
-                <input className="field__input" style={{ width: 80 }} type="number" min="1" max="500" value={copias} onChange={(e) => setCopias(e.target.value)} /></label>
-              {yaImpresa && <label className="field"><span className="field__label">Motivo de la reimpresión</span>
-                <input className="field__input" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Mínimo 5 caracteres" /></label>}
-              <Boton variant="primary" icono="download" disabled={trabajando || (yaImpresa && (!puede('etiquetas.reimprimir') || motivo.trim().length < 5))} onClick={() => void imprimir()}>
-                {yaImpresa ? 'Reimprimir' : 'Imprimir'}</Boton>
-            </div>}
-            {det.impresiones.length > 0 && <p className="field__ayuda">{det.impresiones.map((i) => `${fechaHora(i.impresoEn)} · ${i.usuario} · ${i.copias} copia(s)${i.motivo ? ` · ${i.motivo}` : ''}`).join(' | ')}</p>}
-          </div>
-        )}
 
         {mia && ['PENDIENTE', 'EN_PREPARACION'].includes(det.estado) && puede('produccion.planificar') && (
           <div className="acciones-fila acciones-fila--campo">

@@ -4,7 +4,7 @@ import { q, tx, num } from '../db.js';
 import { autenticar, exigir, error } from '../seguridad.js';
 import { auditar } from '../auditoria.js';
 import { invalidar } from '../cache.js';
-import { Composicion, crearOrden, fallo, registrarConsumo, responder } from './preparaciones.js';
+import { aprobarReceta, Composicion, crearOrden, fallo, registrarConsumo, responder } from './preparaciones.js';
 import { crearReceta } from './recetas.js';
 
 /**
@@ -13,8 +13,8 @@ import { crearReceta } from './recetas.js';
  * con los productos terminados. Un solo registro hace lo que antes eran cuatro pantallas: receta médica, orden,
  * consumo e inicio; el cálculo, el kárdex, el costo y la etiqueta son los mismos de Preparaciones.
  *
- * Firma del Q.F. (RF-21): con «preparacion_exige_firma_qf» la receta se puede cobrar, pero su etiqueta y su entrega
- * esperan la firma (flujo A del informe: se cobra en el paso 4 y se firma en el 6).
+ * Aprobación por rol: con «recetas_medicas.aprobar» la receta queda aprobada al registrarla y la etiqueta se imprime ahí mismo.
+ * Sin ese permiso se puede cobrar, pero la impresión y la entrega esperan a que alguien la apruebe o a la firma del Q.F.
  */
 const RecetaMostrador = z.object({
   pacienteId: z.string().uuid('Elige el paciente'),
@@ -85,9 +85,8 @@ export async function rutasMostrador(app: FastifyInstance) {
         await c.query('UPDATE core.receta_medica_item SET descripcion = $2 WHERE id = $1', [receta.items[0], f.nombre.slice(0, 500)]);
         await c.query("UPDATE core.orden_preparacion SET estado = 'EN_PREPARACION', preparador_id = $2 WHERE id = $1", [orden.id, u.id]);
         await registrarConsumo(c, u, orden.id, null, '');
-        const exige = (await c.query<{ valor: string }>("SELECT valor FROM core.parametro WHERE clave = 'preparacion_exige_firma_qf'")).rows[0]?.valor !== 'false';
-        if (!exige) await c.query(`UPDATE core.orden_preparacion SET estado = 'VERIFICADA', verificado_en = now(), checklist = checklist || '{"sinFirma": true}' WHERE id = $1`, [orden.id]);
-        return { recetaId: receta.id, receta: receta.codigo, preparacionId: orden.id, codigo: orden.codigo, nombre: f.nombre, estado: exige ? 'PREPARADA' : 'VERIFICADA' };
+        if (u.permisos.has('recetas_medicas.aprobar')) await aprobarReceta(c, u, orden.id);
+        return { recetaId: receta.id, receta: receta.codigo, preparacionId: orden.id, codigo: orden.codigo, nombre: f.nombre, estado: u.permisos.has('recetas_medicas.aprobar') ? 'VERIFICADA' : 'PREPARADA' };
       });
       invalidar('cat:');
       await q("INSERT INTO core.paciente_acceso (paciente_id, usuario_id, accion, ip) VALUES ($1,$2,'REGISTRAR_RECETA',$3)", [d.pacienteId, u.id, req.ip]);

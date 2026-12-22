@@ -10,7 +10,10 @@ agencia (Configuración y Seguridad → Roles y permisos). Arriba a la derecha s
      mismo. «Crear receta» pide base y cantidad, 1 a 4 sustancias con su %, envase y precio; al registrarla entra sola a la venta.
      Si ya vino antes, «Replicar» en su historial copia la receta y puedes cambiar el precio. «Descartar» quita una mal digitada.
    - La receta es del paciente; el comprobante puede ir a clientes varios, a él («Usar datos del paciente»), al apoderado o a una empresa.
-   - Se puede cobrar antes de la firma del Q.F.; al registrar, la etiqueta se abre sola para revisarla; imprimirla y entregar esperan esa firma (Parámetros → preparacion_exige_firma_qf).
+   - Al registrar, la etiqueta se abre sola. Si tu rol tiene «Aprobar recetas» (Roles y permisos → Recetas médicas) la imprimes en ese momento;
+     si no, puedes cobrarla, pero la impresión y la entrega esperan a que alguien con ese permiso la apruebe o a la firma del Q.F.
+   - ¿El médico no está en la lista? «Nuevo médico», ahí mismo en la receta: con su CMP y nombre queda guardado y elegido.
+   - **Lista** o **Cuadros**: los productos se ven en lista o en cuadros con su imagen (se sube en Maestros → Productos). Cada computadora recuerda su vista.
    - Comprobante: Boleta (desde S/ 700 pide documento), Factura (RUC, razón social y dirección), Nota de pedido
      (interna, se convierte después) o Cortesía (solo con permiso).
    - Pago mixto: agrega medios; Yape, Plin, tarjeta y transferencia piden el número de operación.
@@ -20,8 +23,8 @@ agencia (Configuración y Seguridad → Roles y permisos). Arriba a la derecha s
 
 ## Químico Farmacéutico (Q.F.)
 1. **Recetas**: se crean en el punto de venta (pestaña «Receta»); Atención → Recetas médicas sirve para consultarlas o registrar una de productos.
-2. **Preparaciones**: el preparador registra el consumo; el Q.F. verifica con el checklist y firma. Sin firma no se entrega.
-3. **Etiqueta** 80 × 45 mm: se imprime desde la preparación verificada (la reimpresión queda auditada). Las letras junto al RP son el
+2. **Preparaciones**: el preparador registra el consumo; la receta la aprueba quien tenga «Aprobar recetas» o la firma el Q.F. con su checklist. La producción anticipada siempre lleva la firma del Q.F.
+3. **Etiqueta** 80 × 45 mm: se imprime desde la preparación aprobada (la reimpresión queda auditada). Las letras junto al RP son el
    precio; la clave se cambia en Parámetros → etiqueta_clave_precio.
 4. **Avisar por WhatsApp** que está lista (solo si el paciente lo autorizó).
 5. **Fórmulas maestras** (Producción → Fórmulas): cada cambio crea una versión nueva; las anteriores quedan archivadas.

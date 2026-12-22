@@ -624,13 +624,13 @@ export async function rutasSistema(app: FastifyInstance) {
     if (req.usuario!.rol !== 'SUPERADMIN' && p.data.permisos.some((x) => sistema.includes(x))) {
       return reply.code(403).send(error(403, 'SIN_PERMISO', 'Solo el Superadministrador asigna permisos de sistema.'));
     }
-    // Nadie reparte lo que no tiene ni toca su propio rol: así un rol con roles.gestionar no se autoeleva.
+    const antes = await q<{ permiso_id: string }>('SELECT permiso_id FROM core.rol_permiso WHERE rol_id = $1', [id]);
+    // Nadie agrega lo que no tiene ni toca su propio rol: así un rol con roles.gestionar no se autoeleva. Lo que el rol ya tenía se conserva.
     if (req.usuario!.rol !== 'SUPERADMIN') {
       if (id === req.usuario!.rol) return reply.code(403).send(error(403, 'SIN_PERMISO', 'No puedes cambiar los permisos de tu propio rol.'));
-      const ajenos = p.data.permisos.filter((x) => !req.usuario!.permisos.has(x));
+      const ajenos = p.data.permisos.filter((x) => !req.usuario!.permisos.has(x) && !antes.some((a) => a.permiso_id === x));
       if (ajenos.length) return reply.code(403).send(error(403, 'SIN_PERMISO', `No puedes asignar permisos que no tienes: ${ajenos.join(', ')}.`));
     }
-    const antes = await q<{ permiso_id: string }>('SELECT permiso_id FROM core.rol_permiso WHERE rol_id = $1', [id]);
     await tx(async (c) => {
       if (!(await c.query('SELECT 1 FROM core.rol WHERE id = $1', [id])).rowCount) throw Object.assign(new Error('El rol no existe.'), { status: 404 });
       await c.query('DELETE FROM core.rol_permiso WHERE rol_id = $1', [id]);

@@ -3,6 +3,7 @@ import { api } from '@/core/api';
 import { useApp } from '@/core/app-state';
 import { money } from '@/core/format';
 import { Boton, Insignia } from '@/ui/primitives';
+import { Autocompletar } from '@/ui/Autocompletar';
 import { Dialogo } from '@/ui/Dialogo';
 import { CampoFecha } from '@/ui/CampoFecha';
 import { Icon } from '@/ui/icons';
@@ -54,6 +55,19 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
   const texto = q.trim();
   const consultado = useRef('');
 
+  // Médico que todavía no está en la lista: se registra sin salir de la receta (la misma ficha de Médicos, con lo esencial).
+  const [medNuevo, setMedNuevo] = useState<{ cmp: string; apellidos: string; nombres: string; especialidad: string } | null>(null);
+  const guardarMedico = async () => {
+    if (!medNuevo) return;
+    const elegir = (id: string) => { setReceta((r) => r && { ...r, medicoId: id }); setMedNuevo(null); setErrDlg(null); };
+    const ya = medicos.find((m) => m.cmp === medNuevo.cmp);
+    if (ya) { elegir(ya.id); return; } // ese CMP ya existe: se usa, no se duplica
+    setTrabajando(true); setErrDlg(null);
+    try {
+      const m = await api<Medico>('/medicos', { method: 'POST', body: medNuevo });
+      setMedicos((l) => [...l, m]); elegir(m.id);
+    } catch (e) { setErrDlg(mensaje(e, 'No se pudo guardar el médico.')); } finally { setTrabajando(false); }
+  };
   useEffect(() => { api<Medico[]>('/medicos').then((m) => setMedicos(m.filter((x) => x.estado === 'ACTIVO'))).catch(() => {}); }, []);
   useEffect(() => {
     if (paciente || texto.length < 2) { setLista(null); return; }
@@ -102,7 +116,7 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
 
   /* ------------------------------------------------------------ crear o replicar */
   const abrirReceta = (h: Atencion | null) => {
-    setErrDlg(null); setFotos([]); setAviso(null);
+    setErrDlg(null); setFotos([]); setAviso(null); setMedNuevo(null);
     const c = h?.composicion;
     setReceta({ origen: h, indicaciones: h?.indicaciones ?? '', medicoId: h?.medicoId && medicos.some((m) => m.id === h.medicoId) ? h.medicoId : '',
       comp: c ? { envaseId: c.envaseId ?? '', sustancias: c.sustancias.map((s) => ({ insumoId: s.insumoId, porcentaje: String(s.porcentaje) })), baseId: c.baseId, cantidad: String(c.cantidad), unidad: c.unidad,
@@ -110,6 +124,7 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
   };
   const registrar = async () => {
     if (!receta || !paciente) return;
+    if (medNuevo) { setErrDlg('Guarda el médico nuevo o cancélalo antes de registrar la receta.'); return; }
     const c = aCuerpo(receta.comp, listas);
     if ('error' in c) { setErrDlg(c.error); return; }
     if (!(Number(receta.comp.precio) > 0)) { setErrDlg('Indica el precio de la receta.'); return; }
@@ -127,7 +142,7 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
     }
     const p = (await recargar()).find((x) => x.id === r.preparacionId);
     if (p) agregar(p);
-    setAviso(`${r.codigo} registrada y agregada a la venta.${r.estado === 'PREPARADA' ? ' Puedes cobrarla ya; imprimir la etiqueta y entregar esperan la firma del Q.F.' : ''}${extra}`);
+    setAviso(`${r.codigo} registrada y agregada a la venta.${r.estado === 'PREPARADA' ? ' Puedes cobrarla ya; imprimir la etiqueta y entregar esperan que la aprueben.' : ''}${extra}`);
     void cargarHistorial(paciente.id);
     // La etiqueta con lo recién registrado se abre sola: nadie tiene que ir a buscarla.
     void verDetalle(r.preparacionId);
@@ -174,10 +189,10 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
                   <td className="t-nowrap">{diaLima(h.creadoEn)}<br /><small className="t-muted">{h.codigo}</small></td>
                   <td><b>{h.forma} {h.cantidad}{u(h.unidad)}</b> <span>{h.texto}</span>
                     <small className="rx__extra">{[h.envase, h.medico && `Dr(a). ${h.medico}`, h.tambienLlevo && `También llevó: ${h.tambienLlevo}`].filter(Boolean).join(' · ')}</small>
-                    {h.estado === 'PREPARADA' && <Insignia tono="warn">Falta la firma del Q.F.</Insignia>}{!h.vendida && <> <Insignia tono="info">Sin cobrar</Insignia></>}</td>
+                    {h.estado === 'PREPARADA' && <Insignia tono="warn">Por aprobar</Insignia>}{!h.vendida && <> <Insignia tono="info">Sin cobrar</Insignia></>}</td>
                   <td className="t-right t-nowrap">{h.precio !== null ? money(h.precio) : '—'}</td>
                   <td className="t-right t-nowrap">
-                    <Boton size="sm" variant="ghost" onClick={() => void verDetalle(h.id)}>{h.estado === 'PREPARADA' && puede('produccion.verificar') ? 'Firmar' : 'Etiqueta'}</Boton>
+                    <Boton size="sm" variant="ghost" onClick={() => void verDetalle(h.id)}>Etiqueta</Boton>
                     {crea && <Boton size="sm" icono="sync" disabled={!h.composicion || !paciente.consentimientoDatos} title={h.composicion ? 'Crea una receta igual; puedes cambiar lo que quieras' : 'Usa una fórmula maestra: repítela desde Recetas médicas'} onClick={() => abrirReceta(h)}>Replicar</Boton>}
                   </td>
                 </tr>))}</tbody>
@@ -206,7 +221,7 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
           <p className="pos__rotulo">Recetas por cobrar</p>
           <div className="table-wrap rx__tabla"><table className="table"><tbody>{porCobrar.map((p) => { const ya = enCarrito.includes(p.id); return (
             <tr key={p.id} className={ya ? '' : 'is-clickable'} tabIndex={0} onClick={() => !ya && agregar(p)} onKeyDown={alTeclear(() => !ya && agregar(p))}>
-              <td><b>{p.formula}</b><small className="rx__extra">{p.codigo} · {p.paciente}{p.estado === 'PREPARADA' ? ' · falta la firma del Q.F.' : ''}</small></td>
+              <td><b>{p.formula}</b><small className="rx__extra">{p.codigo} · {p.paciente}{p.estado === 'PREPARADA' ? ' · por aprobar' : ''}</small></td>
               <td className="t-right t-nowrap">{p.precioSugerido || p.precioOrden ? money(Number(p.precioSugerido || p.precioOrden)) : 'precio a indicar'}</td>
               <td className="t-right t-nowrap">{ya ? <Insignia tono="ok">En la venta</Insignia> : <>
                 <Boton size="sm" variant="ghost" title="Quitar una receta mal digitada" onClick={() => { setErrDlg(null); setMotivo(''); setDescartar(p); }}>Descartar</Boton><Boton size="sm" icono="plus" onClick={() => agregar(p)}>Agregar</Boton></>}</td>
@@ -246,7 +261,7 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
         descripcion={paciente ? `${paciente.apellidos} ${paciente.nombres}${paciente.fechaNac ? ` · ${anios(paciente.fechaNac)}` : ''}${receta?.origen ? ` · la del ${diaLima(receta.origen.creadoEn)} costó ${receta.origen.precio !== null ? money(receta.origen.precio) : '—'}` : ''}` : ''}
         onCerrar={() => !trabajando && setReceta(null)}
         acciones={<><Boton onClick={() => setReceta(null)} disabled={trabajando}>Cancelar</Boton>
-          <Boton variant="primary" icono="check" disabled={trabajando} onClick={() => void registrar()}>{trabajando ? 'Registrando…' : 'Registrar y agregar a la venta'}</Boton></>}>
+          <Boton variant="primary" icono="check" disabled={trabajando} onClick={() => void registrar()}>{trabajando && !medNuevo ? 'Registrando…' : 'Registrar y agregar a la venta'}</Boton></>}>
         {receta && (
           <div className="form form--compacto rx__form">
             {errDlg && <p className="form__error" role="alert"><Icon name="alert" size={14} /> {errDlg}</p>}
@@ -254,10 +269,26 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
             <Composicion valor={receta.comp} onChange={(comp) => setReceta({ ...receta, comp })} />
             <div className="form__fila">
               <label className="field field--ancho"><span className="field__label">Indicaciones (salen en la etiqueta)</span><input className="field__input" maxLength={500} value={receta.indicaciones} onChange={(e) => setReceta({ ...receta, indicaciones: e.target.value })} placeholder="Ej. Aplicar dos veces al día en la zona afectada" /></label>
-              <label className="field"><span className="field__label">Médico (opcional)</span>
-                <select className="field__input" value={receta.medicoId} onChange={(e) => setReceta({ ...receta, medicoId: e.target.value })}><option value="">Sin médico</option>
-                  {medicos.map((m) => <option key={m.id} value={m.id}>{m.apellidos} {m.nombres} · CMP {m.cmp}</option>)}</select></label>
             </div>
+            <div className="field"><span className="field__label">Médico (opcional)</span>
+              <div className="form__fila rx__medico">
+                <Autocompletar opciones={medicos.map((m) => ({ id: m.id, texto: `${m.apellidos} ${m.nombres}`.trim(), detalle: `CMP ${m.cmp}` }))} valor={receta.medicoId}
+                  onChange={(medicoId) => setReceta((r) => r && { ...r, medicoId })} ariaLabel="Médico" placeholder="Busca por nombre o CMP" vacio="No está: regístralo con «Nuevo médico»" />
+                {puede('medicos.gestionar') && !medNuevo && <Boton icono="plus" onClick={() => { setErrDlg(null); setMedNuevo({ cmp: '', apellidos: '', nombres: '', especialidad: 'Dermatología' }); }}>Nuevo médico</Boton>}
+              </div></div>
+            {medNuevo && (
+              <div className="rx__medico-nuevo">
+                <div className="form__fila">
+                  <label className="field field--corto"><span className="field__label">CMP</span><input className="field__input" autoFocus inputMode="numeric" maxLength={7} value={medNuevo.cmp} onChange={(e) => setMedNuevo({ ...medNuevo, cmp: e.target.value.replace(/\D/g, '') })} /></label>
+                  <label className="field"><span className="field__label">Apellidos</span><input className="field__input" maxLength={80} value={medNuevo.apellidos} onChange={(e) => setMedNuevo({ ...medNuevo, apellidos: e.target.value })} /></label>
+                  <label className="field"><span className="field__label">Nombres</span><input className="field__input" maxLength={80} value={medNuevo.nombres} onChange={(e) => setMedNuevo({ ...medNuevo, nombres: e.target.value })} /></label>
+                  <label className="field"><span className="field__label">Especialidad</span><input className="field__input" maxLength={80} value={medNuevo.especialidad} onChange={(e) => setMedNuevo({ ...medNuevo, especialidad: e.target.value })} /></label>
+                </div>
+                <div className="acciones-fila">
+                  <Boton size="sm" disabled={trabajando} onClick={() => { setMedNuevo(null); setErrDlg(null); }}>Cancelar</Boton>
+                  <Boton size="sm" variant="primary" icono="check" disabled={trabajando || medNuevo.cmp.length < 3 || medNuevo.nombres.trim().length < 2} onClick={() => void guardarMedico()}>Guardar y usar este médico</Boton>
+                </div>
+              </div>)}
             <label className="field"><span className="field__label">Foto o PDF de la receta (opcional)</span>
               <input className="field__input rx__foto" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple onChange={(e) => setFotos(Array.from(e.target.files ?? []).slice(0, 5))} /></label>
           </div>)}

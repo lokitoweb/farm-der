@@ -3,8 +3,8 @@ export interface DatosEtiqueta {
   rp: string; precioLetras: string; qr: string | null; titulo: string; composicion: string; via: string; paciente: string; telefono: string;
   indicaciones: string; ff: string; fv: string; conservacion: string; advertencias: string; qf: string; pao: string | null;
   negocio: string; claim: string; tamano: { anchoMm: number; altoMm: number }; sinWhatsapp: boolean;
-  /** Preparada pero sin la firma del Q.F.: se muestra, no se imprime. */
-  sinFirma: boolean;
+  /** Preparada pero sin aprobar: se muestra, no se imprime. */
+  porAprobar: boolean;
 }
 
 const dia = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
