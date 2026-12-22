@@ -103,13 +103,13 @@ test('la orden de producción congela su receta: editar la receta no cambia lo q
   const harina = sql(`SELECT id FROM core.insumo WHERE activo ORDER BY nombre LIMIT 1`);
   const pan = sql(`WITH p AS (INSERT INTO core.producto (codigo, nombre, categoria_id, precio_con_igv, estado)
     SELECT 'RC-${sufijo}', 'Crema receta ${sufijo}', id, 1.00, 'ACTIVO' FROM core.categoria ORDER BY orden LIMIT 1 RETURNING id) SELECT id FROM p`);
-  assert.equal((await api(sa, 'PUT', `/recetas/${producto}`, { rendimiento: 10, mermaEstandar: 0, lineas: [{ insumoId: harina, cantidad: 1 }] })).s, 200);
+  assert.equal((await api(sa, 'PUT', `/recetas/${pan}`, { rendimiento: 10, mermaEstandar: 0, lineas: [{ insumoId: harina, cantidad: 1 }] })).s, 200);
   const op = await api(sa, 'POST', '/ordenes-produccion', { productoId: pan, cantidad: 10, entrega: manana(), criterio: 'PROPORCIONAL' });
   assert.equal(op.s, 201, JSON.stringify(op.b));
   const congelada = () => Number(sql(`SELECT sum(i.por_unidad) FROM core.orden_produccion_insumo i JOIN core.orden_produccion o ON o.id = i.op_id WHERE o.codigo = '${op.b.codigo}'`));
   const antes = congelada();
   assert.ok(antes > 0, 'la orden guarda su receta');
-  assert.equal((await api(sa, 'PUT', `/recetas/${producto}`, { rendimiento: 10, mermaEstandar: 0, lineas: [{ insumoId: harina, cantidad: 5 }] })).s, 200);
+  assert.equal((await api(sa, 'PUT', `/recetas/${pan}`, { rendimiento: 10, mermaEstandar: 0, lineas: [{ insumoId: harina, cantidad: 5 }] })).s, 200);
   assert.equal(congelada(), antes, 'la receta editada no toca la orden en curso');
   await api(sa, 'POST', `/ordenes-produccion/${op.b.codigo}/anular`, { motivo: 'Prueba automática' });
   sql(`UPDATE core.producto SET estado = 'INACTIVO' WHERE id = '${pan}' RETURNING id`);
