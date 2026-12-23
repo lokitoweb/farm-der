@@ -153,7 +153,7 @@ export async function rutasPos(app: FastifyInstance) {
     // Datos del cliente según el comprobante (RF-25).
     const cli = d.cliente;
     const params = Object.fromEntries((await q<{ clave: string; valor: string }>(
-      "SELECT clave, valor FROM core.parametro WHERE clave IN ('boleta_monto_identificacion','factura_exigir_ruc_activo','descuento_maximo','igv')")).map((x) => [x.clave, x.valor]));
+      "SELECT clave, valor FROM core.parametro WHERE clave IN ('boleta_monto_identificacion','factura_exigir_ruc_activo','descuento_maximo') UNION ALL SELECT 'igv', core.igv_venta()::text")).map((x) => [x.clave, x.valor]));
     const IGV = num(params.igv ?? '0.18');
     if (d.comprobante === 'FACTURA') {
       if (cli.tipoDoc !== 'RUC' || !docValido('RUC', cli.numero)) return reply.code(422).send(error(422, 'RUC_INVALIDO', 'La factura exige un RUC válido.'));
@@ -245,6 +245,7 @@ export async function rutasPos(app: FastifyInstance) {
           }
         }
         for (const f of filas) {
+          if (IGV === 0 && f.afectacion === '10') f.afectacion = '20'; // IGV apagado: SUNAT no admite una operación gravada con 0 %
           if (f.bruto < 0) throw fallo(422, 'DESCUENTO_MAYOR', `${f.nombre}: el descuento supera el precio.`);
           const pct = f.precio * f.cantidad > 0 ? f.descuento / (f.precio * f.cantidad) : 0;
           if (pct > descMax + 1e-9 && !u.permisos.has('descuentos.aprobar')) {

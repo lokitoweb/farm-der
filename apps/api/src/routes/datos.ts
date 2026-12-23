@@ -103,7 +103,7 @@ export async function rutasDatos(app: FastifyInstance) {
       // core.producto_vencido() se llamaban por cada producto: ~2 s con 1.600 productos). Mismo cálculo.
       recordar('cat:productos', CATALOGO_MS, () => q<Record<string, string>>(`
         WITH prm AS (
-          SELECT (SELECT valor::numeric FROM core.parametro WHERE clave = 'igv') AS igv,
+          SELECT core.igv_venta() AS igv,
                  coalesce((SELECT valor FROM core.parametro WHERE clave = 'excluir_pan_vencido'), 'true') = 'true' AS excluir
         ), venc AS (
           SELECT producto_id, sum(saldo) AS saldo FROM core.lote_producto
@@ -220,7 +220,8 @@ export async function rutasDatos(app: FastifyInstance) {
 
     const parametros = await agg('parametros', () => q<{ clave: string; valor: string }>('SELECT clave, valor FROM core.parametro'));
     const param = Object.fromEntries(parametros.map((x) => [x.clave, x.valor]));
-    const igv = Number(param.igv ?? 0.18);
+    const igvCompra = Number(param.igv ?? 0.18);
+    const igv = String(param.igv_activo).toLowerCase() === 'false' ? 0 : igvCompra; // igual que core.igv_venta()
     const margenObjetivo = Number(param.margen_objetivo_global ?? 0.52);
     // Los datos del negocio viven en la base: cambiar el teléfono no es un despliegue.
     const negocio = await recordar('negocio', 60_000, () =>
@@ -254,7 +255,7 @@ export async function rutasDatos(app: FastifyInstance) {
         email: negocio?.email ?? '',
         representante: negocio?.representante ?? '',
         claim: negocio?.claim ?? '',
-        igv,
+        igv, igvCompra,
         moneda: param.moneda ?? 'PEN',
         margenObjetivoGlobal: margenObjetivo,
       },

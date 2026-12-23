@@ -99,7 +99,7 @@ export async function rutasDespacho(app: FastifyInstance) {
   app.get('/promociones/vigentes', { preHandler: autenticar }, async () => {
     // Respuesta del ingeniero: el cliente ve el aviso (precio y cuánto queda) y la pide al vendedor, salvo que Parámetros lo permita.
     const pedible = (await uno<{ valor: string }>("SELECT valor FROM core.parametro WHERE clave = 'ofertas_pedido_cliente'"))?.valor === 'true';
-    const igv = num((await uno<{ valor: string }>("SELECT valor FROM core.parametro WHERE clave = 'igv'"))?.valor ?? '0.18');
+    const igv = num((await uno<{ valor: string }>('SELECT core.igv_venta() AS valor'))?.valor ?? '0.18');
     const filas = await q<Record<string, string>>(`SELECT x.id, x.producto_id, p.nombre producto, x.titulo, x.precio_con_igv, p.precio_con_igv precio_normal, x.hasta::text, p.imagen_id,
         ${DISPONIBLE} disponible
       FROM core.promocion x JOIN core.producto p ON p.id = x.producto_id

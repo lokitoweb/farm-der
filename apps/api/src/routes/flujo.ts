@@ -926,7 +926,7 @@ export async function rutasFlujo(app: FastifyInstance) {
       merma: z.coerce.number().min(0).max(0.9).optional() }).safeParse(req.query);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Producto y cantidad requeridos.'));
     const r = await uno<Record<string, string>>(`SELECT r.id, r.merma_estandar, r.masa_lote_kg, r.unidades_teoricas, p.peso_masa_g, p.precio_con_igv, p.costo_unitario,
-        (SELECT valor::numeric FROM core.parametro WHERE clave = 'igv') igv,
+        core.igv_venta() igv,
         (SELECT sum(d.peso_kg) FROM core.receta_detalle d JOIN core.insumo i ON i.id = d.insumo_id WHERE d.receta_id = r.id AND i.tipo = 'HARINA') harina
       FROM core.receta r JOIN core.producto p ON p.id = r.producto_id WHERE r.producto_id = $1 AND r.estado = 'VIGENTE'`, [p.data.productoId]);
     if (!r || !(num(r.unidades_teoricas) > 0)) return reply.code(422).send(error(422, 'SIN_RECETA', 'El producto no tiene receta vigente.'));

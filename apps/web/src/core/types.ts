@@ -86,7 +86,7 @@ export interface Dataset {
   periodo: { desde: string; hasta: string; etiqueta: string; estado: 'PROVISIONAL' | 'DEFINITIVO' };
   negocio: {
     nombre: string; ruc: string; direccion: string; telefono: string; whatsapp?: string;
-    email?: string; claim?: string; representante: string; igv: number; moneda: string; margenObjetivoGlobal: number;
+    email?: string; claim?: string; representante: string; /** Tasa de las ventas: 0 con el IGV apagado. */ igv: number; igvCompra: number; moneda: string; margenObjetivoGlobal: number;
   };
   kpis: Kpis;
   dias: Dia[];

@@ -75,7 +75,7 @@ async function detalleHoja(codigo: string, ver: ReturnType<typeof vista>) {
     if (f) f.pedido = num(o.cantidad);
     else filas.push({ productoId: o.producto_id, producto: o.producto, porCliente: {}, pedido: num(o.cantidad) });
   }
-  const igv = num((await uno<{ valor: string }>("SELECT valor FROM core.parametro WHERE clave = 'igv'"))?.valor ?? '0.18');
+  const igv = num((await uno<{ valor: string }>('SELECT core.igv_venta() AS valor'))?.valor ?? '0.18');
   const resumen = ops.map((o) => {
     const real = o.cantidad_producida === null ? null : num(o.cantidad_producida);
     const venta = real === null ? null : Number((real * num(o.precio_con_igv) / (1 + igv)).toFixed(2));

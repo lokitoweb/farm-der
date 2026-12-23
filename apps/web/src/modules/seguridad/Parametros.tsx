@@ -9,7 +9,7 @@ import { Dialogo } from '@/ui/Dialogo';
 interface Parametro { clave: string; valor: string; tipo: string; descripcion: string }
 
 const ETIQUETAS: Record<string, string> = {
-  igv: 'IGV vigente',
+  igv: 'Tasa de IGV',
   moneda: 'Moneda',
   margen_objetivo_global: 'Margen objetivo global',
 };
@@ -18,7 +18,11 @@ export function Parametros() {
   const { refrescarDatos } = useApp();
   // null = cargando (esqueleto).
   const [lista, setFilas] = useState<Parametro[] | null>(null);
-  const filas = lista ?? [];
+  // El IGV tiene su propia tarjeta con interruptor.
+  const filas = (lista ?? []).filter((p) => p.clave !== 'igv' && p.clave !== 'igv_activo');
+  const igv = lista?.find((p) => p.clave === 'igv');
+  const igvActivo = lista?.find((p) => p.clave === 'igv_activo')?.valor !== 'false';
+  const [apagando, setApagando] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [valor, setValor] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -39,17 +43,18 @@ export function Parametros() {
 
   const abrir = (p: Parametro) => {
     setEditando(p.clave);
-    setValor(p.valor);
+    setValor(p.tipo === 'porcentaje' ? String(+(Number(p.valor) * 100).toFixed(4)) : p.valor);
     setError(null);
   };
 
-  const guardar = async () => {
-    if (!editando) return;
+  const actual = lista?.find((p) => p.clave === editando);
+  const guardar = async (clave = editando, v = actual?.tipo === 'porcentaje' ? String(+(Number(valor.replace(',', '.')) / 100).toFixed(6)) : valor) => {
+    if (!clave) return;
     setGuardando(true);
     setError(null);
     try {
-      await api(`/parametros/${editando}`, { method: 'PATCH', body: { valor } });
-      setEditando(null);
+      await api(`/parametros/${clave}`, { method: 'PATCH', body: { valor: v } });
+      setEditando(null); setApagando(false);
       await cargar();
       await refrescarDatos();
     } catch (e) {
@@ -65,7 +70,6 @@ export function Parametros() {
     return p.valor;
   };
 
-  const actual = filas.find((p) => p.clave === editando);
 
   return (
     <>
@@ -74,12 +78,29 @@ export function Parametros() {
         descripcion="Lo que se cambia aquí afecta a todo el sistema de inmediato. Cada cambio queda registrado con su valor anterior."
       />
 
+      {igv && (
+        <Tarjeta className="igv-ajuste">
+          <input type="checkbox" role="switch" className="interruptor" id="igv-activo" checked={igvActivo} disabled={guardando}
+            onChange={() => { setError(null); if (igvActivo) setApagando(true); else void guardar('igv_activo', 'true'); }} />
+          <label htmlFor="igv-activo"><strong>IGV en las ventas</strong>
+            <span>{igvActivo ? 'Va incluido en el precio y se detalla en la boleta y la factura.' : 'Las ventas nuevas salen sin IGV. El precio al público es el mismo.'}</span></label>
+          <Insignia tono={igvActivo ? 'ok' : 'neutral'} punto>{igvActivo ? `Activado · ${+(Number(igv.valor) * 100).toFixed(2)} %` : 'Desactivado'}</Insignia>
+          {igvActivo && <Boton size="sm" icono="settings" onClick={() => abrir(igv)}>Cambiar tasa</Boton>}
+          {error && !editando && !apagando && <p className="form__error" role="alert">{error}</p>}
+        </Tarjeta>)}
+      <Dialogo abierto={apagando} titulo="Desactivar el IGV" onCerrar={() => setApagando(false)}
+        acciones={<><Boton variant="ghost" onClick={() => setApagando(false)}>Cancelar</Boton>
+          <Boton variant="primary" disabled={guardando} onClick={() => void guardar('igv_activo', 'false')}>{guardando ? 'Guardando…' : 'Desactivar IGV'}</Boton></>}>
+        <p>Desde ahora las ventas de todas las agencias saldrán sin IGV. Los precios no cambian y las ventas ya hechas conservan el suyo. Puedes volver a activarlo cuando quieras.</p>
+        {error && <p className="form__error" role="alert">{error}</p>}
+      </Dialogo>
+
       <div className="grid grid--12">
         <Tarjeta className="col-8" padding="none">
           <div className="card__head card__head--padded">
             <div>
               <h3 className="card__title">Valores vigentes</h3>
-              <p className="card__sub">{filas.length} parámetros · el IGV se aplica a toda venta nueva</p>
+              <p className="card__sub">{filas.length} parámetros</p>
             </div>
             <Boton variant="ghost" icono="sync" onClick={recargar}>Recargar</Boton>
           </div>
@@ -128,8 +149,8 @@ export function Parametros() {
             <li>
               <Icon name="shield" size={16} />
               <div>
-                <strong>Los porcentajes se guardan como fracción</strong>
-                <p>0,18 es 18 %. Si escribes 18 se rechaza: evita un IGV de 1800 %.</p>
+                <strong>Los porcentajes se escriben tal cual</strong>
+                <p>Para 18 % escribe 18. Solo se aceptan valores de 0 a 100.</p>
               </div>
             </li>
             <li>
@@ -155,7 +176,7 @@ export function Parametros() {
       <Dialogo
         abierto={!!actual}
         titulo={actual ? (ETIQUETAS[actual.clave] ?? actual.clave) : ''}
-        descripcion={actual?.descripcion}
+        descripcion={actual?.clave === 'igv' ? 'Se aplica a las ventas nuevas. Los precios ya la incluyen.' : actual?.descripcion}
         onCerrar={() => setEditando(null)}
         acciones={<>
           <Boton variant="ghost" onClick={() => setEditando(null)}>Cancelar</Boton>
@@ -165,7 +186,7 @@ export function Parametros() {
         {actual && (
           <div className="form">
             <label className="field">
-              <span className="field__label">Valor{actual.tipo === 'porcentaje' ? ' (fracción: 0.18 = 18 %)' : ''}</span>
+              <span className="field__label">Valor{actual.tipo === 'porcentaje' ? ' (%)' : ''}</span>
               {actual.tipo === 'booleano' ? (
                 <select className="field__input" value={valor} onChange={(e) => setValor(e.target.value)}>
                   <option value="true">Sí</option>

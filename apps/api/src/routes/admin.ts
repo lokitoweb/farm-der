@@ -90,6 +90,7 @@ export async function rutasAdmin(app: FastifyInstance) {
     if (actual.tipo === 'booleano' && !['true', 'false'].includes(nuevo.toLowerCase())) {
       return reply.code(422).send(error(422, 'BOOLEANO_INVALIDO', 'Usa true o false.'));
     }
+    if (actual.tipo === 'booleano') nuevo = nuevo.toLowerCase();
 
     const cerrado = clave === 'cif_base_prorrateo' || Boolean(OPCIONES[clave]);
     // Parámetros que entran en la ficha de costo: se recostea en la misma transacción y el catálogo lo ve al instante.

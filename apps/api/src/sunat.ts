@@ -64,7 +64,7 @@ async function nubefact(id: string, url: string, token: string): Promise<Resulta
     operacion: 'generar_comprobante', tipo_de_comprobante: tipo, serie: c.serie, numero: c.numero, sunat_transaction: 1,
     cliente_tipo_de_documento: docCliente[c.cliente_tipo_doc] ?? '-', cliente_numero_de_documento: c.cliente_nro_doc || '00000000',
     cliente_denominacion: c.cliente_nombre, cliente_direccion: c.cliente_direccion, fecha_de_emision: c.fecha_emision.split('-').reverse().join('-'),
-    moneda: 1, porcentaje_de_igv: +(num(c.igv_tasa) * 100).toFixed(2), total_gravada: num(c.op_gravada) || '', total_exonerada: num(c.op_exonerada) || '', total_inafecta: num(c.op_inafecta) || '',
+    moneda: 1, porcentaje_de_igv: +(num(c.igv_tasa) * 100).toFixed(2) || 18, total_gravada: num(c.op_gravada) || '', total_exonerada: num(c.op_exonerada) || '', total_inafecta: num(c.op_inafecta) || '',
     total_igv: num(c.igv), total: num(c.total), enviar_automaticamente_a_la_sunat: true, enviar_automaticamente_al_cliente: false, items,
     ...(tipo === 3 ? { documento_que_se_modifica_tipo: c.ref_tipo === '01' ? 1 : 2, documento_que_se_modifica_serie: c.ref_serie,
       documento_que_se_modifica_numero: c.ref_numero, tipo_de_nota_de_credito: 1, observaciones: c.motivo } : {}),

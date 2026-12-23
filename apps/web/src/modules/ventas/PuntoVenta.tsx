@@ -3,6 +3,7 @@ import { api, urlApi } from '@/core/api';
 import { useApp } from '@/core/app-state';
 import { Boton, Esqueleto, Insignia, PilaEsqueleto, Segmentado } from '@/ui/primitives';
 import { Paginador } from '@/ui/Paginador';
+import { guardarSonido, sonarCaja, sonidoActivo } from '@/ui/sonido';
 import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
 import { GaleriaProducto } from '@/modules/maestros/GaleriaProducto';
@@ -45,6 +46,7 @@ export function PuntoVenta() {
   const [totalProds, setTotalProds] = useState(0);
   const [pagina, setPagina] = useState(1);
   const [tam, setTam] = useState(0); // 0 = aún no se midió la pantalla
+  const [sonido, setSonido] = useState(sonidoActivo);
   const [descDe, setDescDe] = useState<string | null>(null);
   const [preps, setPreps] = useState<Prep[]>([]);
   const [lineas, setLineas] = useState<Linea[]>([]);
@@ -223,6 +225,7 @@ export function PuntoVenta() {
           pagos: cortesia ? [] : pagos.filter((p) => Number(p.monto) > 0).map((p) => ({ medio: p.medio, monto: Number(p.monto), referencia: p.referencia })),
         },
       });
+      if (!cortesia) sonarCaja(); // el pago ya quedó registrado
       const c = await api<DatosComprobante>(`/facturacion/comprobantes/${r.comprobanteId}`);
       setHecho({ comprobante: c, vuelto: r.vuelto });
       if (cot) { setCot(null); window.history.replaceState(null, '', window.location.pathname); }
@@ -335,6 +338,8 @@ export function PuntoVenta() {
 
       <aside className="pos__carrito">
         <header className="pos__turno"><Icon name="clock" size={14} /><span><b>{turno.codigo}</b> · {turno.ventas} {turno.ventas === 1 ? 'venta' : 'ventas'} · {agencia?.nombre}</span>
+          <button type="button" className="pos__sonido" aria-pressed={sonido} aria-label="Sonido al cobrar" title={sonido ? 'Sonido al cobrar: activado' : 'Sonido al cobrar: silenciado'}
+            onClick={() => { guardarSonido(!sonido); setSonido(!sonido); if (!sonido) sonarCaja(); }}><Icon name={sonido ? 'sonido' : 'silencio'} size={16} /></button>
           {lineas.length > 0 && <button type="button" onClick={() => { setLineas([]); setDescDe(null); }}>Vaciar</button>}</header>
         <div className="pos__cuerpo" ref={cuerpo}>
         {cot && <div className="aviso aviso--info"><span className="aviso__icono">i</span><div><p>Cotización <b>{cot.codigo}</b>{cot.lineas.some((x) => x.formulaId) ? ': agrega sus recetas desde la pestaña «Receta» (se aplica el precio cotizado).' : '.'}</p></div>
@@ -420,7 +425,7 @@ export function PuntoVenta() {
         <footer className="pos__pie">
           <div className="pos__totales">
             {descuentos > 0 && <div className="pos__ahorro"><span>Descuentos</span><span>− {money(descuentos)}</span></div>}
-            {!cortesia && gravado > 0 && <div><span>Op. gravada <b>{money(gravado - igv)}</b></span><span>IGV {+(tasaIgv * 100).toFixed(2)} % incluido <b>{money(igv)}</b></span></div>}
+            {!cortesia && gravado > 0 && tasaIgv > 0 && <div><span>Op. gravada <b>{money(gravado - igv)}</b></span><span>IGV {+(tasaIgv * 100).toFixed(2)} % incluido <b>{money(igv)}</b></span></div>}
             {!cortesia && exonerado > 0 && <div><span>Op. exonerada</span><span>{money(exonerado)}</span></div>}
             {!cortesia && inafecto > 0 && <div><span>Op. inafecta</span><span>{money(inafecto)}</span></div>}
             {cortesia && <div><span>Valor de la cortesía, sin cobro</span><span>{money(total)}</span></div>}
@@ -448,7 +453,9 @@ export function PuntoVenta() {
             <Boton variant="primary" icono="plus" autoFocus onClick={() => { setHecho(null); buscar.current?.focus(); }}>Nueva venta</Boton></>}>
           <div className="pos-ok">
             <span className="pos-ok__icono"><Icon name="check" size={26} /></span>
+            <strong role="status">{hecho.comprobante.pagos.length ? 'Pago registrado' : 'Venta registrada'}</strong>
             <b>{money(hecho.comprobante.totales.total)}</b>
+            {hecho.comprobante.pagos.length > 0 && <small>{hecho.comprobante.pagos.map((p) => `${MEDIOS.find((m) => m.id === p.medio)?.txt ?? p.medio} ${money(p.monto)}`).join(' · ')}</small>}
             {hecho.vuelto > 0 && <p className="pos-ok__vuelto">Vuelto: {money(hecho.vuelto)}</p>}
             {hecho.comprobante.estadoSunat === 'PENDIENTE' && <Insignia tono="warn">Se reenviará a SUNAT automáticamente</Insignia>}
             {hecho.comprobante.estadoSunat === 'RECHAZADO' && <Insignia tono="danger">Rechazado: revísalo en Comprobantes</Insignia>}

@@ -296,5 +296,18 @@ test('IGV administrable: la venta usa la tasa vigente y el comprobante conserva 
     await pedir(adm, 'PATCH', '/parametros/igv', { valor: '0.18' });
     const c = (await pedir(ven, 'GET', `/facturacion/comprobantes/${v.b.comprobanteId}`)).b.totales;
     assert.deepEqual([c.total, c.gravada, c.igv, c.igvTasa], [20, 18.18, 1.82, 0.1]);
-  } finally { sql(`UPDATE core.parametro SET valor = '${previa}' WHERE clave = 'igv'`); }
+    // Interruptor apagado: mismo precio, sin IGV; al encenderlo vuelve la tasa.
+    assert.equal((await pedir(ven, "PATCH", "/parametros/igv_activo", { valor: "false" })).s, 403, "el vendedor no lo cambia");
+    assert.equal((await pedir(adm, "PATCH", "/parametros/igv_activo", { valor: "false" })).s, 200);
+    const vender = async () => {
+      const x = await pedir(ven, "POST", "/pos/ventas", boleta([{ productoId: crema, cantidad: 1 }], [{ medio: "EFECTIVO", monto: 20 }]));
+      assert.equal(x.s, 201, JSON.stringify(x.b));
+      const t = (await pedir(ven, "GET", `/facturacion/comprobantes/${x.b.comprobanteId}`)).b.totales;
+      return [t.total, t.gravada, t.igv];
+    };
+    assert.deepEqual(await vender(), [20, 0, 0]);
+    assert.equal((await pedir(adm, "GET", "/datos")).b.negocio.igv, 0);
+    assert.equal((await pedir(adm, "PATCH", "/parametros/igv_activo", { valor: "true" })).s, 200);
+    assert.deepEqual(await vender(), [20, 16.95, 3.05]);
+  } finally { sql(`UPDATE core.parametro SET valor = CASE clave WHEN 'igv' THEN '${previa}' ELSE 'true' END WHERE clave IN ('igv','igv_activo')`); }
 });

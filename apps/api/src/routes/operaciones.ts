@@ -428,7 +428,7 @@ export async function rutasOperaciones(app: FastifyInstance) {
       if (medio.es_credito && !clienteId) throw Object.assign(new Error('Una venta al crédito requiere el cliente.'), { status: 422 });
       const venta = await conIdempotencia(clave, req.usuario!.id, 'crear-venta', () =>
         tx(async (c) => {
-          const param = await c.query<{ clave: string; valor: string }>(`SELECT clave, valor FROM core.parametro WHERE clave IN ('igv','descuento_maximo')`);
+          const param = await c.query<{ clave: string; valor: string }>(`SELECT clave, valor FROM core.parametro WHERE clave = 'descuento_maximo' UNION ALL SELECT 'igv', core.igv_venta()::text`);
           const igv = Number(param.rows.find((x) => x.clave === 'igv')?.valor ?? 0.18);
           const tope = Number(param.rows.find((x) => x.clave === 'descuento_maximo')?.valor ?? 0);
           // RN-36: sobre el tope, el descuento necesita una aprobación vigente del Gerente para este vendedor.

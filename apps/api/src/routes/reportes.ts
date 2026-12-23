@@ -216,7 +216,7 @@ const REPORTES: Record<string, Reporte> = {
     titulo: 'Reporte operativo diario', permiso: 'dashboard.ver', costos: true,
     columnas: [{ key: 'fecha', label: 'Fecha', tipo: 'fecha' }],
     async calcular(f) {
-      const igv = num((await uno<{ valor: string }>("SELECT valor FROM core.parametro WHERE clave = 'igv'"))?.valor ?? '0.18');
+      const igv = num((await uno<{ valor: string }>('SELECT core.igv_venta() AS valor'))?.valor ?? '0.18');
       const turnos = await q<{ codigo: string; nombre: string }>('SELECT codigo, nombre FROM core.turno_produccion ORDER BY orden, codigo');
       // Producción valorizada a precio de venta sin IGV (lo grabado ese día), por el turno de su hoja.
       const prod = await q<{ dia: string; turno: string | null; valor: string; unidades: string }>(`SELECT ${diaLima('o.terminada_en')}::text dia, h.turno,
@@ -806,7 +806,7 @@ const REPORTES: Record<string, Reporte> = {
       if (!f.producto) throw Object.assign(new Error('Elige un producto para ver su ficha de costo.'), { status: 422 });
       const r = await uno<Record<string, string>>(`SELECT p.nombre, p.precio_con_igv, p.costo_unitario, r.rendimiento, r.merma_estandar, r.costo_insumos, r.costo_con_merma, r.cif_unitario, r.version,
         r.mo_unitario, r.unidades_esperadas, r.masa_lote_kg, r.costo_lote,
-        (SELECT valor FROM core.parametro WHERE clave='igv') igv FROM core.producto p JOIN core.receta r ON r.producto_id = p.id WHERE p.id = $1`, [f.producto]);
+        core.igv_venta() igv FROM core.producto p JOIN core.receta r ON r.producto_id = p.id WHERE p.id = $1`, [f.producto]);
       if (!r) throw Object.assign(new Error('El producto no tiene receta.'), { status: 404 });
       const lineas = await q<Record<string, string>>('SELECT insumo, unidad, cantidad, cpp, pct_panadero FROM core.receta_detalle WHERE receta_id = $1 ORDER BY orden', [f.producto]);
       // Cantidades por unidad esperada (RN-07), no por rendimiento declarado.
@@ -888,7 +888,7 @@ export async function rutasReportes(app: FastifyInstance) {
     const hoy = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
     const anio = Number((req.query as { anio?: string }).anio) || Number(hoy.slice(0, 4));
     if (anio < 2000 || anio > 2100) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Año inválido.'));
-    const igv = num((await uno<{ valor: string }>("SELECT valor FROM core.parametro WHERE clave = 'igv'"))?.valor ?? '0.18');
+    const igv = num((await uno<{ valor: string }>('SELECT core.igv_venta() AS valor'))?.valor ?? '0.18');
     const gastos = await q<Record<string, string>>(`SELECT g.periodo_mes mes, coalesce(t.nombre, k.clasificacion, 'Otros') tipo, sum(g.monto) monto
       FROM core.pago_costo g LEFT JOIN core.costo_indirecto k ON k.id = g.costo_indirecto_id LEFT JOIN core.tipo_gasto t ON t.codigo = g.tipo_gasto
       WHERE g.estado = 'VIGENTE' AND g.periodo_anio = $1 AND coalesce(k.clasificacion, '') <> 'PRODUCCION' GROUP BY 1, 2`, [anio]);

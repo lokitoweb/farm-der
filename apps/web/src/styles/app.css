@@ -2174,7 +2174,9 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .pos__turno { display: flex; align-items: center; gap: 7px; padding: 10px 16px; font-size: .75rem; color: var(--dm-text-muted); border-bottom: 1px solid var(--dm-border-subtle); }
 .pos__turno span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pos__turno b { font-weight: 600; color: var(--dm-text-primary); }
-.pos__turno button { margin-left: auto; flex: none; font-size: .75rem; font-weight: 600; color: var(--dm-text-secondary); }
+.pos__turno .pos__sonido { margin-left: auto; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 5px; }
+.pos__turno .pos__sonido:hover, .pos__turno .pos__sonido:focus-visible { outline: 0; color: var(--dm-primario-texto); background: var(--dm-primario-suave); }
+.pos__turno button { flex: none; font-size: .75rem; font-weight: 600; color: var(--dm-text-secondary); }
 .pos__turno button:hover, .pos__turno button:focus-visible { color: var(--dm-state-danger); text-decoration: underline; }
 .pos__lineas { display: grid; }
 .pos__vacio { display: grid; justify-items: center; gap: 6px; padding: 20px; color: var(--dm-text-muted); font-size: .8rem; border: 1.5px dashed var(--dm-border-default); border-radius: 6px; }
@@ -2268,7 +2270,12 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .pos-sin-turno p { color: var(--dm-text-muted); max-width: 420px; }
 .pos-ok { display: grid; justify-items: center; gap: 8px; padding: 10px; }
 .pos-ok__icono { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; color: #fff; background: var(--dm-state-ok); }
-.pos-ok b { font-size: 1.8rem; }
+.pos-ok__icono { animation: pago-ok 420ms cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes pago-ok { from { transform: scale(.4); opacity: 0; box-shadow: 0 0 0 0 color-mix(in srgb, var(--dm-state-ok) 45%, transparent); } to { transform: none; opacity: 1; box-shadow: 0 0 0 9px color-mix(in srgb, var(--dm-state-ok) 14%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .pos-ok__icono { animation: none; } }
+.pos-ok strong { margin-top: 6px; font-size: 1rem; font-weight: 650; color: var(--dm-state-ok); }
+.pos-ok small { color: var(--dm-text-muted); }
+.pos-ok b { font-size: 1.8rem; line-height: 1.1; }
 .pos-ok__vuelto { font-size: 1.2rem; font-weight: 800; color: var(--dm-state-ok); }
 .ticket-previa { display: flex; justify-content: center; padding: 14px; border-radius: 5px; background: var(--dm-neutral-100); }
 .ticket-previa .tk { background: #fff; padding: 4mm; box-shadow: var(--dm-shadow-md); }
@@ -2628,3 +2635,7 @@ td > .btn { vertical-align: middle; }
   .table[data-fichas] tfoot { background: var(--dm-primario); color: var(--dm-sobre-primario); }
 }
 .dialogo__fondo:focus { outline: 0; }
+/* Interruptor del IGV (Parámetros). */
+.igv-ajuste { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 14px; }
+.igv-ajuste label { flex: 1 1 220px; display: grid; gap: 2px; cursor: pointer; }
+.igv-ajuste label span { font-size: .8rem; color: var(--dm-text-muted); }

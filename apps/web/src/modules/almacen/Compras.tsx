@@ -106,7 +106,7 @@ export function Compras() {
   // Mismas reglas que el servidor: con factura los precios traen IGV (o no, si el detalle viene sin IGV); boleta y nota: sin desglose.
   const fiscal = !!form && !!docs.find((t) => t.codigo === form.docTipo)?.creditoFiscal;
   const conIgv = !fiscal || !!form?.preciosConIgv;
-  const tasa = dataset.negocio.igv;
+  const tasa = dataset.negocio.igvCompra;
   const total = conIgv ? suma : Math.round(suma * (1 + tasa) * 100) / 100;
   const subtotal = fiscal ? (conIgv ? Math.round(total / (1 + tasa) * 100) / 100 : suma) : total;
   const prov = proveedores.find((p) => p.id === form?.proveedorId);
