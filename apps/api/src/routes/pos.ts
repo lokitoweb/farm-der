@@ -6,7 +6,7 @@ import { autenticar, exigir, error } from '../seguridad.js';
 import { auditar } from '../auditoria.js';
 import { invalidar } from '../cache.js';
 import { docValido } from './auth.js';
-import { enviarComprobante } from '../sunat.js';
+import { comunicarBaja, enviarComprobante } from '../sunat.js';
 import { consultarDocumento, estadoRuc } from '../consultas.js';
 
 /**
@@ -72,6 +72,8 @@ async function turnoAbierto(c: Cliente | null, usuarioId: string, agenciaId: str
   // que llega después ya no lo encuentra abierto (no queda dinero en un turno cerrado).
   return c ? (await c.query<{ id: string; codigo: string }>(sql + ' FOR SHARE', [usuarioId, agenciaId])).rows[0] : await uno<{ id: string; codigo: string }>(sql, [usuarioId, agenciaId]);
 }
+/** Plazo de SUNAT para comunicar la baja: 7 días calendario desde el siguiente a la emisión. Después, solo nota de crédito. */
+const EN_PLAZO_BAJA = '(core.hoy_lima() - c.fecha_emision) <= 7';
 async function almacenProductos(c: Cliente, agenciaId: string) {
   const a = (await c.query<{ id: string }>(`SELECT id FROM core.almacen WHERE agencia_id = $1 AND tipo = 'PRODUCTOS' AND estado = 'ACTIVO' ORDER BY principal DESC, creado_en LIMIT 1`, [agenciaId])).rows[0];
   if (!a) throw fallo(409, 'SIN_ALMACEN', 'Tu agencia no tiene un almacén de productos activo.');
@@ -372,8 +374,9 @@ export async function rutasPos(app: FastifyInstance) {
   });
 
   /**
-   * Anular una venta del POS: el stock vuelve a su lote y almacén, el dinero sale del turno abierto de quien anula
-   * y, si el comprobante era electrónico, se emite la nota de crédito (motivo 01, anulación de la operación).
+   * Anular una venta del POS: el stock vuelve a su lote y almacén.
+   * · Con la caja de la venta todavía abierta: sin nota de crédito. El dinero sale de esa misma caja y a SUNAT se le comunica la baja.
+   * · Con esa caja ya cerrada: el dinero sale del turno de quien anula y el comprobante electrónico se revierte con nota de crédito (motivo 01).
    */
   app.post('/pos/ventas/:id/anular', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'pos.anular')) return;
@@ -383,15 +386,19 @@ export async function rutasPos(app: FastifyInstance) {
     const u = req.usuario!;
     return responder(reply, async () => {
       const r = await tx(async (c) => {
-        const v = (await c.query<{ codigo: string; estado: string; canal: string; agencia_id: string }>('SELECT codigo, estado, canal, agencia_id FROM core.venta WHERE id = $1 FOR UPDATE', [id])).rows[0];
+        const v = (await c.query<{ codigo: string; estado: string; canal: string; agencia_id: string; turno_id: string | null }>('SELECT codigo, estado, canal, agencia_id, turno_id FROM core.venta WHERE id = $1 FOR UPDATE', [id])).rows[0];
         if (!v || v.canal !== 'POS') throw fallo(404, 'NO_ENCONTRADO', 'La venta no existe.');
         if (v.estado !== 'CONFIRMADA') throw fallo(409, 'YA_ANULADA', 'La venta ya está anulada.');
         if (v.agencia_id !== u.agenciaId && !u.permisos.has('agencias.consolidado')) throw fallo(403, 'SIN_ACCESO_AGENCIA', 'La venta es de otra agencia.');
         const comp = (await c.query<{ id: string; tipo: string; estado_sunat: string; cliente_tipo_doc: string; cliente_nro_doc: string; cliente_nombre: string; cliente_direccion: string;
-          op_gravada: string; op_exonerada: string; op_inafecta: string; op_gratuita: string; igv: string; igv_tasa: string; total: string }>(
-          "SELECT * FROM core.comprobante WHERE venta_id = $1 AND tipo NOT LIKE 'NC_%' AND estado <> 'ANULADO' ORDER BY creado_en DESC LIMIT 1 FOR UPDATE", [id])).rows[0];
+          op_gravada: string; op_exonerada: string; op_inafecta: string; op_gratuita: string; igv: string; igv_tasa: string; total: string; en_plazo: boolean }>(
+          `SELECT c.*, ${EN_PLAZO_BAJA} AS en_plazo FROM core.comprobante c WHERE venta_id = $1 AND tipo NOT LIKE 'NC_%' AND estado <> 'ANULADO' ORDER BY creado_en DESC LIMIT 1 FOR UPDATE`, [id])).rows[0];
         const pagos = (await c.query<{ medio: string; monto: string; referencia: string }>('SELECT medio, monto, referencia FROM core.venta_pago WHERE venta_id = $1', [id])).rows;
-        const turno = await turnoAbierto(c, u.id, v.agencia_id);
+        const electronico = comp?.tipo === 'BOLETA' || comp?.tipo === 'FACTURA';
+        // Candado compartido, como al vender: el cierre de esa caja espera a esta anulación.
+        const suTurno = (await c.query<{ id: string }>("SELECT id FROM core.turno_caja WHERE id = $1 AND estado = 'ABIERTO' FOR SHARE", [v.turno_id])).rows[0];
+        const directa = Boolean(suTurno) && (!electronico || comp.en_plazo);
+        const turno = directa ? suTurno : await turnoAbierto(c, u.id, v.agencia_id);
         if (pagos.length && !turno) throw fallo(409, 'SIN_TURNO', 'Abre tu turno de caja en esa agencia: la devolución del dinero sale de tu caja.');
         // Stock de vuelta a su lote (mismo lote y vencimiento, mismo almacén de la agencia).
         const lineas = (await c.query<{ producto_id: string | null; orden_preparacion_id: string | null; costo_unitario: string; lotes: Array<{ lote: string; venceEn: string | null; cantidad: number }> }>(
@@ -418,7 +425,7 @@ export async function rutasPos(app: FastifyInstance) {
           await c.query('INSERT INTO core.venta_pago (venta_id, turno_id, medio, monto, referencia) VALUES ($1,$2,$3,$4,$5)', [id, turno!.id, x.medio, (-num(x.monto)).toFixed(2), `Devolución ${x.referencia}`.trim()]);
         }
         let nc: string | null = null;
-        if (comp && (comp.tipo === 'BOLETA' || comp.tipo === 'FACTURA')) {
+        if (electronico && !directa) {
           const tipoNc = comp.tipo === 'BOLETA' ? 'NC_BOLETA' : 'NC_FACTURA';
           const n = await siguienteNumero(c, v.agencia_id, tipoNc);
           nc = (await c.query<{ id: string }>(
@@ -428,13 +435,15 @@ export async function rutasPos(app: FastifyInstance) {
             [id, v.agencia_id, tipoNc, n.serie, n.numero, comp.cliente_tipo_doc, comp.cliente_nro_doc, comp.cliente_nombre, comp.cliente_direccion,
               comp.op_gravada, comp.op_exonerada, comp.op_inafecta, comp.op_gratuita, comp.igv, comp.total, comp.id, `01 · Anulación de la operación: ${p.data.motivo}`, u.id, comp.igv_tasa])).rows[0].id;
         } else if (comp) {
-          await c.query("UPDATE core.comprobante SET estado = 'ANULADO', motivo = $2, actualizado_en = now() WHERE id = $1", [comp.id, p.data.motivo]);
+          await c.query("UPDATE core.comprobante SET estado = 'ANULADO', motivo = $2, baja_estado = $3, intentos = 0, actualizado_en = now() WHERE id = $1",
+            [comp.id, p.data.motivo, electronico && comp.estado_sunat !== 'RECHAZADO' ? 'PENDIENTE' : 'NO_APLICA']);
         }
         await c.query("UPDATE core.venta SET estado = 'ANULADA', anulada_en = now(), anulada_por = $2, motivo_anulacion = $3 WHERE id = $1", [id, u.id, p.data.motivo]);
-        return { codigo: v.codigo, nc };
+        return { codigo: v.codigo, nc, baja: electronico && directa ? comp.id : null };
       });
       invalidar('cat:'); invalidar('agg:');
       if (r.nc) await enviarComprobante(r.nc);
+      if (r.baja) await comunicarBaja(r.baja);
       await auditar({ ...actor(req), accion: 'VENTA_POS_ANULADA', entidad: 'venta', entidadId: id, detalle: { codigo: r.codigo, motivo: p.data.motivo, notaCredito: r.nc }, ip: req.ip });
       return { id, estado: 'ANULADA', notaCreditoId: r.nc };
     });
@@ -447,11 +456,11 @@ export async function rutasPos(app: FastifyInstance) {
     const { desde, hasta, tipo = '', estadoSunat = '', q: texto = '' } = req.query as Record<string, string | undefined>;
     const fecha = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
     return q(`SELECT c.id, c.venta_id AS "ventaId", c.tipo, c.serie, c.numero, c.fecha_emision::text AS fecha, c.cliente_nro_doc AS "clienteDoc", c.cliente_nombre AS cliente,
-                     c.total, c.op_gratuita AS gratuita, c.estado, c.estado_sunat AS "estadoSunat", c.sunat_mensaje AS "sunatMensaje", c.intentos,
+                     c.total, c.op_gratuita AS gratuita, c.estado, c.estado_sunat AS "estadoSunat", c.sunat_mensaje AS "sunatMensaje", c.baja_estado AS "bajaEstado", c.intentos,
                      a.nombre AS agencia, v.codigo AS venta, v.estado AS "estadoVenta", u.nombre AS "emitidoPor"
                 FROM core.comprobante c JOIN core.agencia a ON a.id = c.agencia_id JOIN core.venta v ON v.id = c.venta_id JOIN core.usuario u ON u.id = c.emitido_por
                WHERE ($1 OR c.agencia_id::text = $2) AND c.fecha_emision BETWEEN coalesce($3::date, core.hoy_lima() - 30) AND coalesce($4::date, core.hoy_lima())
-                 AND ($5 = '' OR c.tipo = $5) AND ($6 = '' OR c.estado_sunat = $6)
+                 AND ($5 = '' OR c.tipo = $5) AND ($6 = '' OR c.estado_sunat = $6 OR (c.estado_sunat = 'ACEPTADO' AND c.baja_estado = $6))
                  AND ($7 = '' OR (c.serie || '-' || c.numero) ILIKE '%' || $7 || '%' OR c.cliente_nro_doc LIKE $7 || '%' OR lower(c.cliente_nombre) LIKE '%' || lower($7) || '%')
                ORDER BY c.creado_en DESC LIMIT 500`,
       [u.permisos.has('agencias.consolidado'), u.agenciaId, fecha(desde), fecha(hasta), tipo, estadoSunat, String(texto).trim().slice(0, 60)]);
@@ -464,7 +473,8 @@ export async function rutasPos(app: FastifyInstance) {
     if (!uuidOk(id)) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe.'));
     const c = await uno<Record<string, string>>(
       `SELECT c.*, c.fecha_emision::text AS fecha, a.nombre AS agencia, a.direccion AS agencia_direccion, a.codigo_sunat AS establecimiento, n.nombre AS negocio, n.ruc, n.direccion AS negocio_direccion,
-              r.serie AS ref_serie, r.numero AS ref_numero, v.codigo AS venta, v.estado AS estado_venta, trim(pa.nombres || ' ' || pa.apellidos) AS paciente, u.nombre AS emitido_por_nombre
+              r.serie AS ref_serie, r.numero AS ref_numero, v.codigo AS venta, v.estado AS estado_venta,
+              EXISTS (SELECT 1 FROM core.turno_caja t WHERE t.id = v.turno_id AND t.estado = 'ABIERTO') AND (c.codigo_sunat IS NULL OR ${EN_PLAZO_BAJA}) AS anula_directo, trim(pa.nombres || ' ' || pa.apellidos) AS paciente, u.nombre AS emitido_por_nombre
          FROM core.comprobante c JOIN core.agencia a ON a.id = c.agencia_id CROSS JOIN core.negocio n JOIN core.venta v ON v.id = c.venta_id
          LEFT JOIN core.comprobante r ON r.id = c.referencia_id LEFT JOIN core.paciente pa ON pa.id = v.paciente_id JOIN core.usuario u ON u.id = c.emitido_por
         WHERE c.id = $1 AND ($2 OR c.agencia_id::text = $3)`, [id, req.usuario!.permisos.has('agencias.consolidado'), req.usuario!.agenciaId]);
@@ -476,7 +486,7 @@ export async function rutasPos(app: FastifyInstance) {
       { errorCorrectionLevel: 'Q', margin: 0, width: 240 }) : null;
     return {
       id: c.id, tipo: c.tipo, codigoSunat: c.codigo_sunat, serie: c.serie, numero: Number(c.numero), fecha: c.fecha, estado: c.estado, estadoSunat: c.estado_sunat,
-      sunatMensaje: c.sunat_mensaje, hash: c.hash, enlacePdf: c.enlace_pdf, motivo: c.motivo, referencia: c.ref_serie ? `${c.ref_serie}-${c.ref_numero}` : null,
+      sunatMensaje: c.sunat_mensaje, bajaEstado: c.baja_estado, bajaMensaje: c.baja_mensaje, anulaDirecto: Boolean(c.anula_directo), hash: c.hash, enlacePdf: c.enlace_pdf, motivo: c.motivo, referencia: c.ref_serie ? `${c.ref_serie}-${c.ref_numero}` : null,
       emisor: { nombre: c.negocio, ruc: c.ruc, direccion: c.agencia_direccion || c.negocio_direccion, agencia: c.agencia, establecimiento: c.establecimiento },
       cliente: { tipoDoc: c.cliente_tipo_doc, numero: c.cliente_nro_doc, nombre: c.cliente_nombre, direccion: c.cliente_direccion }, paciente: c.paciente,
       totales: { gravada: num(c.op_gravada), exonerada: num(c.op_exonerada), inafecta: num(c.op_inafecta), gratuita: num(c.op_gratuita), igv: num(c.igv), igvTasa: num(c.igv_tasa), total: num(c.total) },
@@ -490,11 +500,12 @@ export async function rutasPos(app: FastifyInstance) {
     if (!exigir(req, reply, 'comprobantes.reenviar')) return;
     const { id } = req.params as { id: string };
     if (!uuidOk(id)) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe.'));
-    const c = await uno<{ estado_sunat: string; codigo_sunat: string | null }>('SELECT estado_sunat, codigo_sunat FROM core.comprobante WHERE id = $1 AND ($2 OR agencia_id::text = $3)',
+    const c = await uno<{ estado_sunat: string; codigo_sunat: string | null; baja_estado: string }>('SELECT estado_sunat, codigo_sunat, baja_estado FROM core.comprobante WHERE id = $1 AND ($2 OR agencia_id::text = $3)',
       [id, req.usuario!.permisos.has('agencias.consolidado'), req.usuario!.agenciaId]);
     if (!c) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe.'));
-    if (!c.codigo_sunat || c.estado_sunat === 'ACEPTADO') return reply.code(409).send(error(409, 'NO_REENVIABLE', 'Solo se reenvía un comprobante electrónico pendiente o rechazado.'));
-    const r = await enviarComprobante(id);
+    const baja = c.estado_sunat === 'ACEPTADO' && ['PENDIENTE', 'RECHAZADO'].includes(c.baja_estado);
+    if (!c.codigo_sunat || (c.estado_sunat === 'ACEPTADO' && !baja)) return reply.code(409).send(error(409, 'NO_REENVIABLE', 'Solo se reenvía un comprobante electrónico pendiente o rechazado.'));
+    const r = baja ? await comunicarBaja(id) : await enviarComprobante(id);
     await auditar({ ...actor(req), accion: 'COMPROBANTE_REENVIADO', entidad: 'comprobante', entidadId: id, detalle: { estado: r.estado, mensaje: r.mensaje }, ip: req.ip });
     return r;
   });

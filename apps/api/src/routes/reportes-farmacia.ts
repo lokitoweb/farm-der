@@ -183,13 +183,14 @@ export const REPORTES_FARMACIA: Record<string, ReporteFarmacia> = {
       { key: 'inafecta', label: 'Op. inafecta', tipo: 'dinero' }, { key: 'igv', label: 'IGV', tipo: 'dinero' }, { key: 'total', label: 'Total', tipo: 'dinero' },
       { key: 'estado', label: 'Estado' }, { key: 'sunat', label: 'SUNAT' }],
     async calcular(f) {
-      // Las notas de crédito restan; las anuladas por nota de crédito se informan con su importe (la NC lo revierte).
+      // Las notas de crédito restan; las anuladas por nota de crédito se informan con su importe (la NC lo revierte);
+      // las dadas de baja, sin nota de crédito, se informan en cero.
       const filas = await q<Record<string, string>>(`
         SELECT c.fecha_emision::text fecha, c.tipo, c.serie || '-' || c.numero comprobante, c.cliente_tipo_doc || ' ' || c.cliente_nro_doc documento, c.cliente_nombre cliente,
                c.op_gravada, c.op_exonerada, c.op_inafecta, c.igv, c.total, c.estado, c.estado_sunat
           FROM core.comprobante c WHERE c.codigo_sunat IS NOT NULL AND c.fecha_emision BETWEEN $1::date AND $2::date AND ($3::uuid IS NULL OR c.agencia_id = $3)
          ORDER BY c.fecha_emision, c.serie, c.numero`, [f.desde, f.hasta, ag(f)]);
-      const lista = filas.map((r) => { const s = r.tipo.startsWith('NC_') ? -1 : 1; return { fecha: r.fecha, tipo: TIPO_COMP[r.tipo] ?? r.tipo, comprobante: r.comprobante,
+      const lista = filas.map((r) => { const s = r.estado === 'ANULADO' ? 0 : r.tipo.startsWith('NC_') ? -1 : 1; return { fecha: r.fecha, tipo: TIPO_COMP[r.tipo] ?? r.tipo, comprobante: r.comprobante,
         documento: r.documento.trim() === '-' ? '' : r.documento, cliente: r.cliente, gravada: s * num(r.op_gravada), exonerada: s * num(r.op_exonerada), inafecta: s * num(r.op_inafecta),
         igv: s * num(r.igv), total: s * num(r.total), estado: r.estado, sunat: r.estado_sunat }; });
       const suma = (k: 'gravada' | 'igv' | 'total') => Math.round(lista.reduce((t, x) => t + x[k], 0) * 100) / 100;
@@ -202,9 +203,11 @@ export const REPORTES_FARMACIA: Record<string, ReporteFarmacia> = {
       { key: 'sunat', label: 'Estado SUNAT' }, { key: 'intentos', label: 'Intentos', tipo: 'num' }, { key: 'mensaje', label: 'Causa' }],
     async calcular(f) {
       const filas = await q<Record<string, string>>(`
-        SELECT c.fecha_emision::text fecha, c.tipo, c.serie || '-' || c.numero comprobante, a.nombre agencia, c.total, c.estado_sunat sunat, c.intentos, c.sunat_mensaje mensaje
+        SELECT c.fecha_emision::text fecha, c.tipo, c.serie || '-' || c.numero comprobante, a.nombre agencia, c.total,
+               CASE WHEN c.estado_sunat = 'ACEPTADO' THEN 'BAJA ' || c.baja_estado ELSE c.estado_sunat END sunat, c.intentos,
+               CASE WHEN c.estado_sunat = 'ACEPTADO' THEN c.baja_mensaje ELSE c.sunat_mensaje END mensaje
           FROM core.comprobante c JOIN core.agencia a ON a.id = c.agencia_id
-         WHERE c.estado_sunat IN ('PENDIENTE','RECHAZADO','OBSERVADO') AND ($1::uuid IS NULL OR c.agencia_id = $1) ORDER BY c.fecha_emision, c.serie, c.numero`, [ag(f)]);
+         WHERE (c.estado_sunat IN ('PENDIENTE','RECHAZADO','OBSERVADO') OR (c.estado_sunat = 'ACEPTADO' AND c.baja_estado IN ('PENDIENTE','RECHAZADO'))) AND ($1::uuid IS NULL OR c.agencia_id = $1) ORDER BY c.fecha_emision, c.serie, c.numero`, [ag(f)]);
       return { filas: filas.map((r) => ({ ...r, comprobante: `${TIPO_COMP[r.tipo] ?? r.tipo} ${r.comprobante}`, total: num(r.total), intentos: num(r.intentos) })) };
     },
   },

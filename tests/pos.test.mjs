@@ -142,15 +142,16 @@ test('nota de pedido → factura sin volver a registrar la venta', async () => {
   assert.equal((await pedir(ven, 'POST', `/facturacion/comprobantes/${np.b.comprobanteId}/convertir`, { tipo: 'BOLETA', cliente: {} })).s, 409, 'una sola vez');
 });
 
-test('anular: nota de crédito electrónica, el stock vuelve a su lote y el dinero sale del turno de quien anula', async () => {
+test('anular con la caja abierta: sin nota de crédito, el stock vuelve a su lote y el dinero sale de la caja de la venta', async () => {
   const v = await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: crema, cantidad: 2 }], [{ medio: 'EFECTIVO', monto: 40 }]));
   const antes = lote(crema, 'CR-LEJOS');
   assert.equal((await pedir(ven, 'POST', `/pos/ventas/${v.b.id}/anular`, { motivo: 'Cliente se arrepintió' })).s, 403, 'el cajero no anula');
   const a = await pedir(adm, 'POST', `/pos/ventas/${v.b.id}/anular`, { motivo: 'Cliente se arrepintió' });
   assert.equal(a.s, 200, JSON.stringify(a.b));
   assert.equal(lote(crema, 'CR-LEJOS'), antes + 2);
-  const nc = sql(`SELECT tipo || '|' || codigo_sunat || '|' || estado_sunat FROM core.comprobante WHERE id = '${a.b.notaCreditoId}'`);
-  assert.equal(nc, 'NC_BOLETA|07|ACEPTADO');
+  assert.equal(a.b.notaCreditoId, null);
+  assert.equal(sql(`SELECT string_agg(tipo || '|' || estado || '|' || baja_estado, ',') FROM core.comprobante WHERE venta_id = '${v.b.id}'`), 'BOLETA|ANULADO|ACEPTADO', 'solo la boleta, dada de baja');
+  assert.equal(sql(`SELECT count(DISTINCT turno_id) FROM core.venta_pago WHERE venta_id = '${v.b.id}'`), '1', 'sale de la misma caja');
   assert.equal(sql(`SELECT sum(monto) FROM core.venta_pago WHERE venta_id = '${v.b.id}'`), '0.00', 'cobro y devolución se compensan');
   assert.equal((await pedir(adm, 'POST', `/pos/ventas/${v.b.id}/anular`, { motivo: 'otra vez' })).s, 409);
 });
@@ -234,7 +235,9 @@ test('consulta DNI/RUC: los respaldos guardan su token cifrado y rechazan direcc
   await pedir(adm, 'PUT', '/sistema/config/consultas', { ...base, url2: '', token2: '' });
 });
 
-test('cierre de turno con arqueo por medio de pago', async () => {
+test('cierre de turno con arqueo por medio de pago; después del cierre se anula con nota de crédito', async () => {
+  const v = await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: crema, cantidad: 1 }], [{ medio: 'EFECTIVO', monto: 20 }]));
+  assert.equal((await pedir(adm, 'GET', `/facturacion/comprobantes/${v.b.comprobanteId}`)).b.anulaDirecto, true);
   const t = (await pedir(ven, 'GET', '/caja/turno')).b;
   assert.ok(t.esperado.EFECTIVO > 100);
   const malo = await pedir(ven, 'POST', '/caja/turno/cerrar', { contado: { ...t.esperado, EFECTIVO: t.esperado.EFECTIVO - 5 } });
@@ -244,6 +247,13 @@ test('cierre de turno con arqueo por medio de pago', async () => {
   assert.equal(ok.b.diferencia, 0);
   assert.equal((await pedir(ven, 'GET', '/caja/turno')).b, null);
   assert.ok((await pedir(adm, 'GET', '/caja/turnos')).b.some((x) => x.id === t.id));
+  assert.equal((await pedir(adm, 'GET', `/facturacion/comprobantes/${v.b.comprobanteId}`)).b.anulaDirecto, false);
+  await pedir(adm, 'POST', '/caja/turno/abrir', { montoInicial: 0 }); // 409 si ya está abierto
+  const a = await pedir(adm, 'POST', `/pos/ventas/${v.b.id}/anular`, { motivo: 'Devolución al día siguiente' });
+  assert.equal(a.s, 200, JSON.stringify(a.b));
+  assert.equal(sql(`SELECT tipo || '|' || codigo_sunat || '|' || estado_sunat FROM core.comprobante WHERE id = '${a.b.notaCreditoId}'`), 'NC_BOLETA|07|ACEPTADO');
+  assert.equal(sql(`SELECT estado || '|' || baja_estado FROM core.comprobante WHERE id = '${v.b.comprobanteId}'`), 'EMITIDO|NO_APLICA');
+  assert.equal(sql(`SELECT coalesce(sum(monto), 0) FROM core.venta_pago WHERE venta_id = '${v.b.id}' AND turno_id = '${t.id}'`), '20.00', 'la caja cerrada no se toca');
 });
 
 test('venta mixta: producto + preparación verificada de la receta; la preparación queda entregada y la receta atendida', async () => {

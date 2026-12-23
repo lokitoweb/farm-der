@@ -36,6 +36,47 @@ async function datos(id: string) {
   return { c, lineas };
 }
 
+/** Baja (anulación sin nota de crédito). Nubefact: generar_anulacion y luego consultar_anulacion hasta que SUNAT responda. */
+async function bajaNubefact(c: Fila, ticket: string, url: string, token: string): Promise<Resultado & { ticket?: string }> {
+  if (!url || !token) return { estado: 'PENDIENTE', codigo: 'CONFIG', mensaje: 'Falta la URL o el token de Nubefact (Configuración → Facturación electrónica).' };
+  const cuerpo = { operacion: ticket ? 'consultar_anulacion' : 'generar_anulacion', tipo_de_comprobante: c.tipo === 'FACTURA' ? 1 : 2, serie: c.serie, numero: c.numero,
+    ...(ticket ? {} : { motivo: c.motivo.slice(0, 100) }) };
+  let r: Response;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: token }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(20_000) });
+  } catch (e) {
+    return { estado: 'PENDIENTE', codigo: 'RED', mensaje: `Sin conexión con el proveedor: ${(e as Error).message}` };
+  }
+  const j = await r.json().catch(() => ({})) as Record<string, unknown>;
+  if (r.status >= 500) return { estado: 'PENDIENTE', codigo: String(r.status), mensaje: 'El proveedor no respondió correctamente; se reintentará.' };
+  if (!r.ok || j.errors) return { estado: 'RECHAZADO', codigo: String(j.codigo ?? r.status), mensaje: String(j.errors ?? 'Baja rechazada por el proveedor') };
+  return {
+    estado: j.aceptada_por_sunat ? 'ACEPTADO' : j.sunat_responsecode && String(j.sunat_responsecode) !== '0' ? 'RECHAZADO' : 'PENDIENTE',
+    codigo: String(j.sunat_responsecode ?? ''), mensaje: String(j.sunat_description ?? j.sunat_note ?? ''), ticket: String(j.sunat_ticket_numero ?? '') || ticket || 'ENVIADA',
+  };
+}
+
+/** Comunica a SUNAT la baja de un comprobante anulado que ya fue aceptado. Nunca lanza: si falla, queda PENDIENTE y se reintenta. */
+export async function comunicarBaja(id: string): Promise<Resultado> {
+  const tomado = (await q<{ baja_ticket: string }>(`UPDATE core.comprobante SET enviando_hasta = now() + interval '2 minutes'
+      WHERE id = $1 AND estado = 'ANULADO' AND estado_sunat = 'ACEPTADO' AND baja_estado IN ('PENDIENTE','RECHAZADO') AND (enviando_hasta IS NULL OR enviando_hasta < now())
+      RETURNING CASE WHEN baja_estado = 'RECHAZADO' THEN '' ELSE baja_ticket END AS baja_ticket`, [id]))[0];
+  if (!tomado) return { estado: 'PENDIENTE', codigo: 'EN_CURSO', mensaje: 'La baja se comunica cuando SUNAT acepte el comprobante.' };
+  let res: Resultado & { ticket?: string };
+  try {
+    const cfg = await leerConfig('facturacion') as { proveedor?: string; url?: string; token?: string };
+    const { c } = await datos(id);
+    res = cfg.proveedor === 'NUBEFACT' ? await bajaNubefact(c, tomado.baja_ticket, String(cfg.url ?? ''), String(cfg.token ?? ''))
+      : { estado: 'ACEPTADO', codigo: '0', mensaje: `Baja de ${c.serie}-${c.numero} aceptada (SIMULADO: no se envió a SUNAT)` };
+  } catch (e) {
+    res = { estado: 'PENDIENTE', codigo: 'ERROR', mensaje: (e as Error).message.slice(0, 300) };
+  }
+  await q(`UPDATE core.comprobante SET baja_estado = $2, baja_mensaje = $3, baja_ticket = coalesce(nullif($4, ''), baja_ticket), intentos = intentos + 1,
+             proximo_intento = CASE WHEN $2 = 'PENDIENTE' THEN now() + least(interval '1 hour', interval '1 minute' * power(2, least(intentos, 10))) END,
+             actualizado_en = now(), enviando_hasta = NULL WHERE id = $1`, [id, res.estado, res.mensaje.slice(0, 500), res.ticket ?? '']);
+  return res;
+}
+
 async function simulado(id: string): Promise<Resultado> {
   const { c } = await datos(id);
   const hash = createHash('sha256').update(`${c.serie}-${c.numero}-${c.total}-${c.cliente_nro_doc}`).digest('base64').slice(0, 28);
@@ -116,5 +157,9 @@ export async function reintentarPendientes(): Promise<number> {
   const filas = await q<{ id: string }>(
     "SELECT id FROM core.comprobante WHERE estado_sunat = 'PENDIENTE' AND (proximo_intento IS NULL OR proximo_intento <= now()) ORDER BY creado_en LIMIT 20");
   for (const f of filas) await enviarComprobante(f.id);
-  return filas.length;
+  // Las bajas van después: SUNAT solo da de baja lo que ya aceptó.
+  const bajas = await q<{ id: string }>(
+    "SELECT id FROM core.comprobante WHERE baja_estado = 'PENDIENTE' AND estado_sunat = 'ACEPTADO' AND (proximo_intento IS NULL OR proximo_intento <= now()) ORDER BY creado_en LIMIT 20");
+  for (const f of bajas) await comunicarBaja(f.id);
+  return filas.length + bajas.length;
 }

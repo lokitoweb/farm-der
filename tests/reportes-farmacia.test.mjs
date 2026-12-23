@@ -47,7 +47,7 @@ test('el filtro de agencia también aplica a los reportes heredados', async () =
 
 test('cuadres: libro de ventas = comprobantes electrónicos; ventas por agencia = pagos', async () => {
   const libro = (await get(adm, `/reportes/F-15?${rango}`)).b;
-  const esperado = Number(sql(`SELECT coalesce(sum(CASE WHEN tipo LIKE 'NC_%' THEN -total ELSE total END), 0) FROM core.comprobante
+  const esperado = Number(sql(`SELECT coalesce(sum(CASE WHEN estado = 'ANULADO' THEN 0 WHEN tipo LIKE 'NC_%' THEN -total ELSE total END), 0) FROM core.comprobante
     WHERE codigo_sunat IS NOT NULL AND fecha_emision BETWEEN '${hoy.slice(0, 4)}-01-01' AND '${hoy}'`));
   assert.ok(Math.abs(libro.resumen.total - esperado) < 0.01, `${libro.resumen.total} ≠ ${esperado}`);
   const porAgencia = (await get(adm, `/reportes/F-01?${rango}`)).b;
