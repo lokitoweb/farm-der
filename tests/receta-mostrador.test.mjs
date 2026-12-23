@@ -146,6 +146,20 @@ test('por aprobar: alguien con el permiso la aprueba sin firma, una sola vez, y 
   assert.ok(d.aprobadaPor, 'queda anotado quién aprobó'); assert.equal(d.qf, null, 'y no figura como firma de un químico');
 });
 
+test('un vendedor con la casilla de firmar firma con su clave y la etiqueta sale con el químico responsable', async () => {
+  const r = (await pedir(ven, 'POST', '/pos/recetas', { pacienteId: bebe, composicion: comp(20) })).b;
+  const ruta = `/preparaciones/${r.preparacionId}`, firma = { clave: 'dermofarm', aprobado: true, checklist: { olor: true } };
+  assert.equal((await pedir(ven, 'POST', ruta + '/verificar', firma)).s, 403, 'sin la casilla no firma');
+  const permisos = sql("SELECT permiso_id FROM core.rol_permiso WHERE rol_id = 'VENDEDOR'").split(/\s+/), poner = (p) => pedir(sup, 'PUT', '/sistema/roles/VENDEDOR/permisos', { permisos: p });
+  param('etiqueta_qf_responsable', 'Fredy Mendocilla Z.');
+  try {
+    assert.equal((await poner([...permisos, 'produccion.verificar'])).s, 200);
+    assert.equal((await pedir(ven, 'POST', ruta + '/verificar', firma)).s, 200);
+    assert.equal((await pedir(ven, 'GET', ruta + '/etiqueta')).b.qf, 'Q.F. Fredy Mendocilla Z.');
+    assert.notEqual((await pedir(ven, 'GET', ruta)).b.qf, 'Fredy Mendocilla Z.', 'por dentro queda quién firmó de verdad');
+  } finally { param('etiqueta_qf_responsable', ''); await poner(permisos); }
+});
+
 test('con la casilla «Aprobar recetas» el vendedor registra e imprime en el momento; sin clave no se imprime el precio', async () => {
   await venAprueba(true); param('etiqueta_clave_precio', ''); param('etiqueta_qf_responsable', 'Fredy Mendocilla Z.');
   try {

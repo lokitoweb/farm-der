@@ -126,10 +126,12 @@ test('roles editables en caliente', async () => {
 });
 
 test('quien gestiona roles conserva lo que el rol ya tenía, pero no agrega lo que él no tiene', async () => {
-  const sa = await login('superadmin'), ajeno = 'produccion.verificar'; // solo del Q.F.: el administrador no lo tiene
+  const sa = await login('superadmin');
   const { asignados } = (await api(sa, 'GET', '/sistema/roles')).b;
   const antes = asignados.filter((x) => x.startsWith('VENDEDOR:')).map((x) => x.split(':')[1]);
-  assert.ok(!asignados.includes('ADMINISTRADOR:' + ajeno));
+  const deSuper = asignados.filter((x) => x.startsWith('SUPERADMIN:')).map((x) => x.split(':')[1]);
+  const ajeno = deSuper.find((p) => !['config.gestionar', 'roles.gestionar'].includes(p) && !antes.includes(p) && !asignados.includes('ADMINISTRADOR:' + p));
+  assert.ok(ajeno, 'hay un permiso que el administrador no tiene');
   sql("INSERT INTO core.rol_permiso VALUES ('ADMINISTRADOR','roles.gestionar') ON CONFLICT DO NOTHING");
   try {
     const admin = await login('lbermudez'), poner = (t, permisos) => api(t, 'PUT', '/sistema/roles/VENDEDOR/permisos', { permisos });

@@ -158,7 +158,7 @@ export function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: {
             <div><dt>Estado</dt><dd><Insignia tono={ESTADO_PREP[det.estado].tono} punto>{ESTADO_PREP[det.estado].texto}</Insignia></dd></div>
             <div><dt>Fórmula</dt><dd>{det.formulaCodigo} v{det.version} · {det.formaFarmaceutica}</dd></div>
             <div><dt>Elaboración (FF) · Vencimiento (FV)</dt><dd>{dia(det.fechaElaboracion)} · {dia(det.fechaVencimiento)}</dd></div>
-            <div><dt>Preparó · Aprobó</dt><dd>{det.preparador ?? '—'} · {det.qf ? `Q.F. ${det.qf}` : det.aprobadaPor ?? '—'}</dd></div>
+            <div><dt>Preparó · Aprobó</dt><dd>{det.preparador ?? '—'} · {det.qf ?? det.aprobadaPor ?? '—'}</dd></div>
             {det.magistral && <div><dt>Precio de la preparación</dt><dd>{det.precio != null ? money(det.precio) : 'A indicar en el punto de venta'}</dd></div>}
             {det.indicaciones && <div style={{ gridColumn: '1 / -1' }}><dt>Indicaciones</dt><dd>{det.indicaciones}</dd></div>}
           </dl>
@@ -225,11 +225,11 @@ export function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: {
 
         {mia && det.estado === 'PREPARADA' && puede('produccion.verificar') && (
           <div className="ficha__bloque verificacion">
-            <p className="ficha__titulo"><Icon name="shield" size={15} /> Verificación de calidad del Q.F.</p>
+            <p className="ficha__titulo"><Icon name="shield" size={15} /> Verificación de calidad y firma</p>
             <div className="verificacion__check">{CHECKLIST.map(([k, txt]) => (
               <label key={k} className="check"><input type="checkbox" checked={check[k]} onChange={(e) => setCheck((c) => ({ ...c, [k]: e.target.checked }))} /> {txt} conforme</label>))}</div>
             <label className="field"><span className="field__label">Observación</span><input className="field__input" maxLength={500} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Obligatoria si se rechaza" /></label>
-            <label className="field"><span className="field__label">Tu contraseña (firma del Q.F.)</span><input className="field__input" type="password" autoComplete="current-password" value={clave} onChange={(e) => setClave(e.target.value)} /></label>
+            <label className="field"><span className="field__label">Tu contraseña (para firmar)</span><input className="field__input" type="password" autoComplete="current-password" value={clave} onChange={(e) => setClave(e.target.value)} /></label>
             <div className="acciones-fila">
               <Boton variant="danger" disabled={trabajando || !clave || obs.trim().length < 5} onClick={() => void hacer(() => api(`/preparaciones/${det.id}/verificar`, { method: 'POST', body: { clave, aprobado: false, checklist: check, observacion: obs } }))}>Rechazar</Boton>
               <Boton variant="primary" icono="check" disabled={trabajando || !clave || !Object.values(check).every(Boolean)} onClick={() => void hacer(() => api(`/preparaciones/${det.id}/verificar`, { method: 'POST', body: { clave, aprobado: true, checklist: check, observacion: obs } }))}>Aprobar y firmar</Boton>

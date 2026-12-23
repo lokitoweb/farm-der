@@ -615,7 +615,8 @@ export async function rutasPreparaciones(app: FastifyInstance) {
       paciente: o.paciente ?? '', telefono: params.etiqueta_mostrar_telefono === 'true' ? (o.telefono ?? '') : '',
       indicaciones: o.indicaciones ?? '', ff: o.ff, fv: o.fv, conservacion: o.conservacion, advertencias: o.advertencias,
       porAprobar,
-      qf: porAprobar ? 'POR APROBAR' : o.qf ? `Q.F. ${o.qf}${o.cqfp ? ` · CQFP ${o.cqfp}` : ''}` : params.etiqueta_qf_responsable ? `Q.F. ${params.etiqueta_qf_responsable.replace(/^Q\.?\s*F\.?\s*/i, '')}` : '', pao: o.pao_meses ? `${o.pao_meses}M` : null,
+      // Firme quien firme, la etiqueta lleva al químico responsable de la farmacia; quién firmó o aprobó queda en la preparación.
+      qf: porAprobar ? 'POR APROBAR' : params.etiqueta_qf_responsable ? `Q.F. ${params.etiqueta_qf_responsable.replace(/^Q\.?\s*F\.?\s*/i, '')}` : o.qf ? `Q.F. ${o.qf}${o.cqfp ? ` · CQFP ${o.cqfp}` : ''}` : '', pao: o.pao_meses ? `${o.pao_meses}M` : null,
       negocio: o.negocio, claim: o.claim,
       tamano: { anchoMm: num(params.etiqueta_ancho_mm ?? '80') || 80, altoMm: num(params.etiqueta_alto_mm ?? '45') || 45 },
       sinWhatsapp: !enlace,

@@ -11,7 +11,7 @@ agencia (Configuración y Seguridad → Roles y permisos). Arriba a la derecha s
      Si ya vino antes, «Replicar» en su historial copia la receta y puedes cambiar el precio. «Descartar» quita una mal digitada.
    - La receta es del paciente; el comprobante puede ir a clientes varios, a él («Usar datos del paciente»), al apoderado o a una empresa.
    - Al registrar, la etiqueta se abre sola. Si tu rol tiene «Aprobar recetas» (Roles y permisos → Recetas médicas) la imprimes en ese momento;
-     si no, puedes cobrarla, pero la impresión y la entrega esperan a que alguien con ese permiso la apruebe o a la firma del Q.F.
+     si no, puedes cobrarla, pero la impresión y la entrega esperan a que alguien con ese permiso la apruebe o la firme.
    - ¿El médico no está en la lista? «Nuevo médico», ahí mismo en la receta: con su CMP y nombre queda guardado y elegido.
    - **Lista** o **Cuadros**: los productos se ven en lista o en cuadros con su imagen (en Cuadros, el botón de la cámara la sube; también en Maestros → Productos, al abrir el producto). Cada computadora recuerda su vista.
    - Comprobante: Boleta (desde S/ 700 pide documento), Factura (RUC, razón social y dirección), Nota de pedido
@@ -23,7 +23,7 @@ agencia (Configuración y Seguridad → Roles y permisos). Arriba a la derecha s
 
 ## Químico Farmacéutico (Q.F.)
 1. **Recetas**: se crean en el punto de venta (pestaña «Receta»); Atención → Recetas médicas sirve para consultarlas o registrar una de productos.
-2. **Preparaciones**: el preparador registra el consumo; la receta la aprueba quien tenga «Aprobar recetas» o la firma el Q.F. con su checklist. La producción anticipada siempre lleva la firma del Q.F.
+2. **Preparaciones**: el preparador registra el consumo; la receta la aprueba quien tenga «Aprobar recetas» o la firma el Q.F. con su checklist. La producción anticipada la firma con su clave quien tenga la casilla «Firmar preparaciones». Firme quien firme, la etiqueta sale con el químico responsable (Parámetros → etiqueta_qf_responsable).
 3. **Etiqueta** 80 × 45 mm: se imprime desde la preparación aprobada (la reimpresión queda auditada). Las letras junto al RP son el
    precio; la clave se cambia en Parámetros → etiqueta_clave_precio.
 4. **Avisar por WhatsApp** que está lista (solo si el paciente lo autorizó).
