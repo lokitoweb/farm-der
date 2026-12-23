@@ -28,6 +28,7 @@ export function BrandMark({ variant = 'light', size = 'md' }: { variant?: 'light
 /* ---------- Botón ---------- */
 
 interface BtnProps {
+  autoFocus?: boolean;
   children: ReactNode;
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
@@ -40,11 +41,12 @@ interface BtnProps {
   title?: string;
 }
 
-export function Boton({ children, variant = 'secondary', size = 'md', icono, iconoDer, full, onClick, disabled, type = 'button', title }: BtnProps) {
+export function Boton({ children, variant = 'secondary', size = 'md', icono, iconoDer, full, onClick, disabled, type = 'button', title, autoFocus }: BtnProps) {
   return (
     <button
       type={type}
       title={title}
+      autoFocus={autoFocus}
       onClick={onClick}
       disabled={disabled}
       className={`btn btn--${variant} btn--${size} ${full ? 'btn--full' : ''}`}

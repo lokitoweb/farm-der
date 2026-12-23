@@ -4,7 +4,7 @@ export interface DatosComprobante {
   hash: string; motivo: string; referencia: string | null;
   emisor: { nombre: string; ruc: string; direccion: string; agencia: string; establecimiento: string };
   cliente: { tipoDoc: string; numero: string; nombre: string; direccion: string }; paciente: string | null;
-  totales: { gravada: number; exonerada: number; inafecta: number; gratuita: number; igv: number; total: number };
+  totales: { gravada: number; exonerada: number; inafecta: number; gratuita: number; igv: number; igvTasa: number; total: number };
   lineas: Array<{ producto: string; cantidad: number; precio: number; descuento: number; afectacion: string }>;
   pagos: Array<{ medio: string; monto: number; referencia: string }>; venta: string; ventaId: string; estadoVenta: string; emitidoPor: string; qr: string | null;
 }
@@ -34,7 +34,7 @@ export function htmlTicket(c: DatosComprobante): string {
   ${c.paciente ? `<div>Paciente: ${esc(c.paciente)}</div>` : ''}
   ${c.referencia ? `<div>Ref.: ${esc(c.referencia)} · ${esc(c.motivo)}</div>` : ''}
   <hr><table>${filas}</table><hr>
-  <table>${tot('Op. gravada', c.totales.gravada)}${tot('Op. exonerada', c.totales.exonerada)}${tot('Op. inafecta', c.totales.inafecta)}${tot('Op. gratuita', c.totales.gratuita)}${tot('IGV 18 %', c.totales.igv)}
+  <table>${tot('Op. gravada', c.totales.gravada)}${tot('Op. exonerada', c.totales.exonerada)}${tot('Op. inafecta', c.totales.inafecta)}${tot('Op. gratuita', c.totales.gratuita)}${tot(`IGV ${+(c.totales.igvTasa * 100).toFixed(2)} %`, c.totales.igv)}
   <tr class="b"><td>TOTAL</td><td class="d">S/ ${s2(c.totales.total)}</td></tr></table>
   ${c.pagos.length ? `<hr>${c.pagos.map((p) => `<div>${esc(p.medio)} S/ ${s2(p.monto)}${p.referencia ? ` · ${esc(p.referencia)}` : ''}</div>`).join('')}` : ''}
   ${c.qr ? `<div class="c"><img src="${c.qr}" alt="QR"></div><div class="c pq">Representación impresa del comprobante electrónico${c.hash ? `<br>Hash: ${esc(c.hash)}` : ''}</div>` : ''}

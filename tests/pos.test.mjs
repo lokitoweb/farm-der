@@ -273,3 +273,28 @@ test('venta mixta: producto + preparación verificada de la receta; la preparaci
   const otra = await pedir(ven, 'POST', '/pos/ventas', boleta([{ preparacionId: prep, cantidad: 1, precio: 45 }], [{ medio: 'EFECTIVO', monto: 45 }]));
   assert.equal(otra.s, 409, 'no se entrega dos veces');
 });
+
+test('catálogo por páginas: total, sin repetidos y el código exacto primero', async () => {
+  const p1 = (await pedir(ven, 'GET', '/pos/catalogo?q=&pagina=1&tam=2')).b;
+  const p2 = (await pedir(ven, 'GET', '/pos/catalogo?q=&pagina=2&tam=2')).b;
+  assert.equal(p1.filas.length, 2);
+  assert.ok(p1.total >= 3);
+  assert.equal(new Set([...p1.filas, ...p2.filas].map((x) => x.id)).size, 2 + p2.filas.length, 'una página no repite la anterior');
+  const codigo = sql(`SELECT codigo FROM core.producto WHERE id = '${crema}'`);
+  await producto(adm, `AAA ${codigo}`, 5, [{ lote: 'A-1', cantidad: 1, dias: 300 }]);
+  assert.equal((await pedir(ven, 'GET', `/pos/catalogo?q=${codigo}&pagina=1&tam=1`)).b.filas[0].id, crema, 'el lector de barras siempre encuentra su código');
+});
+
+test('IGV administrable: la venta usa la tasa vigente y el comprobante conserva la suya', async () => {
+  await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 0 }); // 409 si ya está abierto
+  const previa = sql("SELECT valor FROM core.parametro WHERE clave = 'igv'");
+  try {
+    assert.equal((await pedir(adm, 'PATCH', '/parametros/igv', { valor: '0,10' })).s, 200);
+    assert.equal(sql("SELECT valor FROM core.parametro WHERE clave = 'igv'"), '0.10', 'la coma decimal se guarda con punto');
+    const v = await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: crema, cantidad: 1 }], [{ medio: 'EFECTIVO', monto: 20 }]));
+    assert.equal(v.s, 201, JSON.stringify(v.b));
+    await pedir(adm, 'PATCH', '/parametros/igv', { valor: '0.18' });
+    const c = (await pedir(ven, 'GET', `/facturacion/comprobantes/${v.b.comprobanteId}`)).b.totales;
+    assert.deepEqual([c.total, c.gravada, c.igv, c.igvTasa], [20, 18.18, 1.82, 0.1]);
+  } finally { sql(`UPDATE core.parametro SET valor = '${previa}' WHERE clave = 'igv'`); }
+});

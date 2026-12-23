@@ -55,7 +55,7 @@ export async function rutasAdmin(app: FastifyInstance) {
     );
     if (!actual) return reply.code(404).send(error(404, 'PARAMETRO_NO_EXISTE', 'El parámetro no existe.'));
 
-    const nuevo = parseo.data.valor.trim();
+    let nuevo = parseo.data.valor.trim();
     // Validación por tipo: un IGV de "abc" no puede llegar a la base.
     if (actual.tipo === 'porcentaje' || actual.tipo === 'numero') {
       const n = Number(nuevo.replace(',', '.'));
@@ -68,6 +68,7 @@ export async function rutasAdmin(app: FastifyInstance) {
       if (actual.tipo === 'porcentaje' && (n < 0 || n > 1)) {
         return reply.code(422).send(error(422, 'PORCENTAJE_FUERA_DE_RANGO', 'El porcentaje debe estar entre 0 y 1 (0.18 = 18 %).'));
       }
+      nuevo = nuevo.replace(',', '.'); // «0,18» se acepta, pero se guarda como número: la base lo lee con punto
     }
     if (clave === 'hora_corte_mismo_dia' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(nuevo)) {
       return reply.code(422).send(error(422, 'VALOR_INVALIDO', 'Usa el formato HH:MM de 24 horas, por ejemplo 03:00.'));

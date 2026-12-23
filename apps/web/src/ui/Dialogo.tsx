@@ -31,7 +31,8 @@ export function Dialogo({ abierto, titulo, descripcion, children, onCerrar, acci
     // Si el contenido ya enfocó algo (autoFocus), se respeta.
     const t = setTimeout(() => {
       const v = ventana.current;
-      if (v && !v.contains(document.activeElement)) v.querySelector<HTMLElement>(`.dialogo__cuerpo :is(${CAMPOS})`)?.focus();
+      // Sin campos, el teclado queda en la ventana: así Escape la cierra.
+      if (v && !v.contains(document.activeElement)) (v.querySelector<HTMLElement>(`.dialogo__cuerpo :is(${CAMPOS})`) ?? v.parentElement)?.focus();
     }, 0);
     return () => clearTimeout(t);
   }, [abierto]);

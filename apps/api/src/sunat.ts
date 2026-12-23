@@ -18,7 +18,7 @@ export interface Resultado { estado: 'ACEPTADO' | 'RECHAZADO' | 'PENDIENTE'; cod
 interface Fila {
   id: string; tipo: string; codigo_sunat: string; serie: string; numero: number; fecha_emision: string;
   cliente_tipo_doc: string; cliente_nro_doc: string; cliente_nombre: string; cliente_direccion: string;
-  op_gravada: string; op_exonerada: string; op_inafecta: string; op_gratuita: string; igv: string; total: string;
+  op_gravada: string; op_exonerada: string; op_inafecta: string; op_gratuita: string; igv: string; igv_tasa: string; total: string;
   motivo: string; ref_tipo: string | null; ref_serie: string | null; ref_numero: number | null; venta_id: string;
 }
 interface Linea { producto: string; codigo: string | null; cantidad: string; precio_con_igv: string; descuento: string; afectacion_igv: string }
@@ -26,7 +26,7 @@ interface Linea { producto: string; codigo: string | null; cantidad: string; pre
 async function datos(id: string) {
   const c = await uno<Fila>(
     `SELECT c.id, c.tipo, c.codigo_sunat, c.serie, c.numero, c.fecha_emision::text, c.cliente_tipo_doc, c.cliente_nro_doc, c.cliente_nombre, c.cliente_direccion,
-            c.op_gravada, c.op_exonerada, c.op_inafecta, c.op_gratuita, c.igv, c.total, c.motivo, c.venta_id,
+            c.op_gravada, c.op_exonerada, c.op_inafecta, c.op_gratuita, c.igv, c.igv_tasa, c.total, c.motivo, c.venta_id,
             r.codigo_sunat AS ref_tipo, r.serie AS ref_serie, r.numero AS ref_numero
        FROM core.comprobante c LEFT JOIN core.comprobante r ON r.id = c.referencia_id WHERE c.id = $1`, [id]);
   if (!c) throw new Error('Comprobante inexistente');
@@ -52,7 +52,7 @@ async function nubefact(id: string, url: string, token: string): Promise<Resulta
   const items = lineas.map((l) => {
     const cant = num(l.cantidad), bruto = num(l.precio_con_igv) * cant - num(l.descuento);
     const grav = l.afectacion_igv === '10';
-    const sub = grav ? bruto / 1.18 : bruto;
+    const sub = grav ? bruto / (1 + num(c.igv_tasa)) : bruto;
     return {
       unidad_de_medida: 'NIU', codigo: l.codigo ?? '', descripcion: l.producto, cantidad: cant,
       valor_unitario: +(sub / cant).toFixed(10), precio_unitario: +(bruto / cant).toFixed(10), descuento: '',
@@ -64,7 +64,7 @@ async function nubefact(id: string, url: string, token: string): Promise<Resulta
     operacion: 'generar_comprobante', tipo_de_comprobante: tipo, serie: c.serie, numero: c.numero, sunat_transaction: 1,
     cliente_tipo_de_documento: docCliente[c.cliente_tipo_doc] ?? '-', cliente_numero_de_documento: c.cliente_nro_doc || '00000000',
     cliente_denominacion: c.cliente_nombre, cliente_direccion: c.cliente_direccion, fecha_de_emision: c.fecha_emision.split('-').reverse().join('-'),
-    moneda: 1, porcentaje_de_igv: 18, total_gravada: num(c.op_gravada) || '', total_exonerada: num(c.op_exonerada) || '', total_inafecta: num(c.op_inafecta) || '',
+    moneda: 1, porcentaje_de_igv: +(num(c.igv_tasa) * 100).toFixed(2), total_gravada: num(c.op_gravada) || '', total_exonerada: num(c.op_exonerada) || '', total_inafecta: num(c.op_inafecta) || '',
     total_igv: num(c.igv), total: num(c.total), enviar_automaticamente_a_la_sunat: true, enviar_automaticamente_al_cliente: false, items,
     ...(tipo === 3 ? { documento_que_se_modifica_tipo: c.ref_tipo === '01' ? 1 : 2, documento_que_se_modifica_serie: c.ref_serie,
       documento_que_se_modifica_numero: c.ref_numero, tipo_de_nota_de_credito: 1, observaciones: c.motivo } : {}),

@@ -22,7 +22,6 @@ import { consultarDocumento, estadoRuc } from '../consultas.js';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
-const IGV = 0.18;
 const fallo = (status: number, codigo: string, mensaje: string) => Object.assign(new Error(mensaje), { status, codigo });
 async function responder<T>(reply: FastifyReply, fn: () => Promise<T>) {
   try { return await fn(); } catch (e) {
@@ -85,7 +84,7 @@ async function siguienteNumero(c: Cliente, agenciaId: string, tipo: string) {
   return { serie: s.serie, numero: s.correlativo };
 }
 /** Totales SUNAT de un conjunto de líneas (precio con IGV, descuento en monto). */
-function totales(lineas: Array<{ bruto: number; afectacion: string }>, gratuita: boolean) {
+function totales(lineas: Array<{ bruto: number; afectacion: string }>, gratuita: boolean, IGV: number) {
   let gravada = 0, exonerada = 0, inafecta = 0, igv = 0;
   for (const l of lineas) {
     if (l.afectacion === '10') { const base = l.bruto / (1 + IGV); gravada += base; igv += l.bruto - base; }
@@ -102,18 +101,24 @@ export async function rutasPos(app: FastifyInstance) {
   // Productos con su imagen, precio y stock vigente en el almacén de la agencia (búsqueda por nombre, código o barras).
   app.get('/pos/catalogo', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'pos.vender')) return;
-    const { q: texto = '' } = req.query as { q?: string };
+    const { q: texto = '', pagina, tam } = req.query as { q?: string; pagina?: string; tam?: string };
     const t = String(texto).trim().toLowerCase().slice(0, 60);
+    // Con «pagina» responde { filas, total }; sin ella, la lista corta de siempre.
+    const limite = pagina ? Math.min(100, Math.max(1, Math.trunc(Number(tam)) || 25)) : 200;
+    const salto = pagina ? (Math.min(100_000, Math.max(1, Math.trunc(Number(pagina)) || 1)) - 1) * limite : 0;
+    const donde = `p.estado = 'ACTIVO' AND p.insumo_id IS NULL
+          AND ($1 = '' OR lower(p.nombre) LIKE '%' || $1 || '%' OR lower(p.codigo) = $1 OR lower(coalesce(p.sku, '')) = $1 OR lower(p.marca) LIKE '%' || $1 || '%')`;
     const filas = await q<Record<string, string>>(
       `SELECT p.id, p.codigo, p.sku, p.nombre, p.marca, p.laboratorio, p.tipo, p.afectacion_igv AS "afectacionIgv", p.requiere_receta AS "requiereReceta",
               p.precio_con_igv AS precio, p.imagen_id AS "imagenId", c.nombre AS categoria,
               coalesce((SELECT sum(l.saldo) FROM core.lote_producto l JOIN core.almacen a ON a.id = l.almacen_id
                          WHERE l.producto_id = p.id AND a.agencia_id::text = $2 AND a.tipo = 'PRODUCTOS' AND l.saldo > 0 AND (l.vence_en IS NULL OR l.vence_en >= core.hoy_lima())), 0) AS stock
          FROM core.producto p LEFT JOIN core.categoria c ON c.id = p.categoria_id
-        WHERE p.estado = 'ACTIVO' AND p.insumo_id IS NULL
-          AND ($1 = '' OR lower(p.nombre) LIKE '%' || $1 || '%' OR lower(p.codigo) = $1 OR lower(coalesce(p.sku, '')) = $1 OR lower(p.marca) LIKE '%' || $1 || '%')
-        ORDER BY p.nombre LIMIT 200`, [t, req.usuario!.agenciaId]);
-    return filas.map((f) => ({ ...f, precio: num(f.precio), stock: num(f.stock), imagenUrl: f.imagenId ? `/archivos/${f.imagenId}` : null }));
+        WHERE ${donde}
+        ORDER BY (lower(p.codigo) = $1 OR lower(coalesce(p.sku, '')) = $1) DESC, p.nombre, p.id LIMIT $3 OFFSET $4`, [t, req.usuario!.agenciaId, limite, salto]);
+    const lista = filas.map((f) => ({ ...f, precio: num(f.precio), stock: num(f.stock), imagenUrl: f.imagenId ? `/archivos/${f.imagenId}` : null }));
+    if (!pagina) return lista;
+    return { filas: lista, total: num((await uno<{ n: string }>(`SELECT count(*) AS n FROM core.producto p WHERE ${donde}`, [t]))?.n ?? '0') };
   });
 
   // Recetas registradas y sin cobrar en la agencia (de un paciente, si se indica).
@@ -148,7 +153,8 @@ export async function rutasPos(app: FastifyInstance) {
     // Datos del cliente según el comprobante (RF-25).
     const cli = d.cliente;
     const params = Object.fromEntries((await q<{ clave: string; valor: string }>(
-      "SELECT clave, valor FROM core.parametro WHERE clave IN ('boleta_monto_identificacion','factura_exigir_ruc_activo','descuento_maximo')")).map((x) => [x.clave, x.valor]));
+      "SELECT clave, valor FROM core.parametro WHERE clave IN ('boleta_monto_identificacion','factura_exigir_ruc_activo','descuento_maximo','igv')")).map((x) => [x.clave, x.valor]));
+    const IGV = num(params.igv ?? '0.18');
     if (d.comprobante === 'FACTURA') {
       if (cli.tipoDoc !== 'RUC' || !docValido('RUC', cli.numero)) return reply.code(422).send(error(422, 'RUC_INVALIDO', 'La factura exige un RUC válido.'));
       if (!cli.nombre || !cli.direccion) return reply.code(422).send(error(422, 'DATOS_CLIENTE', 'La factura exige razón social y dirección.'));
@@ -245,7 +251,7 @@ export async function rutasPos(app: FastifyInstance) {
             throw fallo(403, 'DESCUENTO_NO_AUTORIZADO', `${f.nombre}: el descuento supera el ${Math.round(descMax * 100)} % permitido; requiere a un usuario con descuentos.aprobar.`);
           }
         }
-        const t = totales(filas.map((f) => ({ bruto: f.bruto, afectacion: f.afectacion })), cortesia);
+        const t = totales(filas.map((f) => ({ bruto: f.bruto, afectacion: f.afectacion })), cortesia, IGV);
         const totalVenta = r2(filas.reduce((s, f) => s + f.bruto, 0));
         if (d.comprobante === 'BOLETA' && totalVenta >= num(params.boleta_monto_identificacion ?? '700') && !['DNI', 'CE', 'RUC'].includes(cli.tipoDoc)) {
           throw fallo(422, 'BOLETA_SIN_DOCUMENTO', `Desde S/ ${params.boleta_monto_identificacion ?? 700} la boleta exige el documento del cliente.`);
@@ -339,11 +345,11 @@ export async function rutasPos(app: FastifyInstance) {
         const electronico = Boolean(CODIGO_SUNAT[d.comprobante]);
         const comp = (await c.query<{ id: string }>(
           `INSERT INTO core.comprobante (venta_id, agencia_id, tipo, codigo_sunat, serie, numero, cliente_tipo_doc, cliente_nro_doc, cliente_nombre, cliente_direccion,
-             op_gravada, op_exonerada, op_inafecta, op_gratuita, igv, total, estado_sunat, emitido_por)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
+             op_gravada, op_exonerada, op_inafecta, op_gratuita, igv, total, estado_sunat, emitido_por, igv_tasa)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
           [venta.id, u.agenciaId, d.comprobante, CODIGO_SUNAT[d.comprobante], numeracion.serie, numeracion.numero, SUNAT_DOC[cli.tipoDoc], cli.numero,
             cli.tipoDoc === '-' ? 'CLIENTES VARIOS' : cli.nombre.toUpperCase(), cli.direccion, t.gravada, t.exonerada, t.inafecta, t.gratuita, t.igv, t.total,
-            electronico ? 'PENDIENTE' : 'NO_APLICA', u.id])).rows[0];
+            electronico ? 'PENDIENTE' : 'NO_APLICA', u.id, IGV])).rows[0];
         if (d.recetaId) await c.query("UPDATE core.receta_medica SET estado = 'ATENDIDA' WHERE id = $1 AND estado = 'REGISTRADA'", [d.recetaId]);
         if (d.cotizacionId) {
           // RF-27: la cotización vigente de esta agencia queda convertida en esta venta (una sola vez).
@@ -380,7 +386,7 @@ export async function rutasPos(app: FastifyInstance) {
         if (v.estado !== 'CONFIRMADA') throw fallo(409, 'YA_ANULADA', 'La venta ya está anulada.');
         if (v.agencia_id !== u.agenciaId && !u.permisos.has('agencias.consolidado')) throw fallo(403, 'SIN_ACCESO_AGENCIA', 'La venta es de otra agencia.');
         const comp = (await c.query<{ id: string; tipo: string; estado_sunat: string; cliente_tipo_doc: string; cliente_nro_doc: string; cliente_nombre: string; cliente_direccion: string;
-          op_gravada: string; op_exonerada: string; op_inafecta: string; op_gratuita: string; igv: string; total: string }>(
+          op_gravada: string; op_exonerada: string; op_inafecta: string; op_gratuita: string; igv: string; igv_tasa: string; total: string }>(
           "SELECT * FROM core.comprobante WHERE venta_id = $1 AND tipo NOT LIKE 'NC_%' AND estado <> 'ANULADO' ORDER BY creado_en DESC LIMIT 1 FOR UPDATE", [id])).rows[0];
         const pagos = (await c.query<{ medio: string; monto: string; referencia: string }>('SELECT medio, monto, referencia FROM core.venta_pago WHERE venta_id = $1', [id])).rows;
         const turno = await turnoAbierto(c, u.id, v.agencia_id);
@@ -415,10 +421,10 @@ export async function rutasPos(app: FastifyInstance) {
           const n = await siguienteNumero(c, v.agencia_id, tipoNc);
           nc = (await c.query<{ id: string }>(
             `INSERT INTO core.comprobante (venta_id, agencia_id, tipo, codigo_sunat, serie, numero, cliente_tipo_doc, cliente_nro_doc, cliente_nombre, cliente_direccion,
-               op_gravada, op_exonerada, op_inafecta, op_gratuita, igv, total, referencia_id, motivo, estado_sunat, emitido_por)
-             VALUES ($1,$2,$3,'07',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'PENDIENTE',$18) RETURNING id`,
+               op_gravada, op_exonerada, op_inafecta, op_gratuita, igv, total, referencia_id, motivo, estado_sunat, emitido_por, igv_tasa)
+             VALUES ($1,$2,$3,'07',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'PENDIENTE',$18,$19) RETURNING id`,
             [id, v.agencia_id, tipoNc, n.serie, n.numero, comp.cliente_tipo_doc, comp.cliente_nro_doc, comp.cliente_nombre, comp.cliente_direccion,
-              comp.op_gravada, comp.op_exonerada, comp.op_inafecta, comp.op_gratuita, comp.igv, comp.total, comp.id, `01 · Anulación de la operación: ${p.data.motivo}`, u.id])).rows[0].id;
+              comp.op_gravada, comp.op_exonerada, comp.op_inafecta, comp.op_gratuita, comp.igv, comp.total, comp.id, `01 · Anulación de la operación: ${p.data.motivo}`, u.id, comp.igv_tasa])).rows[0].id;
         } else if (comp) {
           await c.query("UPDATE core.comprobante SET estado = 'ANULADO', motivo = $2, actualizado_en = now() WHERE id = $1", [comp.id, p.data.motivo]);
         }
@@ -471,7 +477,7 @@ export async function rutasPos(app: FastifyInstance) {
       sunatMensaje: c.sunat_mensaje, hash: c.hash, enlacePdf: c.enlace_pdf, motivo: c.motivo, referencia: c.ref_serie ? `${c.ref_serie}-${c.ref_numero}` : null,
       emisor: { nombre: c.negocio, ruc: c.ruc, direccion: c.agencia_direccion || c.negocio_direccion, agencia: c.agencia, establecimiento: c.establecimiento },
       cliente: { tipoDoc: c.cliente_tipo_doc, numero: c.cliente_nro_doc, nombre: c.cliente_nombre, direccion: c.cliente_direccion }, paciente: c.paciente,
-      totales: { gravada: num(c.op_gravada), exonerada: num(c.op_exonerada), inafecta: num(c.op_inafecta), gratuita: num(c.op_gratuita), igv: num(c.igv), total: num(c.total) },
+      totales: { gravada: num(c.op_gravada), exonerada: num(c.op_exonerada), inafecta: num(c.op_inafecta), gratuita: num(c.op_gratuita), igv: num(c.igv), igvTasa: num(c.igv_tasa), total: num(c.total) },
       lineas: lineas.map((l) => ({ producto: l.producto, cantidad: num(l.cantidad), precio: num(l.precio), descuento: num(l.descuento), afectacion: l.afectacion })),
       pagos: pagos.map((p) => ({ medio: p.medio, monto: num(p.monto), referencia: p.referencia })), venta: c.venta, ventaId: c.venta_id, estadoVenta: c.estado_venta,
       emitidoPor: c.emitido_por_nombre, qr,
@@ -509,18 +515,18 @@ export async function rutasPos(app: FastifyInstance) {
         if (!ventaDe) throw fallo(404, 'NO_ENCONTRADO', 'El comprobante no existe.');
         const ve = (await c.query<{ estado: string }>('SELECT estado FROM core.venta WHERE id = $1 FOR UPDATE', [ventaDe.venta_id])).rows[0];
         if (ve?.estado !== 'CONFIRMADA') throw fallo(409, 'VENTA_ANULADA', 'La venta está anulada: no se emite comprobante.');
-        const nota = (await c.query<{ venta_id: string; agencia_id: string; tipo: string; estado: string; op_gravada: string; op_exonerada: string; op_inafecta: string; igv: string; total: string }>(
-          'SELECT venta_id, agencia_id, tipo, estado, op_gravada, op_exonerada, op_inafecta, igv, total FROM core.comprobante WHERE id = $1 FOR UPDATE', [id])).rows[0];
+        const nota = (await c.query<{ venta_id: string; agencia_id: string; tipo: string; estado: string; op_gravada: string; op_exonerada: string; op_inafecta: string; igv: string; igv_tasa: string; total: string }>(
+          'SELECT venta_id, agencia_id, tipo, estado, op_gravada, op_exonerada, op_inafecta, igv, igv_tasa, total FROM core.comprobante WHERE id = $1 FOR UPDATE', [id])).rows[0];
         if (!nota) throw fallo(404, 'NO_ENCONTRADO', 'El comprobante no existe.');
         if (nota.tipo !== 'NOTA_PEDIDO' || nota.estado !== 'EMITIDO') throw fallo(409, 'NO_CONVERTIBLE', 'Solo se convierte una nota de pedido vigente.');
         if (nota.agencia_id !== u.agenciaId) throw fallo(403, 'SIN_ACCESO_AGENCIA', 'La nota de pedido es de otra agencia.');
         const n = await siguienteNumero(c, nota.agencia_id, p.data.tipo);
         const nuevo = (await c.query<{ id: string }>(
           `INSERT INTO core.comprobante (venta_id, agencia_id, tipo, codigo_sunat, serie, numero, cliente_tipo_doc, cliente_nro_doc, cliente_nombre, cliente_direccion,
-             op_gravada, op_exonerada, op_inafecta, igv, total, referencia_id, estado_sunat, emitido_por)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'PENDIENTE',$17) RETURNING id`,
+             op_gravada, op_exonerada, op_inafecta, igv, total, referencia_id, estado_sunat, emitido_por, igv_tasa)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'PENDIENTE',$17,$18) RETURNING id`,
           [nota.venta_id, nota.agencia_id, p.data.tipo, CODIGO_SUNAT[p.data.tipo], n.serie, n.numero, SUNAT_DOC[cli.tipoDoc], cli.numero,
-            cli.tipoDoc === '-' ? 'CLIENTES VARIOS' : cli.nombre.toUpperCase(), cli.direccion, nota.op_gravada, nota.op_exonerada, nota.op_inafecta, nota.igv, nota.total, id, u.id])).rows[0];
+            cli.tipoDoc === '-' ? 'CLIENTES VARIOS' : cli.nombre.toUpperCase(), cli.direccion, nota.op_gravada, nota.op_exonerada, nota.op_inafecta, nota.igv, nota.total, id, u.id, nota.igv_tasa])).rows[0];
         await c.query("UPDATE core.comprobante SET estado = 'CONVERTIDO', actualizado_en = now() WHERE id = $1", [id]);
         await c.query('UPDATE core.venta SET comprobante_tipo = $2, serie = $3, correlativo = $4 WHERE id = $1', [nota.venta_id, p.data.tipo, n.serie, n.numero]);
         return { id: nuevo.id, serie: n.serie, numero: n.numero };
