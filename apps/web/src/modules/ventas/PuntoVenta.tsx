@@ -148,7 +148,7 @@ export function PuntoVenta() {
     const cotizada = cot?.lineas.find((x) => x.formulaId === p.formulaId);
     const lista = p.precioSugerido ? Number(p.precioSugerido) : 0;
     const neto = cotizada ? r2(cotizada.precio - cotizada.descuento / cotizada.cantidad) : null;
-    setLineas((l) => [...l, { clave: p.id, preparacionId: p.id, nombre: p.formula, detalle: `${p.codigo} · ${p.paciente ?? ''} · ${p.receta ?? ''}`, precio: lista || (neto ?? (p.precioOrden ? Number(p.precioOrden) : 0)),
+    setLineas((l) => l.some((x) => x.preparacionId === p.id) ? l : [...l, { clave: p.id, preparacionId: p.id, nombre: p.formula, detalle: `${p.codigo} · ${p.paciente ?? ''} · ${p.receta ?? ''}`, precio: lista || (neto ?? (p.precioOrden ? Number(p.precioOrden) : 0)),
       precioEditable: !p.precioSugerido, cantidad: 1, max: 1, descuento: lista && neto !== null ? Math.max(0, r2(lista - neto)) : 0, afectacion: p.afectacionIgv, recetaId: p.recetaId, pacienteId: p.pacienteId, medicoId: p.medicoId }]);
   };
   // Lector de código de barras: escribe el código y Enter.

@@ -263,6 +263,9 @@ test('venta mixta: producto + preparación verificada de la receta; la preparaci
   assert.ok(lista.b.some((p) => p.id === prep), 'aparece en el POS para ese paciente');
   const sinPrecio = await pedir(ven, 'POST', '/pos/ventas', boleta([{ preparacionId: prep, cantidad: 1 }], [{ medio: 'EFECTIVO', monto: 50 }], { recetaId: rec.id }));
   assert.equal(sinPrecio.b.codigo, 'SIN_PRECIO', 'una fórmula sin producto pide precio');
+  const doble = await pedir(ven, 'POST', '/pos/ventas', boleta([{ preparacionId: prep, cantidad: 1, precio: 45 }, { preparacionId: prep, cantidad: 1, precio: 45 }], [{ medio: 'EFECTIVO', monto: 90 }]));
+  assert.equal(doble.s, 422, 'la misma receta dos veces');
+  assert.match(JSON.stringify(doble.b), /repetida/);
   const v = await pedir(ven, 'POST', '/pos/ventas', boleta([{ preparacionId: prep, cantidad: 1, precio: 45 }, { productoId: crema, cantidad: 1 }],
     [{ medio: 'EFECTIVO', monto: 65 }], { recetaId: rec.id }));
   assert.equal(v.s, 201, JSON.stringify(v.b));

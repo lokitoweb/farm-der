@@ -223,7 +223,8 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
             <tr key={p.id} className={ya ? '' : 'is-clickable'} tabIndex={0} onClick={() => !ya && agregar(p)} onKeyDown={alTeclear(() => !ya && agregar(p))}>
               <td><b>{p.formula}</b><small className="rx__extra">{p.codigo} · {p.paciente}{p.estado === 'PREPARADA' ? ' · por aprobar' : ''}</small></td>
               <td className="t-right t-nowrap">{p.precioSugerido || p.precioOrden ? money(Number(p.precioSugerido || p.precioOrden)) : 'precio a indicar'}</td>
-              <td className="t-right t-nowrap">{ya ? <Insignia tono="ok">En la venta</Insignia> : <>
+              {/* La fila también agrega: sin esto, un clic en el botón contaba dos veces. */}
+              <td className="t-right t-nowrap" onClick={(e) => e.stopPropagation()}>{ya ? <Insignia tono="ok">En la venta</Insignia> : <>
                 <Boton size="sm" variant="ghost" title="Quitar una receta mal digitada" onClick={() => { setErrDlg(null); setMotivo(''); setDescartar(p); }}>Descartar</Boton><Boton size="sm" icono="plus" onClick={() => agregar(p)}>Agregar</Boton></>}</td>
             </tr>); })}</tbody></table></div>
         </>)}

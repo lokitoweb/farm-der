@@ -54,7 +54,8 @@ const Venta = z.object({
     precio: z.number().min(0).max(1_000_000).optional(),      // solo preparaciones sin producto de catálogo
     descuento: z.number().min(0).max(1_000_000).default(0),     // monto en S/ sobre la línea
   }).refine((l) => Boolean(l.productoId) !== Boolean(l.preparacionId), { message: 'Cada línea es un producto o una preparación' }))
-    .min(1, 'El carrito está vacío').max(100),
+    .min(1, 'El carrito está vacío').max(100)
+    .refine((l) => { const p = l.flatMap((x) => x.preparacionId ?? []); return new Set(p).size === p.length; }, { message: 'Una receta está repetida en la venta: quita la que sobra' }),
   pagos: z.array(z.object({
     medio: z.string().trim().toUpperCase().max(20),
     monto: z.number().positive().max(1_000_000),
