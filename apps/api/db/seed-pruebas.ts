@@ -675,6 +675,7 @@ async function main() {
       ON CONFLICT DO NOTHING`);
     // Parámetros de Dermofarm (migraciones 093 a 095): esta semilla reinicia la tabla con los suyos.
     await c.query(`INSERT INTO core.parametro (clave, valor, tipo, descripcion) VALUES
+      ('igv_activo', 'true', 'booleano', 'Las ventas llevan IGV (incluido en el precio)'),
       ('receta_vigencia_dias', '30', 'numero', 'Vigencia de la receta'), ('preparacion_mano_obra', '0', 'numero', 'Mano de obra por preparación'),
       ('etiqueta_mostrar_telefono', 'false', 'booleano', 'Teléfono en la etiqueta'), ('etiqueta_ancho_mm', '80', 'numero', 'Ancho de etiqueta'),
       ('etiqueta_alto_mm', '45', 'numero', 'Alto de etiqueta'), ('preparacion_tolerancia_consumo', '0.10', 'porcentaje', 'Tolerancia de consumo'),
