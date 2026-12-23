@@ -265,6 +265,9 @@ export function PuntoVenta() {
           <RecetaPos q={qPac} setQ={setQPac} paciente={paciente} setPaciente={setPaciente} preps={preps} enCarrito={lineas.flatMap((l) => (l.preparacionId ? [l.preparacionId] : []))}
             agregar={agregarPrep} recargar={cargarPreps} />
         )}
+        {/* En una sola columna la venta queda debajo de la lista: este botón la tiene siempre a mano. */}
+        {lineas.length > 0 && <button type="button" className="pos__ver" onClick={() => document.querySelector('.pos__carrito')?.scrollIntoView({ behavior: 'smooth' })}>
+          <span>Ver venta · {lineas.length} {lineas.length === 1 ? 'ítem' : 'ítems'}</span><b>{money(cortesia ? 0 : total)}</b><Icon name="down" size={16} /></button>}
       </section>
 
       <aside className="pos__carrito">

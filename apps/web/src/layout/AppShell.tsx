@@ -90,6 +90,8 @@ export function AppShell() {
         </div>
       </aside>
 
+      {menuMovil && <button type="button" className="sidebar__velo" aria-label="Cerrar menú" onClick={() => setMenuMovil(false)} />}
+
       <div className="main">
         <header className="topbar">
           <div className="topbar__left">

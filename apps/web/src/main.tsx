@@ -11,10 +11,12 @@ import './styles/app.css';
 import { leerConfigPublica } from '@/core/api';
 import { ConfirmarHost } from '@/ui/Confirmar';
 import { activarTecladoEscritorio } from '@/ui/teclado';
+import { activarFichas } from '@/ui/fichas';
 
 // Los colores de la marca (Configuración → Marca) se aplican desde el arranque, en todas las pantallas.
 void leerConfigPublica().catch(() => {});
 activarTecladoEscritorio();
+activarFichas();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
