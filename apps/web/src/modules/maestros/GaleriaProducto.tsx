@@ -27,11 +27,11 @@ export function GaleriaProducto({ producto, edita, onCerrar }: { producto: { id:
   return (
     <Dialogo abierto titulo={`Imágenes · ${producto.nombre}`} descripcion="JPG, PNG o WEBP; se optimizan antes de subir. La principal (★) se muestra en el catálogo y en el punto de venta."
       onCerrar={onCerrar} acciones={<>
-        {edita && <><input ref={input} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void subir(e.target.files); e.target.value = ''; }} />
+        {edita && <><input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { void subir(e.target.files); e.target.value = ''; }} />
           <Boton icono="plus" disabled={trabajando || (imgs?.length ?? 0) >= 8} onClick={() => input.current?.click()}>{trabajando ? 'Subiendo…' : 'Agregar imágenes'}</Boton></>}
         <Boton variant="primary" onClick={onCerrar}>Listo</Boton></>}>
       {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
-      {imgs === null ? <p className="t-muted">Cargando…</p> : imgs.length === 0 ? <p className="t-muted">Este producto aún no tiene imágenes.</p> : (
+      {imgs === null ? <p className="t-muted">Cargando…</p> : imgs.length === 0 ? <p className="t-muted">Este producto aún no tiene imágenes.{edita && ' Pulsa «Agregar imágenes» y elige la foto de tu computadora o celular.'}</p> : (
         <ul className="galeria">
           {imgs.map((i) => (
             <li key={i.id} className={`galeria__item ${i.principal ? 'is-principal' : ''}`}>

@@ -208,7 +208,7 @@ export function Productos() {
         } : undefined}
         editar={edita ? async (id, d) => { await api(`/productos/${id}`, { method: 'PATCH', body: aGuardar(d) }); await refrescarDatos(); } : undefined}
         accionesFila={[
-          { etiqueta: 'Imágenes', icono: 'eye', onClick: (f) => setGaleria({ id: String(f.id), nombre: String(f.nombre) }) },
+          { etiqueta: 'Imágenes', icono: 'camera', onClick: (f) => setGaleria({ id: String(f.id), nombre: String(f.nombre) }) },
           ...(edita ? [{ etiqueta: 'Ajustar precio', icono: 'tag', visible: (f) => verCosto && !f.insumoId, onClick: (f) => setAjustar(dataset.productos.find((p) => p.id === f.id) ?? null) },
           { etiqueta: (f: Reg) => (f.estado === 'ACTIVO' ? 'Anular' : 'Reactivar'), icono: (f: Reg) => (f.estado === 'ACTIVO' ? 'close' : 'sync') as 'close' | 'sync', peligro: (f: Reg) => f.estado === 'ACTIVO', onClick: (f: Reg) => void cambiarEstado(f) },
         ] : []) as AccionFila[]]}
@@ -216,9 +216,12 @@ export function Productos() {
         campos={[
           campoCodigo('P001'),
           { key: 'nombre', label: 'Nombre', requerido: true, max: 120 },
+          { key: 'a-imagenes', label: 'Imágenes del producto', tipo: 'accion', icono: 'camera', texto: 'Subir o ver imágenes', ancho: true,
+            alClic: (f) => setGaleria({ id: String(f.id), nombre: String(f.nombre) }),
+            ayuda: 'Hasta 8; la principal se ve en el catálogo y el punto de venta. Si es un producto nuevo o cambiaste algún dato, guárdalo primero.' },
           { key: 'categoriaId', label: 'Categoría', tipo: 'select', opciones: cats },
           { key: 'estado', label: 'Estado', tipo: 'select', opciones: ESTADOS },
-          { key: 's-farmacia', label: 'Datos de farmacia', tipo: 'seccion', ayuda: 'Las imágenes se administran con «Imágenes» en la fila del producto (hasta 8; la principal se ve en el catálogo y el punto de venta).' },
+          { key: 's-farmacia', label: 'Datos de farmacia', tipo: 'seccion' },
           { key: 'tipo', label: 'Tipo de producto', tipo: 'select', opciones: [{ valor: 'TERMINADO', texto: 'Terminado (comprado al proveedor)' }, { valor: 'ELABORADO', texto: 'Elaborado (se produce con una fórmula)' }] },
           { key: 'marca', label: 'Marca', max: 80 },
           { key: 'laboratorio', label: 'Laboratorio', max: 80 },

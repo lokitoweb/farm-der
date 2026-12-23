@@ -182,9 +182,9 @@ export function DetallePreparacion({ det, verCosto, igv, onCambio, onCerrar }: {
             ) : <div className="acciones-fila acciones-fila--campo" style={{ marginTop: 10 }}>
               <label className="field field--fijo"><span className="field__label">Copias</span>
                 <input className="field__input" style={{ width: 80 }} type="number" min="1" max="500" value={copias} onChange={(e) => setCopias(e.target.value)} /></label>
-              {yaImpresa && <label className="field"><span className="field__label">Motivo de la reimpresión</span>
-                <input className="field__input" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Mínimo 5 caracteres" /></label>}
-              <Boton variant="primary" icono="download" disabled={trabajando || (yaImpresa && (!puede('etiquetas.reimprimir') || motivo.trim().length < 5))} onClick={() => void imprimir()}>
+              {yaImpresa && <label className="field"><span className="field__label">Motivo de la reimpresión (opcional)</span>
+                <input className="field__input" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. Se manchó" /></label>}
+              <Boton variant="primary" icono="download" disabled={trabajando || (yaImpresa && !puede('etiquetas.reimprimir'))} onClick={() => void imprimir()}>
                 {yaImpresa ? 'Reimprimir' : 'Imprimir'}</Boton>
             </div>}
             {det.impresiones.length > 0 && <p className="field__ayuda">{det.impresiones.map((i) => `${fechaHora(i.impresoEn)} · ${i.usuario} · ${i.copias} copia(s)${i.motivo ? ` · ${i.motivo}` : ''}`).join(' | ')}</p>}

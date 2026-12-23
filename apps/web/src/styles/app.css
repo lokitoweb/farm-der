@@ -2355,6 +2355,7 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 
 /* Barra superior: empresa, agencia y estado de conexión con el mismo alto, borde y esquinas. */
 .topbar__right .chip, .topbar__right .selector-agencia__boton { height: 34px; padding: 0 12px; border-radius: 5px; border: 1px solid var(--dm-border-default); box-sizing: border-box; }
+@media (max-width: 640px) { .topbar__right .chip__txt { display: none; } .topbar__right .chip { padding: 0 9px; } .topbar__right, .selector-agencia { min-width: 0; } .selector-agencia__txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .selector-agencia__boton { max-width: 100%; } }
 
 /* Autocompletar: buscador con lista propia (ui/Autocompletar.tsx). */
 .auto { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; }
@@ -2572,14 +2573,18 @@ html[data-modo="oscuro"] :is(.btn--secondary, .field__input) { box-shadow: none;
 .pos-fila__img img { width: 100%; height: 100%; object-fit: contain; }
 .pos-fila__rx { padding: 0 6px; border-radius: 4px; font-size: .68rem; font-weight: 700; color: #fff; background: var(--dm-state-danger); }
 /* La misma lista en cuadros, con la imagen del producto (se sube en Maestros → Productos). */
-.pos__cuadros { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 10px; }
-.pos-cuadro { display: grid; grid-template-rows: 104px 1fr auto; gap: 8px; padding: 8px; text-align: left; background: var(--dm-surface-card); border: 1px solid var(--dm-border-subtle); border-radius: 6px; }
+.pos__cuadros { display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 10px; }
+.pos-cuadro__caja { position: relative; display: grid; }
+.pos-cuadro__foto { position: absolute; top: 7px; left: 7px; display: grid; place-items: center; width: 28px; height: 28px; color: var(--dm-primario); background: var(--dm-surface-card); border: 1px solid var(--dm-border-subtle); border-radius: 5px; }
+.pos-cuadro__foto:hover, .pos-cuadro__foto:focus-visible { outline: 0; border-color: var(--dm-primario); }
+.pos-cuadro { display: grid; grid-template-rows: auto 1fr auto; gap: 6px; padding: 0 0 8px; overflow: hidden; text-align: left; background: var(--dm-surface-card); border: 1px solid var(--dm-border-subtle); border-radius: 6px; }
 .pos-cuadro:hover { border-color: var(--dm-primario); }
 .pos-cuadro:focus-visible { outline: 0; border-color: var(--dm-primario); box-shadow: var(--dm-shadow-ring); }
 .pos-cuadro.is-agotado { opacity: .55; }
-.pos-cuadro__img { position: relative; display: grid; place-items: center; min-height: 0; border-radius: 4px; background: var(--dm-neutral-50); color: var(--dm-text-muted); overflow: hidden; }
-.pos-cuadro__img img { width: 100%; height: 100%; object-fit: contain; }
+.pos-cuadro__img { position: relative; display: grid; place-items: center; aspect-ratio: 1; background: var(--dm-neutral-50); color: var(--dm-text-muted); overflow: hidden; }
+.pos-cuadro__img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pos-cuadro__img .pos-fila__rx { position: absolute; top: 6px; right: 6px; }
+.pos-cuadro > b, .pos-cuadro__pie { padding-inline: 9px; }
 .pos-cuadro b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 2.5em; font-size: .8rem; font-weight: 600; line-height: 1.25; color: var(--dm-text-primary); }
 .pos-cuadro__pie { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .pos-cuadro__pie small { font-size: .72rem; color: var(--dm-text-muted); }

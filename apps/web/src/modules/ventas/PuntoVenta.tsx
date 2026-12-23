@@ -4,6 +4,7 @@ import { useApp } from '@/core/app-state';
 import { Boton, Insignia, Segmentado } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
+import { GaleriaProducto } from '@/modules/maestros/GaleriaProducto';
 import { money } from '@/core/format';
 import { alTeclear, RecetaPos, type PacientePos, type Prep } from './RecetaPos';
 import { edad } from '@/modules/atencion/comun';
@@ -35,6 +36,7 @@ export function PuntoVenta() {
   // Lista o cuadros con imagen: preferencia de cada computadora.
   const [forma, setForma] = useState<'lista' | 'cuadros'>(() => { try { return localStorage.getItem('dermofarm.pos.forma') === 'cuadros' ? 'cuadros' : 'lista'; } catch { return 'lista'; } });
   const cambiarForma = (f: 'lista' | 'cuadros') => { setForma(f); try { localStorage.setItem('dermofarm.pos.forma', f); } catch { /* sin almacenamiento */ } };
+  const [fotosDe, setFotosDe] = useState<Prod | null>(null);
   const [qPac, setQPac] = useState('');
   const [paciente, setPaciente] = useState<PacientePos | null>(null);
   const [prods, setProds] = useState<Prod[]>([]);
@@ -228,13 +230,17 @@ export function PuntoVenta() {
           <>
             <div className="pos__cuadros">
               {prods.map((p) => (
-                <button key={p.id} type="button" className={`pos-cuadro ${p.stock <= 0 ? 'is-agotado' : ''}`} onClick={() => agregar(p)}>
+                <div key={p.id} className="pos-cuadro__caja">
+                <button type="button" className={`pos-cuadro ${p.stock <= 0 ? 'is-agotado' : ''}`} onClick={() => agregar(p)}>
                   <span className="pos-cuadro__img">{p.imagenUrl ? <img src={urlApi(p.imagenUrl)} alt="" loading="lazy" /> : <Icon name={p.tipo === 'ELABORADO' ? 'flask' : 'capsule'} size={34} />}
                     {p.requiereReceta && <span className="pos-fila__rx" title="Requiere receta">Rx</span>}</span>
                   <b title={p.nombre}>{p.nombre}</b>
                   <span className="pos-cuadro__pie"><small>{p.stock > 0 ? `Stock ${p.stock}` : <span className="t-neg">Agotado</span>}</small><strong>{money(p.precio)}</strong></span>
-                </button>))}
+                </button>
+                {puede('maestros.editar') && <button type="button" className="pos-cuadro__foto" title="Subir o cambiar la foto" aria-label={`Foto de ${p.nombre}`} onClick={() => setFotosDe(p)}><Icon name="camera" size={15} /></button>}
+                </div>))}
             </div>
+            {fotosDe && <GaleriaProducto producto={fotosDe} edita onCerrar={() => { setFotosDe(null); api<Prod[]>(`/pos/catalogo?q=${encodeURIComponent(q.trim())}`).then(setProds).catch(() => {}); }} />}
             {prods.length === 0 && <p className="rx__vacio">Sin productos para esa búsqueda.</p>}
             {prods.length >= 200 && <p className="pos__tope">Se muestran los primeros 200: escribe para encontrar los demás.</p>}
           </>

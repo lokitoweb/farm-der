@@ -13,7 +13,7 @@ agencia (Configuración y Seguridad → Roles y permisos). Arriba a la derecha s
    - Al registrar, la etiqueta se abre sola. Si tu rol tiene «Aprobar recetas» (Roles y permisos → Recetas médicas) la imprimes en ese momento;
      si no, puedes cobrarla, pero la impresión y la entrega esperan a que alguien con ese permiso la apruebe o a la firma del Q.F.
    - ¿El médico no está en la lista? «Nuevo médico», ahí mismo en la receta: con su CMP y nombre queda guardado y elegido.
-   - **Lista** o **Cuadros**: los productos se ven en lista o en cuadros con su imagen (se sube en Maestros → Productos). Cada computadora recuerda su vista.
+   - **Lista** o **Cuadros**: los productos se ven en lista o en cuadros con su imagen (en Cuadros, el botón de la cámara la sube; también en Maestros → Productos, al abrir el producto). Cada computadora recuerda su vista.
    - Comprobante: Boleta (desde S/ 700 pide documento), Factura (RUC, razón social y dirección), Nota de pedido
      (interna, se convierte después) o Cortesía (solo con permiso).
    - Pago mixto: agrega medios; Yape, Plin, tarjeta y transferencia piden el número de operación.

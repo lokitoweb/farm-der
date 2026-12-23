@@ -655,7 +655,7 @@ async function main() {
       ON CONFLICT (id) DO NOTHING`);
     await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id) VALUES
       ('SUPERADMIN','produccion.verificar'), ('SUPERADMIN','etiquetas.reimprimir'), ('ADMINISTRADOR','etiquetas.reimprimir'),
-      ('SUPERADMIN','recetas_medicas.aprobar'), ('ADMINISTRADOR','recetas_medicas.aprobar'), ('VENDEDOR','recetas_medicas.aprobar')
+      ('SUPERADMIN','recetas_medicas.aprobar'), ('ADMINISTRADOR','recetas_medicas.aprobar'), ('VENDEDOR','recetas_medicas.aprobar'), ('VENDEDOR','etiquetas.reimprimir')
       ON CONFLICT DO NOTHING`);
     // Punto de venta, caja por turno y comprobantes (migración 095).
     await c.query(`INSERT INTO core.permiso (id, grupo, descripcion) VALUES

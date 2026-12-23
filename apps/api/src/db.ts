@@ -17,8 +17,11 @@ function nuevoPool(database: string, max: number) {
     password: process.env.PGPASSWORD ?? 'dermofarm_dev_2026',
     database,
     max,
+    // La matriz deja sus conexiones abiertas: abrirlas en frío, todas juntas al entrar, pasaba del límite con la máquina cargada.
+    min: database === BASE_MATRIZ ? max : 0,
+    keepAlive: true,
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 8_000,
+    connectionTimeoutMillis: 20_000,
     application_name: 'dermofarm-api',
     // Fechas del negocio en hora de Lima: current_date, ::date y los rangos de los reportes cuadran con el cierre del día.
     options: '-c TimeZone=America/Lima',
@@ -32,8 +35,8 @@ function nuevoPool(database: string, max: number) {
   return p;
 }
 
-/** Pool de la matriz. 25 conexiones cubren la operación con margen; PostgreSQL admite 100. */
-export const pool = nuevoPool(BASE_MATRIZ, Number(process.env.PGPOOL ?? 25));
+/** Pool de la matriz. 15 conexiones siempre abiertas cubren la operación con margen; PostgreSQL admite 100. */
+export const pool = nuevoPool(BASE_MATRIZ, Number(process.env.PGPOOL ?? 15));
 
 /* ------------------------------------------------------------------ */
 /*  Multiempresa: una base por empresa                                 */

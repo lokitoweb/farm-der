@@ -5,7 +5,7 @@ export type NombreIcono =
   | 'recipe' | 'shield' | 'chart' | 'report' | 'settings' | 'truck' | 'user'
   | 'search' | 'bell' | 'chevron' | 'plus' | 'up' | 'down' | 'check' | 'alert'
   | 'close' | 'filter' | 'download' | 'sync' | 'logout' | 'menu' | 'eye' | 'clock' | 'calendar' | 'spark' | 'panel' | 'trash' | 'ban' | 'edit' | 'tag'
-  | 'flask' | 'capsule' | 'store' | 'building' | 'drop' | 'mortar' | 'swap';
+  | 'flask' | 'capsule' | 'store' | 'building' | 'drop' | 'mortar' | 'swap' | 'camera';
 
 const D: Record<NombreIcono, string> = {
   home: 'M3 10.6 12 3.5l9 7.1V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -23,6 +23,7 @@ const D: Record<NombreIcono, string> = {
   settings: 'M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM19.4 13.5a7.7 7.7 0 0 0 0-3l1.8-1.3-1.9-3.3-2.1.9a7.6 7.6 0 0 0-2.6-1.5L14.2 3h-3.8l-.4 2.3a7.6 7.6 0 0 0-2.6 1.5l-2.1-.9L3.4 9.2l1.8 1.3a7.7 7.7 0 0 0 0 3l-1.8 1.3 1.9 3.3 2.1-.9a7.6 7.6 0 0 0 2.6 1.5l.4 2.3h3.8l.4-2.3a7.6 7.6 0 0 0 2.6-1.5l2.1.9 1.9-3.3z',
   truck: 'M3.5 6.5h10v9h-10zM13.5 9.5h3.6l3.4 3.2v2.8h-7zM7 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zM17.6 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2z',
   user: 'M12 11.5a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6zM4.8 20.5c.6-3.6 3.6-5.6 7.2-5.6s6.6 2 7.2 5.6',
+  camera: 'M4 7.5h3.5L9 5h6l1.5 2.5H20A1.5 1.5 0 0 1 21.5 9v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16.2 16.2 20.5 20.5',
   bell: 'M18 15.5V10a6 6 0 1 0-12 0v5.5L4.5 18h15zM9.8 21a2.3 2.3 0 0 0 4.4 0',
   chevron: 'M9 5.5 15.5 12 9 18.5',

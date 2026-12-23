@@ -147,7 +147,6 @@ test('etiqueta 80 × 45: campos del informe, QR de WhatsApp y reimpresión audit
   assert.deepEqual(e.b.tamano, { anchoMm: 80, altoMm: 45 });
   assert.equal((await pedir(prod, 'POST', `/preparaciones/${prepId}/etiqueta/impresiones`, { copias: 1 })).s, 201, 'primera impresión');
   assert.equal((await pedir(prod, 'POST', `/preparaciones/${prepId}/etiqueta/impresiones`, { copias: 1 })).s, 403, 'reimprimir requiere permiso');
-  assert.equal((await pedir(adm, 'POST', `/preparaciones/${prepId}/etiqueta/impresiones`, { copias: 1 })).s, 422, 'y motivo');
   assert.equal((await pedir(adm, 'POST', `/preparaciones/${prepId}/etiqueta/impresiones`, { copias: 1, motivo: 'Se manchó la etiqueta' })).s, 201);
   assert.equal(sql(`SELECT count(*) FROM core.etiqueta_impresion WHERE orden_id = '${prepId}'`), '2');
 });

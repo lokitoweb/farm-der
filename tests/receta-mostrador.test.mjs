@@ -155,6 +155,7 @@ test('con la casilla «Aprobar recetas» el vendedor registra e imprime en el mo
     const e = (await pedir(ven, 'GET', ruta)).b;
     assert.equal(e.porAprobar, false);
     assert.equal((await pedir(ven, 'POST', ruta + '/impresiones', { copias: 1 })).s, 201, 'imprime sin esperar a nadie');
+    assert.deepEqual((await pedir(ven, 'POST', ruta + '/impresiones', { copias: 1 })).b, { ok: true, reimpresion: true }, 'y reimprime sin tener que escribir un motivo');
     assert.equal(e.precioLetras, '');
     assert.equal(e.qf, 'Q.F. Fredy Mendocilla Z.');
     param('etiqueta_clave_precio', 'ABCDEFGHIJ');

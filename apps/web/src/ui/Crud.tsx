@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { InputNumero } from './InputNumero';
 import { Boton, Buscador, Encabezado, Esqueleto, Tarjeta, TablaEsqueleto, Vacio } from './primitives';
 import { Dialogo } from './Dialogo';
+import type { NombreIcono } from './icons';
 import { TablaReporte, type AccionFila, type ColRep } from './TablaReporte';
 import { exportarExcel } from '@/core/exportar';
 import { urlApi } from '@/core/api';
@@ -12,7 +13,7 @@ export interface Campo {
   /** seccion = subtítulo que agrupa campos; calculado = valor de solo lectura que se recalcula al escribir. */
   tipo?: 'texto' | 'numero' | 'pct' | 'select' | 'bool' | 'email' | 'tel' | 'fecha' | 'imagen' | 'seccion' | 'calculado' | 'filas' | 'accion';
   /** Para tipo accion: botón dentro del formulario (p. ej. administrar las direcciones del cliente). */
-  texto?: string; alClic?: (form: Record<string, unknown>) => void;
+  texto?: string; icono?: NombreIcono; alClic?: (form: Record<string, unknown>) => void;
   /** Para tipo calculado: recibe el formulario actual y devuelve el texto a mostrar. */
   calcular?: (form: Record<string, unknown>) => string;
   placeholder?: string;
@@ -154,7 +155,7 @@ export function Crud({ titulo, descripcion, cargar, columnas, campos, nuevo, cre
           ) : c.tipo === 'accion' ? (
             <div key={c.key} className={`field ${c.ancho ? 'field--ancho' : ''}`}>
               <span className="field__label">{c.label}</span>
-              <div><Boton type="button" icono="truck" disabled={!form?.id} onClick={() => { if (!form) return; const f = form; setForm(null); c.alClic?.(f); }}>{c.texto ?? c.label}</Boton></div>
+              <div><Boton type="button" icono={c.icono ?? 'truck'} disabled={!form?.id} onClick={() => { if (!form) return; const f = form; setForm(null); c.alClic?.(f); }}>{c.texto ?? c.label}</Boton></div>
               {c.ayuda && <span className="field__ayuda">{c.ayuda}</span>}
             </div>
           ) : c.tipo === 'calculado' ? (

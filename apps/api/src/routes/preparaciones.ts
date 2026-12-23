@@ -622,7 +622,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     };
   });
 
-  // Cada impresión queda registrada; la reimpresión exige permiso y motivo (RF-20).
+  // Cada impresión queda registrada; la reimpresión exige permiso (RF-20) y el motivo es opcional: en el mostrador no debe frenar.
   app.post('/preparaciones/:id/etiqueta/impresiones', { preHandler: autenticar }, async (req, reply) => {
     if (!puedeVer(req, reply)) return;
     const { id } = req.params as { id: string };
@@ -635,7 +635,6 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     const reimpresion = Number(o.impresas) > 0;
     if (reimpresion) {
       if (!req.usuario!.permisos.has('etiquetas.reimprimir')) return reply.code(403).send(error(403, 'SIN_PERMISO', 'La etiqueta ya se imprimió: reimprimir requiere el permiso etiquetas.reimprimir.'));
-      if (p.data.motivo.length < 5) return reply.code(422).send(error(422, 'MOTIVO_REQUERIDO', 'Indica el motivo de la reimpresión.'));
     }
     await q('INSERT INTO core.etiqueta_impresion (orden_id, copias, motivo, usuario_id) VALUES ($1,$2,$3,$4)', [id, p.data.copias, p.data.motivo, req.usuario!.id]);
     await auditar({ ...actor(req), accion: reimpresion ? 'ETIQUETA_REIMPRESA' : 'ETIQUETA_IMPRESA', entidad: 'preparacion', entidadId: id,
