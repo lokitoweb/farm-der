@@ -43,8 +43,15 @@ type Fase =
   | { tipo: 'error'; mensaje: string }
   | { tipo: 'listo'; yo: Yo; dataset: Dataset };
 
+/** Pantalla de carga de index.html: se funde con lo que haya detrás en vez de cortarse. */
+export function mostrarCarga(visible: boolean) {
+  document.getElementById('arranque')?.classList.toggle('is-fuera', !visible);
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [fase, setFase] = useState<Fase>({ tipo: 'cargando' });
+
+  useEffect(() => { mostrarCarga(fase.tipo === 'cargando'); }, [fase.tipo]);
 
   const cargar = useCallback(async () => {
     // Atajo de desarrollo para revisar pantallas: /?usuario=x&clave=y.
@@ -67,12 +74,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         } catch { /* se muestra el login normal */ }
       }
     }
-    if (!leerAcceso() && !(await refrescar())) {
-      setFase({ tipo: 'sin-sesion' });
-      return;
-    }
     setFase({ tipo: 'cargando' });
     try {
+      if (!leerAcceso() && !(await refrescar())) {
+        setFase({ tipo: 'sin-sesion' });
+        return;
+      }
       const [yo, dataset] = await Promise.all([
         api<Yo>('/auth/yo'),
         api<Dataset>('/datos'),
@@ -143,26 +150,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [fase, cerrarSesion, refrescarDatos, recargarSesion, cambiarAgencia]);
 
-  if (fase.tipo === 'cargando') {
-    return (
-      <div className="arranque">
-        <div className="arranque__marca">
-          <span className="brandmark__word">DERMOFARM</span>
-          <span className="brandmark__pill">SOLUCIONES EN DERMATOLOGÍA</span>
-        </div>
-        <p>Conectando con el sistema…</p>
-      </div>
-    );
-  }
+  if (fase.tipo === 'cargando') return null; // se ve la pantalla de carga de index.html
 
   if (fase.tipo === 'error') {
     return (
       <div className="arranque" role="alert">
-        <div className="arranque__marca">
-          <span className="brandmark__word">DERMOFARM</span>
-          <span className="brandmark__pill">SOLUCIONES EN DERMATOLOGÍA</span>
-        </div>
-        <p>No se pudo conectar con el sistema · {fase.mensaje}</p>
+        <div className="arranque__nombre">Dermofarm</div>
+        <div className="arranque__lema">Soluciones en Dermatología</div>
+        <p className="arranque__estado">{fase.mensaje}</p>
         <Boton variant="primary" onClick={() => void cargar()}>Reintentar</Boton>
       </div>
     );

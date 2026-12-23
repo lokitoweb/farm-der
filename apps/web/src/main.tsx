@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { AppProvider } from '@/core/app-state';
+import { AppProvider, mostrarCarga } from '@/core/app-state';
 import { App } from '@/App';
 import { Legal } from '@/modules/auth/Legal';
 
@@ -17,6 +17,9 @@ import { activarFichas } from '@/ui/fichas';
 void leerConfigPublica().catch(() => {});
 activarTecladoEscritorio();
 activarFichas();
+
+// Las páginas públicas no esperan sesión ni datos.
+if (location.pathname === '/privacidad' || location.pathname === '/terminos') mostrarCarga(false);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

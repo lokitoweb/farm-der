@@ -5,10 +5,4 @@
   font-display: swap;
   src: url('/fonts/fraunces-var.woff2') format('woff2');
 }
-@font-face {
-  font-family: 'Inter';
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url('/fonts/inter-var.woff2') format('woff2');
-}
+/* Inter se declara en index.html: la pantalla de carga la usa antes que este archivo. */

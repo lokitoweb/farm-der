@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/core/api';
-import { Boton } from '@/ui/primitives';
+import { Boton, PilaEsqueleto } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
 
@@ -60,7 +60,7 @@ export function AgenciasUsuario({ usuario, roles, onCerrar, onGuardado }: {
       acciones={<><Boton onClick={onCerrar}>Cancelar</Boton>
         <Boton variant="primary" disabled={guardando || !asig?.length} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar'}</Boton></>}>
       {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
-      {asig === null ? (!error && <p className="t-muted">Cargando…</p>) : (
+      {asig === null ? (!error && <PilaEsqueleto />) : (
         <ul className="asignaciones">
           {agencias.map((ag) => {
             const a = de(ag.id);

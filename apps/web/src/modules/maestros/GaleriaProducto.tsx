@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, urlApi } from '@/core/api';
 import { imagenABase64 } from '@/core/imagen';
-import { Boton } from '@/ui/primitives';
+import { Boton, PilaEsqueleto } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
 
@@ -31,7 +31,7 @@ export function GaleriaProducto({ producto, edita, onCerrar }: { producto: { id:
           <Boton icono="plus" disabled={trabajando || (imgs?.length ?? 0) >= 8} onClick={() => input.current?.click()}>{trabajando ? 'Subiendo…' : 'Agregar imágenes'}</Boton></>}
         <Boton variant="primary" onClick={onCerrar}>Listo</Boton></>}>
       {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
-      {imgs === null ? <p className="t-muted">Cargando…</p> : imgs.length === 0 ? <p className="t-muted">Este producto aún no tiene imágenes.{edita && ' Pulsa «Agregar imágenes» y elige la foto de tu computadora o celular.'}</p> : (
+      {imgs === null ? <PilaEsqueleto /> : imgs.length === 0 ? <p className="t-muted">Este producto aún no tiene imágenes.{edita && ' Pulsa «Agregar imágenes» y elige la foto de tu computadora o celular.'}</p> : (
         <ul className="galeria">
           {imgs.map((i) => (
             <li key={i.id} className={`galeria__item ${i.principal ? 'is-principal' : ''}`}>

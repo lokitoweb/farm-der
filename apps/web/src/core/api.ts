@@ -87,10 +87,14 @@ async function hacerRefresco(): Promise<boolean> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({}),
   }).catch(() => null);
-  if (!res?.ok) {
+  // Sin red, servidor caído o saturado no es una sesión rechazada: se avisa y se puede reintentar, no se cierra la sesión.
+  if (!res || res.status >= 500 || res.status === 429) {
+    throw new ApiError(res?.status ?? 0, 'SIN_CONEXION', res ? 'El sistema no está disponible por el momento. Intenta de nuevo en unos minutos.' : 'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.');
+  }
+  if (!res.ok) {
     borrarAcceso();
     // El servidor rechazó la sesión (no es falta de red): la app vuelve al login en vez de fallar pantalla por pantalla.
-    if (res && (res.status === 401 || res.status === 403)) window.dispatchEvent(new Event('dermofarm:sesion-expirada'));
+    if (res.status === 401 || res.status === 403) window.dispatchEvent(new Event('dermofarm:sesion-expirada'));
     return false;
   }
   const datos = (await res.json()) as { accessToken: string };
@@ -120,7 +124,19 @@ export async function apiArchivo(ruta: string, cuerpo?: unknown, reintentar = tr
   return res.blob();
 }
 
+// Línea de progreso bajo la barra superior (app.css, data-cargando) mientras haya pedidos en curso.
+let enCurso = 0;
+function progreso(cambio: 1 | -1) {
+  enCurso += cambio;
+  document.documentElement.toggleAttribute('data-cargando', enCurso > 0);
+}
+
 export async function api<T>(ruta: string, op: Opciones = {}): Promise<T> {
+  progreso(1);
+  try { return await pedir<T>(ruta, op); } finally { progreso(-1); }
+}
+
+async function pedir<T>(ruta: string, op: Opciones): Promise<T> {
   const { method = 'GET', body, headers = {}, conIdempotencia, sinAuth, reintentar = true } = op;
 
   const cabeceras: Record<string, string> = { ...headers };
@@ -143,7 +159,7 @@ export async function api<T>(ruta: string, op: Opciones = {}): Promise<T> {
 
   if (res.status === 401 && !sinAuth && reintentar) {
     const ok = await refrescar();
-    if (ok) return api<T>(ruta, { ...op, reintentar: false });
+    if (ok) return pedir<T>(ruta, { ...op, reintentar: false });
   }
 
   if (!res.ok) {

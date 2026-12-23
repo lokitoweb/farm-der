@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, urlApi } from '@/core/api';
 import { useApp } from '@/core/app-state';
-import { Boton, Insignia, Segmentado } from '@/ui/primitives';
+import { Boton, Esqueleto, Insignia, Segmentado } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
 import { GaleriaProducto } from '@/modules/maestros/GaleriaProducto';
@@ -191,7 +191,11 @@ export function PuntoVenta() {
   };
   const menor = (edad(paciente?.fechaNac) ?? 99) < 18;
 
-  if (turno === undefined) return <p className="t-muted">Cargando…</p>;
+  if (turno === undefined) return (
+    <div className="pos" aria-busy="true" aria-label="Cargando">
+      <div className="pos__cuadros">{Array.from({ length: 10 }, (_, i) => <Esqueleto key={i} variante="bloque" />)}</div>
+      <Esqueleto variante="bloque" />
+    </div>);
   if (!turno) {
     return (
       <div className="pos-sin-turno">

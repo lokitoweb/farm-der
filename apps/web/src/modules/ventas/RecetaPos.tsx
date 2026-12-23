@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { api } from '@/core/api';
 import { useApp } from '@/core/app-state';
 import { money } from '@/core/format';
-import { Boton, Insignia } from '@/ui/primitives';
+import { Boton, Insignia, PilaEsqueleto } from '@/ui/primitives';
 import { Autocompletar } from '@/ui/Autocompletar';
 import { Dialogo } from '@/ui/Dialogo';
 import { CampoFecha } from '@/ui/CampoFecha';
@@ -181,7 +181,7 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
           </div>
           {!paciente.consentimientoDatos && <p className="form__error"><Icon name="alert" size={14} /> Falta su autorización de datos: regístrala en Maestros → Pacientes para poder crear recetas.</p>}
           <p className="pos__rotulo">Historial de recetas</p>
-          {historial === null ? <p className="t-muted">Cargando…</p> : historial.length === 0 ? <p className="rx__vacio">Todavía no tiene recetas preparadas.</p> : (
+          {historial === null ? <PilaEsqueleto /> : historial.length === 0 ? <p className="rx__vacio">Todavía no tiene recetas preparadas.</p> : (
             <div className="table-wrap rx__tabla"><table className="table">
               <thead><tr><th>Fecha</th><th>Receta</th><th className="t-right">Precio</th><th><span className="sr-only">Acciones</span></th></tr></thead>
               <tbody>{historial.map((h) => (
@@ -199,7 +199,7 @@ export function RecetaPos({ q, setQ, paciente, setPaciente, preps, enCarrito, ag
             </table></div>)}
         </>
       ) : texto.length >= 2 ? (
-        lista === null ? <p className="t-muted">Buscando…</p> : (
+        lista === null ? <PilaEsqueleto /> : (
           <>
             {lista.length > 0 && (
               <div className="table-wrap rx__tabla"><table className="table">
