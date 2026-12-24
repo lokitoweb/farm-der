@@ -2253,6 +2253,26 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
   .pos__vuelto { padding-block: 4px; }
   .pos__cobrar { height: 46px; }
 }
+/* Alto exacto: catálogo y venta ocupan lo mismo, de la barra superior a la de estado, y la página no se desplaza.
+   Si una venta es larga, solo se desplaza su lista. El mismo corte (1101 × 520) lo usa el cálculo de filas en PuntoVenta. */
+@media screen and (min-width: 1101px) and (min-height: 520px) {
+  .content:has(> .pos) { display: flex; flex-direction: column; min-height: 0; padding-block: 16px; }
+  .content > .pos { flex: 1; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+  .pos__catalogo { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .pos__barra { flex: none; }
+  .pos__resultados, .pos__catalogo > .rx { flex: 1; min-height: 0; overflow-y: auto; }
+  .pos__resultados { display: flex; flex-direction: column; }
+  .pos__resultados > * { flex: none; }
+  .pos__resultados > .paginador { margin-top: auto; }
+  .pos__lista tbody td { height: var(--fila, 50px); }
+  .pos__cuadros { grid-auto-rows: var(--cuadro, 220px); }
+  .pos__cuadros .pos-cuadro { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr) auto auto; }
+  .pos__cuadros .pos-cuadro__img { aspect-ratio: auto; }
+  .pos__carrito { position: relative; top: auto; max-height: none; min-height: 0; }
+  .pos__cuerpo > .pos__lineas { flex: 1 0 auto; }
+  .pos__lineas:has(> .pos-linea) { align-content: start; }
+  .pos__vacio { align-content: center; }
+}
 /* Producto que ya está en la venta. */
 .pos-elegido { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: .74rem; font-weight: 700; color: var(--dm-sobre-primario); background: var(--dm-primario); }
 .pos-fila .pos-elegido { margin-left: auto; }

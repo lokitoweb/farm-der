@@ -70,6 +70,19 @@ export function PuntoVenta() {
       const r = resultados.current;
       if (!r) return;
       const unaColumna = window.innerWidth <= 1100;
+      // Con pantalla suficiente el marco es fijo (ver «alto exacto» en app.css): las filas se reparten el alto y no sobra ni falta nada.
+      if (window.matchMedia('(min-width: 1101px) and (min-height: 520px)').matches) {
+        const libre = r.clientHeight - 51; // paginador
+        if (forma === 'lista') {
+          const n = Math.max(4, Math.floor((libre - 38) / 50));
+          r.parentElement?.style.setProperty('--fila', `${Math.max(50, Math.floor((libre - 42) / n))}px`);
+          return setTam(n);
+        }
+        const cols = Math.max(2, Math.floor((r.clientWidth + 10) / 152));
+        const pisos = Math.max(1, Math.round(libre / (r.clientWidth / cols + 72)));
+        r.parentElement?.style.setProperty('--cuadro', `${Math.floor(libre / pisos) - 10}px`);
+        return setTam(cols * pisos);
+      }
       const alto = unaColumna ? 560 : window.innerHeight - r.getBoundingClientRect().top - window.scrollY - 92; // paginador y barra de estado
       if (forma === 'lista') return setTam(Math.max(7, Math.floor((alto - 38) / 50)));
       const cols = Math.max(2, Math.floor((r.clientWidth + 10) / 152));
@@ -291,8 +304,8 @@ export function PuntoVenta() {
           {vista === 'productos' && <Segmentado valor={forma} onChange={cambiarForma} opciones={[{ id: 'lista', etiqueta: 'Lista' }, { id: 'cuadros', etiqueta: 'Cuadros' }]} />}
           <Segmentado valor={vista} onChange={setVista} opciones={[{ id: 'productos', etiqueta: 'Productos' }, { id: 'receta', etiqueta: `Receta${preps.length ? ` (${preps.length})` : ''}` }]} />
         </div>
-        {vista === 'productos' && prods === null ? <div ref={resultados}><PilaEsqueleto lineas={10} /></div> : vista === 'productos' && forma === 'cuadros' ? (
-          <div ref={resultados}>
+        {vista === 'productos' && prods === null ? <div ref={resultados} className="pos__resultados"><PilaEsqueleto lineas={10} /></div> : vista === 'productos' && forma === 'cuadros' ? (
+          <div ref={resultados} className="pos__resultados">
             <div className="pos__cuadros">
               {filas.map((p) => (
                 <div key={p.id} className="pos-cuadro__caja">
@@ -310,7 +323,7 @@ export function PuntoVenta() {
             {paginador}
           </div>
         ) : vista === 'productos' ? (
-          <div ref={resultados} className="table-wrap pos__lista"><table className="table">
+          <div ref={resultados} className="table-wrap pos__lista pos__resultados"><table className="table">
             <thead><tr><th>Producto</th><th>Marca</th><th className="t-right">Stock</th><th className="t-right">Precio</th></tr></thead>
             <tbody>
               {filas.map((p) => (
