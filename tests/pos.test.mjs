@@ -78,6 +78,9 @@ test('boleta en efectivo: vuelto, stock FEFO vigente del almacén de la agencia 
   assert.equal(c.b.totales.igv, 12.2);
   assert.equal(c.b.totales.gravada, 67.8);
   assert.ok(c.b.qr.startsWith('data:image/png'), 'representación impresa con QR');
+  assert.equal(c.b.totales.letras, 'OCHENTA CON 00/100 SOLES');
+  assert.equal(c.b.prueba, true, 'simulado: la impresión avisa que no tiene validez');
+  assert.equal(c.b.hash, '', 'nunca se inventa el valor resumen');
 });
 
 test('pago mixto con número de operación; pagos incompletos o sin referencia se rechazan', async () => {

@@ -6,7 +6,9 @@ import { autenticar, exigir, error } from '../seguridad.js';
 import { auditar } from '../auditoria.js';
 import { invalidar } from '../cache.js';
 import { docValido } from './auth.js';
-import { comunicarBaja, enviarComprobante, enviarSinEsperar } from '../sunat.js';
+import { comunicarBaja, enviarComprobante, enviarSinEsperar, esPrueba } from '../sunat.js';
+import { montoEnLetras } from '../efactura.js';
+import { leerConfig } from './sistema.js';
 import { consultarDocumento, estadoRuc } from '../consultas.js';
 
 /**
@@ -472,8 +474,8 @@ export async function rutasPos(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     if (!uuidOk(id)) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe.'));
     const c = await uno<Record<string, string>>(
-      `SELECT c.*, c.fecha_emision::text AS fecha, a.nombre AS agencia, a.direccion AS agencia_direccion, a.codigo_sunat AS establecimiento, n.nombre AS negocio, n.ruc, n.direccion AS negocio_direccion,
-              r.serie AS ref_serie, r.numero AS ref_numero, v.codigo AS venta, v.estado AS estado_venta,
+      `SELECT c.*, c.fecha_emision::text AS fecha, to_char(c.creado_en AT TIME ZONE 'America/Lima', 'HH24:MI') AS hora, a.nombre AS agencia, a.direccion AS agencia_direccion, a.codigo_sunat AS establecimiento, n.nombre AS negocio, n.ruc, n.direccion AS negocio_direccion,
+              r.serie AS ref_serie, r.numero AS ref_numero, r.tipo AS ref_tipo, v.codigo AS venta, v.estado AS estado_venta,
               EXISTS (SELECT 1 FROM core.turno_caja t WHERE t.id = v.turno_id AND t.estado = 'ABIERTO') AND (c.codigo_sunat IS NULL OR ${EN_PLAZO_BAJA}) AS anula_directo, trim(pa.nombres || ' ' || pa.apellidos) AS paciente, u.nombre AS emitido_por_nombre
          FROM core.comprobante c JOIN core.agencia a ON a.id = c.agencia_id CROSS JOIN core.negocio n JOIN core.venta v ON v.id = c.venta_id
          LEFT JOIN core.comprobante r ON r.id = c.referencia_id LEFT JOIN core.paciente pa ON pa.id = v.paciente_id JOIN core.usuario u ON u.id = c.emitido_por
@@ -481,15 +483,19 @@ export async function rutasPos(app: FastifyInstance) {
     if (!c) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe en tu agencia.'));
     const lineas = await q<Record<string, string>>('SELECT producto, cantidad, precio_con_igv AS precio, descuento, afectacion_igv AS afectacion FROM core.venta_detalle WHERE venta_id = $1 ORDER BY id', [c.venta_id]);
     const pagos = await q<Record<string, string>>('SELECT medio, monto, referencia FROM core.venta_pago WHERE venta_id = $1 AND monto > 0 ORDER BY id', [c.venta_id]);
-    // QR del comprobante electrónico (RUC|tipo|serie|número|IGV|total|fecha|tipo doc|nro doc|hash).
+    const cfg = await leerConfig('facturacion') as Record<string, string>;
+    // QR (Anexo 6 de la RS 097-2012, 6.4.3): RUC|tipo|serie|número|IGV|total|fecha|tipo doc|nro doc|valor resumen; nivel Q.
     const qr = c.codigo_sunat ? await QRCode.toDataURL([c.ruc, c.codigo_sunat, c.serie, c.numero, c.igv, c.total, c.fecha, c.cliente_tipo_doc, c.cliente_nro_doc, c.hash].join('|'),
       { errorCorrectionLevel: 'Q', margin: 0, width: 240 }) : null;
     return {
-      id: c.id, tipo: c.tipo, codigoSunat: c.codigo_sunat, serie: c.serie, numero: Number(c.numero), fecha: c.fecha, estado: c.estado, estadoSunat: c.estado_sunat,
-      sunatMensaje: c.sunat_mensaje, bajaEstado: c.baja_estado, bajaMensaje: c.baja_mensaje, anulaDirecto: Boolean(c.anula_directo), hash: c.hash, enlacePdf: c.enlace_pdf, motivo: c.motivo, referencia: c.ref_serie ? `${c.ref_serie}-${c.ref_numero}` : null,
-      emisor: { nombre: c.negocio, ruc: c.ruc, direccion: c.agencia_direccion || c.negocio_direccion, agencia: c.agencia, establecimiento: c.establecimiento },
+      id: c.id, tipo: c.tipo, codigoSunat: c.codigo_sunat, serie: c.serie, numero: Number(c.numero), fecha: c.fecha, hora: c.hora, estado: c.estado,
+      // Pendiente de envío: vale el ambiente de ahora. Ya enviado: el ambiente en que se envió.
+      prueba: Boolean(c.codigo_sunat) && (c.estado_sunat === 'PENDIENTE' ? esPrueba(cfg) : Boolean(c.prueba)), estadoSunat: c.estado_sunat,
+      sunatMensaje: c.sunat_mensaje, bajaEstado: c.baja_estado, bajaMensaje: c.baja_mensaje, anulaDirecto: Boolean(c.anula_directo), hash: c.hash, enlacePdf: c.enlace_pdf, motivo: c.motivo, referencia: c.ref_serie ? `${c.ref_serie}-${c.ref_numero}` : null, referenciaTipo: c.ref_tipo,
+      emisor: { nombre: c.negocio, razonSocial: cfg.razonSocial ?? '', domicilioFiscal: [cfg.direccion, cfg.distrito, cfg.provincia, cfg.departamento].filter(Boolean).join(' - '),
+        ruc: c.ruc, direccion: c.agencia_direccion || c.negocio_direccion, agencia: c.agencia, establecimiento: c.establecimiento },
       cliente: { tipoDoc: c.cliente_tipo_doc, numero: c.cliente_nro_doc, nombre: c.cliente_nombre, direccion: c.cliente_direccion }, paciente: c.paciente,
-      totales: { gravada: num(c.op_gravada), exonerada: num(c.op_exonerada), inafecta: num(c.op_inafecta), gratuita: num(c.op_gratuita), igv: num(c.igv), igvTasa: num(c.igv_tasa), total: num(c.total) },
+      totales: { gravada: num(c.op_gravada), exonerada: num(c.op_exonerada), inafecta: num(c.op_inafecta), gratuita: num(c.op_gratuita), igv: num(c.igv), igvTasa: num(c.igv_tasa), total: num(c.total), letras: montoEnLetras(num(c.total)) },
       lineas: lineas.map((l) => ({ producto: l.producto, cantidad: num(l.cantidad), precio: num(l.precio), descuento: num(l.descuento), afectacion: l.afectacion })),
       pagos: pagos.map((p) => ({ medio: p.medio, monto: num(p.monto), referencia: p.referencia })), venta: c.venta, ventaId: c.venta_id, estadoVenta: c.estado_venta,
       emitidoPor: c.emitido_por_nombre, qr,

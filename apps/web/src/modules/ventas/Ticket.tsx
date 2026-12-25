@@ -1,10 +1,10 @@
 /** Representación impresa del comprobante en ticket de 80 mm (impresora térmica o PDF desde el navegador). */
 export interface DatosComprobante {
-  id: string; tipo: string; codigoSunat: string | null; serie: string; numero: number; fecha: string; estado: string; estadoSunat: string; sunatMensaje: string; bajaEstado: string; bajaMensaje: string; anulaDirecto: boolean;
-  hash: string; motivo: string; referencia: string | null;
-  emisor: { nombre: string; ruc: string; direccion: string; agencia: string; establecimiento: string };
+  id: string; tipo: string; codigoSunat: string | null; serie: string; numero: number; fecha: string; hora: string; prueba: boolean; estado: string; estadoSunat: string; sunatMensaje: string; bajaEstado: string; bajaMensaje: string; anulaDirecto: boolean;
+  hash: string; motivo: string; referencia: string | null; referenciaTipo: string | null;
+  emisor: { nombre: string; razonSocial: string; domicilioFiscal: string; ruc: string; direccion: string; agencia: string; establecimiento: string };
   cliente: { tipoDoc: string; numero: string; nombre: string; direccion: string }; paciente: string | null;
-  totales: { gravada: number; exonerada: number; inafecta: number; gratuita: number; igv: number; igvTasa: number; total: number };
+  totales: { gravada: number; exonerada: number; inafecta: number; gratuita: number; igv: number; igvTasa: number; total: number; letras: string };
   lineas: Array<{ producto: string; cantidad: number; precio: number; descuento: number; afectacion: string }>;
   pagos: Array<{ medio: string; monto: number; referencia: string }>; venta: string; ventaId: string; estadoVenta: string; emitidoPor: string; qr: string | null;
 }
@@ -17,27 +17,41 @@ const DOC: Record<string, string> = { '1': 'DNI', '6': 'RUC', '4': 'CE', '-': ''
 const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const s2 = (n: number) => n.toFixed(2);
 
+/** Contenido mínimo de la representación impresa: Anexos 1, 2, 3 y 6 de la RS 097-2012/SUNAT (RS 114-2019 y 123-2022). */
 export function htmlTicket(c: DatosComprobante): string {
-  const filas = c.lineas.map((l) => `<tr><td colspan="3">${esc(l.producto)}</td></tr>
-    <tr><td>${l.cantidad} x ${s2(l.precio)}${l.descuento ? ` −${s2(l.descuento)}` : ''}</td><td>${l.afectacion === '10' ? '' : l.afectacion === '20' ? 'EXO' : 'INA'}</td><td class="d">${s2(l.cantidad * l.precio - l.descuento)}</td></tr>`).join('');
+  const fiscal = !!c.codigoSunat, nota = c.tipo.startsWith('NC_'), tasa = c.totales.igvTasa, nro = (s: string) => s.replace(/-(\d+)$/, (_, n: string) => `-${n.padStart(8, '0')}`);
+  const filas = c.lineas.map((l) => {
+    const importe = l.cantidad * l.precio - l.descuento, valor = l.afectacion === '10' ? importe / (1 + tasa) : importe;
+    return `<tr><td colspan="2">${esc(l.producto)}</td></tr>
+    <tr><td>${l.cantidad} UND x ${s2(l.precio)}${l.descuento ? ` −${s2(l.descuento)}` : ''}${l.afectacion === '20' ? ' EXO' : l.afectacion === '30' ? ' INA' : ''}</td><td class="d">${s2(importe)}</td></tr>
+    ${fiscal ? `<tr class="det"><td colspan="2">V. venta ${s2(valor)} · IGV ${s2(importe - valor)}</td></tr>` : ''}`;
+  }).join('');
   const tot = (k: string, v: number) => (v ? `<tr><td>${k}</td><td class="d">S/ ${s2(v)}</td></tr>` : '');
+  const t = c.totales, e = c.emisor, nombre = NOMBRE_TIPO[c.tipo] ?? c.tipo, prueba = c.prueba ? '<div class="c b sello">DOCUMENTO DE PRUEBA<br>SIN VALIDEZ TRIBUTARIA</div>' : '';
   return `<div class="tk">
-  <div class="c b">${esc(c.emisor.nombre)}</div>
-  <div class="c">RUC ${esc(c.emisor.ruc)}</div>
-  <div class="c">${esc(c.emisor.direccion)}</div>
-  <div class="c">${esc(c.emisor.agencia)}${c.emisor.establecimiento && c.emisor.establecimiento !== '0000' ? ` · Est. ${esc(c.emisor.establecimiento)}` : ''}</div>
-  <hr><div class="c b">${esc(NOMBRE_TIPO[c.tipo] ?? c.tipo)}</div><div class="c b">${esc(c.serie)}-${String(c.numero).padStart(8, '0')}</div>
-  ${c.estado === 'ANULADO' ? '<div class="c b">*** ANULADO ***</div>' : ''}
-  <div>Fecha: ${c.fecha.split('-').reverse().join('/')}</div>
-  <div>${esc(DOC[c.cliente.tipoDoc] ?? '')} ${esc(c.cliente.numero)} ${esc(c.cliente.nombre)}</div>
-  ${c.cliente.direccion ? `<div>${esc(c.cliente.direccion)}</div>` : ''}
+  <div class="c b gr">${esc(e.nombre)}</div>
+  ${e.razonSocial && e.razonSocial !== e.nombre ? `<div class="c b">${esc(e.razonSocial)}</div>` : ''}
+  <div class="c b">RUC ${esc(e.ruc)}</div>
+  ${e.domicilioFiscal ? `<div class="c pq0">Domicilio fiscal: ${esc(e.domicilioFiscal)}</div>` : ''}
+  <div class="c pq0">${esc(e.agencia)}${e.establecimiento && e.establecimiento !== '0000' ? ` (${esc(e.establecimiento)})` : ''}${e.direccion ? `: ${esc(e.direccion)}` : ''}</div>
+  <hr><div class="c b gr">${esc(nombre)}</div><div class="c b gr">${esc(nro(`${c.serie}-${c.numero}`))}</div>
+  ${c.estado === 'ANULADO' ? '<div class="c b">*** ANULADO ***</div>' : ''}${c.estadoSunat === 'RECHAZADO' ? '<div class="c b">*** RECHAZADO POR SUNAT ***</div>' : ''}${prueba}
+  <hr><div>Fecha de emisión: ${c.fecha.split('-').reverse().join('/')} ${esc(c.hora)}</div>
+  <div>${c.tipo === 'FACTURA' || c.tipo === 'NC_FACTURA' ? 'Señor(es)' : 'Cliente'}: ${esc(c.cliente.nombre)}</div>
+  ${DOC[c.cliente.tipoDoc] && c.cliente.numero ? `<div>${DOC[c.cliente.tipoDoc]}: ${esc(c.cliente.numero)}</div>` : ''}
+  ${c.cliente.direccion ? `<div>Dirección: ${esc(c.cliente.direccion)}</div>` : ''}
   ${c.paciente ? `<div>Paciente: ${esc(c.paciente)}</div>` : ''}
-  ${c.referencia ? `<div>Ref.: ${esc(c.referencia)} · ${esc(c.motivo)}</div>` : ''}
+  ${c.referencia && !nota ? `<div>Canje de: ${esc(NOMBRE_TIPO[c.referenciaTipo ?? ''] ?? '')} ${esc(nro(c.referencia))}</div>` : ''}
+  ${c.referencia && nota ? `<div>Documento que modifica: ${esc(NOMBRE_TIPO[c.referenciaTipo ?? ''] ?? '')} ${esc(nro(c.referencia))}</div><div>Motivo: ${esc(c.motivo.replace(/^\d\d · /, ''))}</div>` : ''}
   <hr><table>${filas}</table><hr>
-  <table>${tot('Op. gravada', c.totales.gravada)}${tot('Op. exonerada', c.totales.exonerada)}${tot('Op. inafecta', c.totales.inafecta)}${tot('Op. gratuita', c.totales.gratuita)}${tot(`IGV ${+(c.totales.igvTasa * 100).toFixed(2)} %`, c.totales.igv)}
-  <tr class="b"><td>TOTAL</td><td class="d">S/ ${s2(c.totales.total)}</td></tr></table>
-  ${c.pagos.length ? `<hr>${c.pagos.map((p) => `<div>${esc(p.medio)} S/ ${s2(p.monto)}${p.referencia ? ` · ${esc(p.referencia)}` : ''}</div>`).join('')}` : ''}
-  ${c.qr ? `<div class="c"><img src="${c.qr}" alt="QR"></div><div class="c pq">Representación impresa del comprobante electrónico${c.hash ? `<br>Hash: ${esc(c.hash)}` : ''}</div>` : ''}
+  <table>${tot('Op. gravada', t.gravada)}${tot('Op. exonerada', t.exonerada)}${tot('Op. inafecta', t.inafecta)}${tot('Op. gratuita', t.gratuita)}
+  ${fiscal ? `<tr><td>Total valor de venta</td><td class="d">S/ ${s2(t.gravada + t.exonerada + t.inafecta)}</td></tr>` : ''}
+  ${tot(`IGV ${+(tasa * 100).toFixed(2)} %`, t.igv)}
+  <tr class="b gr"><td>IMPORTE TOTAL</td><td class="d">S/ ${s2(t.total)}</td></tr></table>
+  <div class="pq0">SON: ${esc(t.letras)}</div>
+  ${c.pagos.length ? `<hr>${fiscal && !nota ? '<div>Forma de pago: CONTADO</div>' : ''}${c.pagos.map((p) => `<div>${esc(p.medio)} S/ ${s2(p.monto)}${p.referencia ? ` · ${esc(p.referencia)}` : ''}</div>`).join('')}` : ''}
+  ${c.qr ? `<div class="c"><img src="${c.qr}" alt="QR"></div><div class="c pq">Representación impresa de la ${esc(nombre.toLowerCase())}${c.hash ? `<br>Valor resumen: ${esc(c.hash)}` : ''}${
+    c.prueba ? '' : '<br>Verifique su validez en www.sunat.gob.pe'}</div>` : ''}
   ${c.tipo === 'NOTA_PEDIDO' ? '<div class="c pq">Documento interno. Canjéelo por boleta o factura.</div>' : ''}
   <div class="c pq">Atendió: ${esc(c.emitidoPor)} · ${esc(c.venta)}</div>
 </div>`;
@@ -45,6 +59,7 @@ export function htmlTicket(c: DatosComprobante): string {
 
 export const CSS_TICKET = `.tk{width:72mm;font-family:'Courier New',monospace;font-size:8.5pt;color:#000;line-height:1.25}
 .tk .c{text-align:center}.tk .b{font-weight:700}.tk .d{text-align:right}.tk .pq{font-size:7pt;margin-top:2mm}
+.tk .pq0{font-size:7.5pt}.tk .gr{font-size:10pt}.tk .det td{font-size:7pt;padding-bottom:1mm}.tk .sello{margin-top:1.5mm;padding:1mm;border:1px solid #000}
 .tk hr{border:0;border-top:1px dashed #000;margin:1.5mm 0}.tk table{width:100%;border-collapse:collapse}.tk td{padding:0;vertical-align:top}
 .tk img{width:28mm;height:28mm;margin-top:2mm;image-rendering:pixelated}`;
 

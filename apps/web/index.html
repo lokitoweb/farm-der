@@ -18,33 +18,91 @@
       .arranque:not(.is-fuera) { transition: none; }
       .arranque.is-fuera { opacity: 0; visibility: hidden; pointer-events: none; }
       .arranque.is-fuera * { animation-play-state: paused; }
-      .arranque__sello { position: relative; width: 92px; height: 92px; display: grid; place-items: center; }
-      .arranque__sello svg { grid-area: 1 / 1; }
-      .arranque__aro { width: 92px; height: 92px; animation: arranque-girar 1.5s cubic-bezier(.55, .2, .45, .8) infinite; }
-      .arranque__nombre { margin-top: 26px; font-size: 1.75rem; font-weight: 700; letter-spacing: -.035em; line-height: 1; }
+      .arranque__masc { width: min(210px, 54vw); height: auto; overflow: visible; }
+      .arranque__masc * { transform-box: view-box; }
+      .m-aura { transform-origin: 120px 132px; animation: m-late 3.2s ease-in-out infinite; }
+      .m-sombra { transform-origin: 120px 254px; animation: m-sombra 3.2s ease-in-out infinite; }
+      .m-todo { animation: m-flota 3.2s ease-in-out infinite; }
+      .m-cabeza { transform-origin: 120px 172px; animation: m-ladea 6.4s ease-in-out infinite; }
+      .m-mira { animation: m-mira 6.4s ease-in-out infinite; }
+      .m-parpado { opacity: 0; animation: m-parpadea 4.2s linear infinite; }
+      .m-pilon { transform-origin: 124px 206px; animation: m-muele 1.6s ease-in-out infinite; }
+      .m-cruz { animation: m-brilla 1.6s ease-in-out infinite; }
+      .m-burbuja { opacity: 0; animation: m-sube 2.4s ease-out infinite; }
+      .m-burbuja:nth-child(2) { animation-delay: .8s; }
+      .m-burbuja:nth-child(3) { animation-delay: 1.6s; }
+      .arranque__barra { position: relative; width: 168px; height: 3px; margin-top: 30px; overflow: hidden; border-radius: 3px; background: rgba(255, 255, 255, .12); }
+      .arranque__barra::after { content: ''; position: absolute; inset: 0; width: 45%; border-radius: 3px; background: linear-gradient(90deg, transparent, #8FD3FF, #fff); animation: m-barra 1.5s cubic-bezier(.45, 0, .3, 1) infinite; }
+      .arranque__nombre { margin-top: 18px; font-size: 1.75rem; font-weight: 700; letter-spacing: -.035em; line-height: 1; }
       .arranque__lema { margin-top: 10px; margin-right: -.26em; font-size: .6875rem; font-weight: 500; letter-spacing: .26em; text-transform: uppercase; color: #9CC7E8; }
-      .arranque__estado { display: grid; margin-top: 40px; font-size: .8125rem; color: #B8D3EA; }
+      .arranque__estado { display: grid; margin-top: 16px; font-size: .8125rem; color: #B8D3EA; }
       .arranque__estado > * { grid-area: 1 / 1; }
       .arranque__estado > :first-child { animation: arranque-ver 400ms ease 9s reverse both; }
       .arranque__estado > :last-child { animation: arranque-ver 400ms ease 9.4s both; }
       .arranque .btn { margin-top: 22px; }
-      @keyframes arranque-girar { to { transform: rotate(360deg); } }
+      @keyframes m-flota { 50% { transform: translateY(-7px); } }
+      @keyframes m-sombra { 50% { transform: scaleX(.84); opacity: .7; } }
+      @keyframes m-late { 50% { transform: scale(1.08); opacity: .75; } }
+      @keyframes m-ladea { 0%, 20%, 100% { transform: none; } 35%, 55% { transform: rotate(-4deg); } 70%, 90% { transform: rotate(4deg); } }
+      @keyframes m-mira { 0%, 20%, 100% { transform: none; } 35%, 55% { transform: translate(-4px, 1px); } 70%, 90% { transform: translate(4px, 3px); } }
+      @keyframes m-parpadea { 0%, 92%, 97.5%, 100% { opacity: 0; } 93.5%, 96% { opacity: 1; } }
+      @keyframes m-muele { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+      @keyframes m-brilla { 50% { opacity: .55; } }
+      @keyframes m-sube { 0% { opacity: 0; transform: none; } 20% { opacity: .9; } 100% { opacity: 0; transform: translate(-64px, -44px); } }
+      @keyframes m-barra { from { transform: translateX(-110%); } to { transform: translateX(240%); } }
       @keyframes arranque-ver { from { opacity: 0; } to { opacity: 1; } }
-      @media (prefers-reduced-motion: reduce) { .arranque__aro { animation-duration: 6s; } .arranque { transition: none; } }
+      @media (prefers-reduced-motion: reduce) { .arranque__masc *, .arranque__masc { animation: none !important; } .arranque__barra::after { animation-duration: 4s; } .arranque { transition: none; } }
     </style>
   </head>
   <body>
     <div id="arranque" class="arranque" role="status">
-      <div class="arranque__sello" aria-hidden="true">
-        <svg viewBox="0 0 92 92" width="92" height="92" fill="none"><circle cx="46" cy="46" r="44" stroke="#fff" stroke-opacity=".12" stroke-width="2" /></svg>
-        <svg class="arranque__aro" viewBox="0 0 92 92" fill="none">
-          <defs><linearGradient id="arranque-luz" x1="92" y1="46" x2="20" y2="10" gradientUnits="userSpaceOnUse"><stop stop-color="#8FD3FF" /><stop offset="1" stop-color="#8FD3FF" stop-opacity="0" /></linearGradient></defs>
-          <path d="M46 2a44 44 0 0 1 44 44" stroke="url(#arranque-luz)" stroke-width="2" stroke-linecap="round" />
-        </svg>
-        <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11h16a8 8 0 0 1-16 0zM8.5 20.5h7M13.5 11l5.5-7" /></svg>
-      </div>
+      <svg class="arranque__masc" viewBox="0 0 240 262" width="210" height="229" fill="none" aria-hidden="true">
+        <defs>
+          <radialGradient id="m-aura"><stop stop-color="#5FC3FF" stop-opacity=".5" /><stop offset=".55" stop-color="#2E8FD6" stop-opacity=".16" /><stop offset="1" stop-color="#2E8FD6" stop-opacity="0" /></radialGradient>
+          <radialGradient id="m-gota" cx=".36" cy=".34" r=".8"><stop stop-color="#A9E2FF" /><stop offset=".32" stop-color="#4DB2F0" /><stop offset=".7" stop-color="#1B6FB5" /><stop offset="1" stop-color="#0C3F73" /></radialGradient>
+          <linearGradient id="m-borde" x1="56" y1="20" x2="184" y2="170" gradientUnits="userSpaceOnUse"><stop stop-color="#E6F7FF" /><stop offset=".5" stop-color="#6CC8FA" stop-opacity=".3" /><stop offset="1" stop-color="#8FE0FF" /></linearGradient>
+          <linearGradient id="m-tela" x1="60" y1="170" x2="180" y2="250" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" /><stop offset=".6" stop-color="#E3EEF7" /><stop offset="1" stop-color="#AFC8DD" /></linearGradient>
+          <radialGradient id="m-lente" cx=".4" cy=".35" r=".75"><stop stop-color="#FFFFFF" /><stop offset=".75" stop-color="#E4F3FC" /><stop offset="1" stop-color="#B4D6EC" /></radialGradient>
+          <radialGradient id="m-iris"><stop offset=".45" stop-color="#0B3A66" /><stop offset=".62" stop-color="#1687CF" /><stop offset="1" stop-color="#5BD0FF" /></radialGradient>
+          <linearGradient id="m-metal" x1="78" y1="190" x2="162" y2="246" gradientUnits="userSpaceOnUse"><stop stop-color="#F7FBFE" /><stop offset=".3" stop-color="#B9CDDD" /><stop offset=".65" stop-color="#7F9BB3" /><stop offset="1" stop-color="#4B6A86" /></linearGradient>
+          <linearGradient id="m-mano" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7FD0FB" /><stop offset="1" stop-color="#1B6FB5" /></linearGradient>
+        </defs>
+        <ellipse class="m-aura" cx="120" cy="132" rx="118" ry="118" fill="url(#m-aura)" />
+        <ellipse class="m-sombra" cx="120" cy="254" rx="62" ry="6" fill="#020B16" fill-opacity=".45" />
+        <g class="m-todo">
+          <path d="M48 244c-3-46 24-78 72-78s75 32 72 78c-14 6-130 6-144 0z" fill="url(#m-tela)" />
+          <path d="M96 168c4 14 12 24 24 32 12-8 20-18 24-32-7-3-41-3-48 0z" fill="#134E85" />
+          <path d="M96 167 82 178l12 9-5 8 31 24c-14-14-22-31-24-52zM144 167l14 11-12 9 5 8-31 24c14-14 22-31 24-52z" fill="#fff" stroke="#B9D0E2" stroke-width="1.2" stroke-linejoin="round" />
+          <g class="m-cabeza">
+            <path d="M127 8c3 27 59 53 59 105 0 37-29 62-66 62s-66-25-66-62c0-46 58-66 73-105z" fill="url(#m-gota)" stroke="url(#m-borde)" stroke-width="2" />
+            <path d="M118 42c-14 19-42 33-49 60" stroke="#fff" stroke-opacity=".6" stroke-width="7" stroke-linecap="round" />
+            <circle cx="66" cy="117" r="3.6" fill="#fff" fill-opacity=".6" />
+            <g class="m-ojos">
+              <circle cx="93" cy="112" r="24" fill="url(#m-lente)" /><circle cx="147" cy="112" r="24" fill="url(#m-lente)" />
+              <g class="m-mira"><circle cx="95" cy="113" r="14.5" fill="url(#m-iris)" /><circle cx="145" cy="113" r="14.5" fill="url(#m-iris)" /><g fill="#fff"><circle cx="90" cy="107" r="4.6" /><circle cx="140" cy="107" r="4.6" /><circle cx="100" cy="119" r="2" fill-opacity=".7" /><circle cx="150" cy="119" r="2" fill-opacity=".7" /></g></g>
+            </g>
+            <g class="m-parpado" stroke="#0C3F73" stroke-width="3.2" stroke-linecap="round"><circle cx="93" cy="112" r="24" fill="#3D9FE0" stroke="none" /><circle cx="147" cy="112" r="24" fill="#3D9FE0" stroke="none" /><path d="M80 114q13 9 26 0M134 114q13 9 26 0" /></g>
+            <g stroke="#0A2C50" stroke-width="4"><circle cx="93" cy="112" r="25" /><circle cx="147" cy="112" r="25" /><path d="M116 107q4-3.5 8 0" /></g>
+            <path d="M75 101a21 21 0 0 1 13-9M129 101a21 21 0 0 1 13-9" stroke="#fff" stroke-opacity=".75" stroke-width="2.4" stroke-linecap="round" />
+            <path d="M110 147q10 8.5 20 0" stroke="#0A2C50" stroke-width="3.4" stroke-linecap="round" />
+            <ellipse cx="76" cy="145" rx="8" ry="4.5" fill="#FF9DB5" fill-opacity=".5" /><ellipse cx="164" cy="145" rx="8" ry="4.5" fill="#FF9DB5" fill-opacity=".5" />
+          </g>
+          <g fill="#A5E6FF"><circle class="m-burbuja" cx="104" cy="190" r="4" /><circle class="m-burbuja" cx="120" cy="190" r="5.5" /><circle class="m-burbuja" cx="96" cy="190" r="3" /></g>
+          <g class="m-pilon">
+            <path d="m127 205 23-45" stroke="#6F8CA5" stroke-width="11" stroke-linecap="round" /><path d="m125.5 203 22-43" stroke="#EAF3FA" stroke-width="4" stroke-linecap="round" />
+            <path d="M177 214c4-16-3-29-14-32" stroke="#C3D6E5" stroke-width="24.5" stroke-linecap="round" /><path d="M177 214c4-16-3-29-14-32" stroke="url(#m-tela)" stroke-width="22.5" stroke-linecap="round" />
+            <circle cx="153" cy="178" r="12.5" fill="url(#m-mano)" stroke="#8FE0FF" stroke-opacity=".6" />
+          </g>
+          <ellipse cx="120" cy="197" rx="44" ry="8" fill="#2C4A66" /><ellipse cx="120" cy="198.5" rx="38" ry="5.2" fill="#5FD3FF" />
+          <path d="M76 197c0 5 20 9 44 9s44-4 44-9c1 26-11 42-28 46l5 8H99l5-8c-17-4-29-20-28-46z" fill="url(#m-metal)" />
+          <path class="m-cruz" d="M116 214h8v7h7v8h-7v7h-8v-7h-7v-8h7z" fill="#8FE6FF" />
+          <path d="M65 198c-9 9-8 19 5 20" stroke="#C3D6E5" stroke-width="24.5" stroke-linecap="round" /><path d="M65 198c-9 9-8 19 5 20" stroke="#F7FBFE" stroke-width="22.5" stroke-linecap="round" />
+          <circle cx="80" cy="218" r="12.5" fill="url(#m-mano)" stroke="#8FE0FF" stroke-opacity=".6" />
+        </g>
+      </svg>
       <div class="arranque__nombre">Dermofarm</div>
       <div class="arranque__lema">Soluciones en Dermatología</div>
+      <div class="arranque__barra" aria-hidden="true"></div>
       <div class="arranque__estado"><span>Preparando tu espacio de trabajo</span><span>Está tardando un poco más de lo normal…</span></div>
     </div>
     <div id="root"></div>

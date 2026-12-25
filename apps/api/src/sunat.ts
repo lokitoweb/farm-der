@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { q, uno, num } from './db.js';
 import { leerConfig } from './routes/sistema.js';
 import { bajaEfactura, emitirEfactura, type CfgEfactura, type Doc, type Emisor, type Item } from './efactura.js';
@@ -6,7 +5,7 @@ import { bajaEfactura, emitirEfactura, type CfgEfactura, type Doc, type Emisor, 
 /**
  * Facturación electrónica detrás de un adaptador (informe §7: cambiar de proveedor sin tocar el POS).
  *
- *   SIMULADO  acepta todo y devuelve un hash de prueba. Solo para pruebas: nunca envía nada a SUNAT.
+ *   SIMULADO  acepta todo. Solo para pruebas: nunca envía nada a SUNAT.
  *   NUBEFACT  API JSON de Nubefact (OSE/PSE). Implementado según su documentación pública; se debe
  *             validar con la cuenta y el ambiente de pruebas del cliente antes de producción.
  *   EFACTURA  servicio SOAP EfacturaWs (efactura.ts), el proveedor contratado por el cliente.
@@ -94,11 +93,13 @@ export async function comunicarBaja(id: string): Promise<Resultado> {
   return res;
 }
 
+/** Lo emitido así no tiene validez tributaria. */
+export const esPrueba = (cfg: Record<string, unknown>) => !['EFACTURA', 'NUBEFACT'].includes(String(cfg.proveedor)) || cfg.ambiente !== 'PRODUCCION';
+
 async function simulado(id: string): Promise<Resultado> {
   const { c } = await datos(id);
-  const hash = createHash('sha256').update(`${c.serie}-${c.numero}-${c.total}-${c.cliente_nro_doc}`).digest('base64').slice(0, 28);
   const doc = c.tipo === 'FACTURA' ? 'Factura' : c.tipo === 'BOLETA' ? 'Boleta' : 'Nota de crédito';
-  return { estado: 'ACEPTADO', codigo: '0', mensaje: `${doc} ${c.serie}-${c.numero} aceptada (SIMULADO: no se envió a SUNAT)`, hash };
+  return { estado: 'ACEPTADO', codigo: '0', mensaje: `${doc} ${c.serie}-${c.numero} aceptada (SIMULADO: no se envió a SUNAT)` };
 }
 
 /** Nubefact: tipo_de_comprobante 1 factura, 2 boleta, 3 nota de crédito; tipo_de_igv 1 gravado, 8 exonerado, 9 inafecto. */
@@ -153,9 +154,10 @@ export async function enviarComprobante(id: string): Promise<Resultado> {
   const tomado = await q<{ id: string }>(`UPDATE core.comprobante SET enviando_hasta = now() + interval '2 minutes'
       WHERE id = $1 AND estado_sunat <> 'ACEPTADO' AND (enviando_hasta IS NULL OR enviando_hasta < now()) RETURNING id`, [id]);
   if (!tomado.length) return { estado: 'PENDIENTE', codigo: 'EN_CURSO', mensaje: 'El comprobante ya se está enviando o fue aceptado.' };
-  let res: Resultado;
+  let res: Resultado, prueba = false;
   try {
     const cfg = await leerConfig('facturacion') as { proveedor?: string; url?: string; token?: string };
+    prueba = esPrueba(cfg);
     const ef = cfg.proveedor === 'EFACTURA' ? await paraEfactura(id) : null;
     res = ef ? await emitirEfactura(cfgEfactura(cfg), ef.emisor, ef.doc, ef.items)
       : cfg.proveedor === 'NUBEFACT' ? await nubefact(id, String(cfg.url ?? ''), String(cfg.token ?? '')) : await simulado(id);
@@ -166,8 +168,8 @@ export async function enviarComprobante(id: string): Promise<Resultado> {
   await q(`UPDATE core.comprobante SET estado_sunat = $2, sunat_codigo = $3, sunat_mensaje = $4, hash = coalesce(nullif($5, ''), hash),
              enlace_pdf = coalesce(nullif($6, ''), enlace_pdf), intentos = intentos + 1,
              proximo_intento = CASE WHEN $2 = 'PENDIENTE' THEN now() + least(interval '1 hour', interval '1 minute' * power(2, intentos)) END,
-             actualizado_en = now(), enviando_hasta = NULL
-           WHERE id = $1 AND estado_sunat <> 'ACEPTADO'`, [id, res.estado, res.codigo, res.mensaje.slice(0, 500), res.hash ?? '', res.pdf ?? '']);
+             actualizado_en = now(), enviando_hasta = NULL, prueba = $7
+           WHERE id = $1 AND estado_sunat <> 'ACEPTADO'`, [id, res.estado, res.codigo, res.mensaje.slice(0, 500), res.hash ?? '', res.pdf ?? '', prueba]);
   return res;
 }
 
