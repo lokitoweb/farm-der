@@ -460,7 +460,7 @@ export function PuntoVenta() {
 
       {hecho && (
         <Dialogo abierto titulo={`${NOMBRE_TIPO[hecho.comprobante.tipo] ?? hecho.comprobante.tipo} ${hecho.comprobante.serie}-${hecho.comprobante.numero}`}
-          descripcion={hecho.comprobante.codigoSunat ? `SUNAT: ${hecho.comprobante.estadoSunat === 'ACEPTADO' ? 'aceptado' : hecho.comprobante.estadoSunat.toLowerCase()} · ${hecho.comprobante.sunatMensaje}` : 'Documento interno'}
+          descripcion={hecho.comprobante.codigoSunat ? `SUNAT: ${hecho.comprobante.estadoSunat === 'ACEPTADO' ? 'aceptado' : hecho.comprobante.estadoSunat.toLowerCase()} · ${hecho.comprobante.sunatMensaje || 'enviando; el resultado aparece en Comprobantes'}` : 'Documento interno'}
           onCerrar={() => { setHecho(null); buscar.current?.focus(); }}
           acciones={<><Boton icono="download" onClick={() => { try { imprimirTicket(hecho.comprobante); } catch (e) { setError((e as Error).message); } }}>Imprimir ticket</Boton>
             <Boton variant="primary" icono="plus" autoFocus onClick={() => { setHecho(null); buscar.current?.focus(); }}>Nueva venta</Boton></>}>

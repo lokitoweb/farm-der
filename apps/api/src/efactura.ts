@@ -49,6 +49,7 @@ const CAMPOS: Record<string, string[]> = {
   procesarFactura: [...COMPROBANTE, 'extras', 'formaPago', 'icbper'],
   procesarNotaCredito: [...COMPROBANTE, 'discrepancias', 'docRelacionados'],
   procesarResumenDiarioNuevo: [...EMISOR, 'docFechaEmision', 'docFechaReferencia', 'docSecuencial', 'resumenes', 'usuarioSunatSOL', 'claveSunatSOL'],
+  procesarComunicacionBaja: [...EMISOR, 'docFechaEmision', 'docFechaReferencia', 'docSecuencial', 'bajas', 'usuarioSunatSOL', 'claveSunatSOL'],
   probarConexion: [],
   procesarConsultaTicket: ['emisorNroDocumento', 'docNroTicket', 'usuarioSunatSOL', 'claveSunatSOL'],
 };
@@ -100,16 +101,16 @@ export function armarComprobante(cfg: CfgEfactura, e: Emisor, d: Doc, lineas: It
   };
 }
 
-/** Baja de una boleta: resumen diario con el ítem en estado 3 (anulado). `ahora` en hora de Lima. */
-export function armarBajaBoleta(cfg: CfgEfactura, e: Emisor, d: Doc, ahora: Date): { op: string; datos: Record<string, Valor> } {
-  const [nro, tipoDoc] = cliente(d);
+/** Baja: la factura por comunicación de baja; la boleta, por resumen diario con el ítem en estado 3 (anulado). `ahora` en hora de Lima. */
+export function armarBaja(cfg: CfgEfactura, e: Emisor, d: Doc, ahora: Date): { op: string; datos: Record<string, Valor> } {
+  const [nro, tipoDoc] = cliente(d), factura = d.tipo === 'FACTURA';
   return {
-    op: 'procesarResumenDiarioNuevo',
+    op: factura ? 'procesarComunicacionBaja' : 'procesarResumenDiarioNuevo',
     datos: {
       ...datosEmisor(cfg, e), docFechaEmision: ahora.toISOString().slice(0, 10), docFechaReferencia: d.fecha,
       // ponytail: secuencial = segundo del día (cabe en 5 dígitos); si dos bajas caen en el mismo segundo una se rechaza y se reenvía.
       docSecuencial: ahora.getUTCHours() * 3600 + ahora.getUTCMinutes() * 60 + ahora.getUTCSeconds() + 1,
-      resumenes: [[1, `${d.serie}-${d.numero}`, '03', 'PEN', nro, tipoDoc, 3, d.total, d.gravada, d.exonerada, d.inafecta, 0, d.igv, '', '']], ...sol(cfg),
+      ...(factura ? { bajas: [[1, '01', d.serie, d.numero, d.motivo.slice(0, 100)]] } : { resumenes: [[1, `${d.serie}-${d.numero}`, '03', 'PEN', nro, tipoDoc, 3, d.total, d.gravada, d.exonerada, d.inafecta, 0, d.igv, '', '']] }), ...sol(cfg),
     },
   };
 }
@@ -117,7 +118,7 @@ export function armarBajaBoleta(cfg: CfgEfactura, e: Emisor, d: Doc, ahora: Date
 /* ---------------------------------------------------------------- envío y respuesta */
 export function leerRespuesta(texto: string): Resultado & { ticket?: string } {
   const codigo = /\[Cod:\s*(\w+)\]/i.exec(texto)?.[1]?.toUpperCase() ?? '';
-  const mensaje = texto.replace(/^Resultado EFACT:\s*/i, '').replace(/\[Cod:[^\]]*\]\s*\|?\s*/i, '').replace(/\|?\s*\[FN:[^\]]*\]/i, '').trim();
+  const mensaje = texto.replace(/^Resultado EFACT:\s*/i, '').replace(/\[Cod:[^\]]*\]\s*\|?\s*/i, '').replace(/\|?\s*\[(FN|IDComunicacion):[^\]]*\]/gi, '').trim();
   if (!texto.trim()) return { estado: 'PENDIENTE', codigo: 'VACIO', mensaje: 'El proveedor no devolvió respuesta; se reintentará.' };
   if (codigo === 'IMA01') return { estado: 'ACEPTADO', codigo, mensaje, ticket: /ticket\D*(\d{6,})/i.exec(texto)?.[1] };
   // IMAEX: el servicio no llegó a procesarlo (p. ej. RUC sin habilitar): queda pendiente y se reintenta solo.
@@ -158,9 +159,7 @@ export async function bajaEfactura(cfg: CfgEfactura, e: Emisor, d: Doc, ticket: 
   const falta = faltaConfig(cfg, e);
   if (falta) return { estado: 'PENDIENTE', codigo: 'CONFIG', mensaje: falta };
   if (ticket) return llamar(cfg.url, 'procesarConsultaTicket', { emisorNroDocumento: rucDe(cfg, e), docNroTicket: ticket, ...sol(cfg) });
-  // El ejemplo del proveedor no trae la baja de facturas (formato de «bajas»): no se inventa.
-  if (d.tipo === 'FACTURA') return { estado: 'PENDIENTE', codigo: 'SIN_FORMATO', mensaje: 'Falta que el proveedor confirme el formato de la baja de facturas.' };
-  const { op, datos } = armarBajaBoleta(cfg, e, d, new Date(Date.now() - 5 * 3_600_000));
+  const { op, datos } = armarBaja(cfg, e, d, new Date(Date.now() - 5 * 3_600_000));
   const r = await llamar(cfg.url, op, datos);
   // Aceptar el resumen solo da un ticket: la baja se confirma al consultarlo.
   return r.estado === 'ACEPTADO' && r.ticket ? { ...r, estado: 'PENDIENTE' } : r;

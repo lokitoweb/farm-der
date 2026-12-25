@@ -6,7 +6,7 @@ import { autenticar, exigir, error } from '../seguridad.js';
 import { auditar } from '../auditoria.js';
 import { invalidar } from '../cache.js';
 import { docValido } from './auth.js';
-import { comunicarBaja, enviarComprobante } from '../sunat.js';
+import { comunicarBaja, enviarComprobante, enviarSinEsperar } from '../sunat.js';
 import { consultarDocumento, estadoRuc } from '../consultas.js';
 
 /**
@@ -366,7 +366,7 @@ export async function rutasPos(app: FastifyInstance) {
       });
       invalidar('cat:'); invalidar('agg:');
       // Envío inmediato a SUNAT/OSE; si falla queda PENDIENTE y la tarea en segundo plano lo reintenta.
-      const sunat = r.electronico ? await enviarComprobante(r.comprobanteId) : null;
+      const sunat = r.electronico ? await enviarSinEsperar(r.comprobanteId) : null;
       await auditar({ ...actor(req), accion: cortesia ? 'VENTA_CORTESIA' : 'VENTA_POS', entidad: 'venta', entidadId: r.id,
         detalle: { codigo: r.codigo, comprobante: `${r.serie}-${r.numero}`, total: r.total, lineas: d.lineas.length }, ip: req.ip });
       return reply.code(201).send({ ...r, estadoSunat: sunat?.estado ?? 'NO_APLICA', mensajeSunat: sunat?.mensaje ?? '' });

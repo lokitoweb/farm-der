@@ -171,6 +171,14 @@ export async function enviarComprobante(id: string): Promise<Resultado> {
   return res;
 }
 
+/** Para la caja: espera la respuesta un momento; si el proveedor demora, la venta se cierra y el envío termina por detrás. */
+export async function enviarSinEsperar(id: string): Promise<Resultado> {
+  const envio = enviarComprobante(id).catch((e): Resultado => ({ estado: 'PENDIENTE', codigo: 'ERROR', mensaje: (e as Error).message.slice(0, 300) }));
+  let t: NodeJS.Timeout | undefined;
+  const demora = new Promise<Resultado>((ok) => { t = setTimeout(() => ok({ estado: 'PENDIENTE', codigo: 'ENVIANDO', mensaje: 'Enviando a SUNAT: el resultado aparecerá en Comprobantes.' }), 1500); });
+  return Promise.race([envio, demora]).finally(() => clearTimeout(t));
+}
+
 /** Tarea en segundo plano: reintenta los comprobantes pendientes cuyo turno llegó. */
 export async function reintentarPendientes(): Promise<number> {
   const filas = await q<{ id: string }>(

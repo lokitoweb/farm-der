@@ -34,7 +34,7 @@ test('importe en letras', () => {
 });
 
 test('boleta: datos, impuestos, texto escapado y respuesta aceptada', async () => {
-  responde = () => 'Resultado EFACT: [Cod: IMA01] | La Boleta numero B001-7, ha sido aceptada | [FN: x.pdf]';
+  responde = () => 'Resultado EFACT: [Cod: IMA01] | La Boleta numero B001-7, ha sido aceptada | [IDComunicacion: 123] | [FN: x.pdf]';
   const r = await emitirEfactura(cfg, emisor, doc(), [item()]);
   assert.deepEqual([r.estado, r.codigo, r.mensaje], ['ACEPTADO', 'IMA01', 'La Boleta numero B001-7, ha sido aceptada']);
   assert.equal(recibido.op, 'procesarBoleta');
@@ -62,6 +62,13 @@ test('nota de crédito: referencia y motivo', async () => {
   assert.equal(fila('items').length, 13);
 });
 
+test('baja de factura: comunicación de baja', async () => {
+  responde = () => '[Cod: IMA01] | Nro. de ticket generado: 1798180124710';
+  const r = await bajaEfactura(cfg, emisor, doc({ tipo: 'FACTURA', serie: 'F001', motivo: 'Error en datos' }), '');
+  assert.deepEqual([recibido.op, r.estado, r.ticket], ['procesarComunicacionBaja', 'PENDIENTE', '1798180124710']);
+  assert.deepEqual(fila('bajas'), ['1', '01', 'F001', '7', 'Error en datos']);
+});
+
 test('baja de boleta: ticket y consulta; la clave SOL nunca sale por http', async () => {
   responde = () => '[Cod: IMA01] | El numero de ticket es: 202612240001';
   const r = await bajaEfactura(cfg, emisor, doc(), '');
@@ -69,7 +76,6 @@ test('baja de boleta: ticket y consulta; la clave SOL nunca sale por http', asyn
   assert.doesNotMatch(recibido.xml, /NO-DEBE-SALIR|USUARIO1/);
   assert.equal((await bajaEfactura(cfg, emisor, doc(), r.ticket)).estado, 'ACEPTADO');
   assert.equal(campo('docNroTicket'), '202612240001');
-  assert.equal((await bajaEfactura(cfg, emisor, doc({ tipo: 'FACTURA' }), '')).codigo, 'SIN_FORMATO');
 });
 
 test('lo que no se procesó queda pendiente, nunca aceptado', async () => {
