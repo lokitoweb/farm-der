@@ -48,11 +48,23 @@ export const CSS_TICKET = `.tk{width:72mm;font-family:'Courier New',monospace;fo
 .tk hr{border:0;border-top:1px dashed #000;margin:1.5mm 0}.tk table{width:100%;border-collapse:collapse}.tk td{padding:0;vertical-align:top}
 .tk img{width:28mm;height:28mm;margin-top:2mm;image-rendering:pixelated}`;
 
+// En papel: centrado (en la ticketera de 80 mm ocupa todo el ancho; en A4 queda al medio). En pantalla: vista previa con sus botones.
+const CSS_VENTANA = `@page{size:80mm auto;margin:3mm}body{margin:0}.tk{margin:0 auto}
+@media screen{body{min-height:100vh;background:#e9eff5}.tk{margin:20px auto;padding:6mm 5mm;background:#fff;border-radius:4px;box-shadow:0 6px 24px rgba(15,58,99,.18)}
+.barra{position:sticky;top:0;display:flex;justify-content:center;gap:8px;padding:10px;background:#0F3A63}
+.barra button{height:34px;padding:0 18px;border:1px solid #ffffff55;border-radius:5px;font:600 14px system-ui,sans-serif;color:#fff;background:transparent;cursor:pointer}
+.barra button:first-child{color:#0F3A63;background:#fff}.barra button:focus-visible{outline:2px solid #7db8e8;outline-offset:2px}}
+@media print{.barra{display:none}}`;
+
 export function imprimirTicket(c: DatosComprobante) {
   const w = window.open('', '_blank', 'width=420,height=640');
   if (!w) throw new Error('El navegador bloqueó la ventana de impresión: permite ventanas emergentes para este sitio.');
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(c.serie)}-${c.numero}</title><style>${CSS_TICKET}@page{size:80mm auto;margin:3mm}body{margin:0}</style></head><body>${htmlTicket(c)}</body></html>`);
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(c.serie)}-${c.numero}</title><style>${CSS_TICKET}${CSS_VENTANA}</style></head><body><div class="barra"><button type="button">Imprimir</button><button type="button">Cerrar</button></div>${htmlTicket(c)}</body></html>`);
   w.document.close();
+  const [bImprimir, bCerrar] = w.document.querySelectorAll<HTMLButtonElement>('.barra button');
+  bImprimir.onclick = () => w.print();
+  bCerrar.onclick = () => w.close();
+  w.addEventListener('keydown', (e) => { if (e.key === 'Escape') w.close(); });
   let hecho = false;
   const imprimir = () => { if (hecho) return; hecho = true; w.focus(); w.print(); };
   w.onload = imprimir;

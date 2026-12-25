@@ -83,7 +83,7 @@ export const CSS_ETIQUETA = `
 export function imprimirEtiquetas(d: DatosEtiqueta, copias: number) {
   const w = window.open('', '_blank', 'width=640,height=480');
   if (!w) throw new Error('El navegador bloqueó la ventana de impresión: permite ventanas emergentes para este sitio.');
-  const pag = `@page{size:${d.tamano.anchoMm}mm ${d.tamano.altoMm}mm;margin:0}body{margin:0}.hoja{page-break-after:always}`;
+  const pag = `@page{size:${d.tamano.anchoMm}mm ${d.tamano.altoMm}mm;margin:0}body{margin:0}.hoja{page-break-after:always}@media screen{body{background:#e9eff5}.hoja{display:flex;justify-content:center;padding:20px 0 0}}`;
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Etiqueta RP ${esc(d.rp)}</title><style>${CSS_ETIQUETA}${pag}</style></head><body>${
     Array.from({ length: copias }, () => `<div class="hoja">${htmlEtiqueta(d)}</div>`).join('')}</body></html>`);
   w.document.close();
