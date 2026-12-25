@@ -97,6 +97,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => { void cargar(); }, [cargar]);
+  // Servidor reiniciándose o corte breve: se reintenta solo, sin quedarse en el aviso.
+  useEffect(() => {
+    if (fase.tipo !== 'error') return;
+    const t = setTimeout(() => void cargar(), 5000);
+    return () => clearTimeout(t);
+  }, [fase, cargar]);
   useEffect(() => {
     const expiro = () => setFase((f) => (f.tipo === 'listo' ? { tipo: 'sin-sesion' } : f));
     window.addEventListener('dermofarm:sesion-expirada', expiro);
