@@ -7,7 +7,7 @@ import { Icon } from '@/ui/icons';
 import { money } from '@/core/format';
 import { exportarExcel } from '@/core/exportar';
 import { enviarWhatsapp } from '@/modules/atencion/comun';
-import { CSS_TICKET, htmlTicket, imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
+import { CSS_TICKET, htmlTicket, imagenTicket, imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
 import { CampoFecha } from '@/ui/CampoFecha';
 
 interface Fila { id: string; ventaId: string; tipo: string; serie: string; numero: number; fecha: string; clienteDoc: string; cliente: string; total: string; gratuita: string;
@@ -73,12 +73,53 @@ export function Comprobantes() {
   );
 }
 
+/** wa.me solo lleva texto: el comprobante viaja como imagen, copiada para pegarla en el chat o compartida como archivo desde el celular. */
+function EnvioWhatsapp({ c }: { c: DatosComprobante }) {
+  const [tel, setTel] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const [aviso, setAviso] = useState<{ ok: boolean; txt: string } | null>(null);
+  const tactil = matchMedia('(pointer: coarse)').matches;
+  const comparte = tactil && !!navigator.canShare?.({ files: [new File([''], 'x.png', { type: 'image/png' })] });
+  const nombre = `${c.serie}-${c.numero}.png`;
+  const pegar = tactil ? 'mantén presionado el cuadro de mensaje y elige Pegar' : 'presiona Ctrl + V';
+  const hacer = async (fn: () => Promise<void>) => {
+    setOcupado(true); setAviso(null);
+    try { await fn(); } catch (e) { if ((e as Error).name !== 'AbortError') setAviso({ ok: false, txt: e instanceof Error ? e.message : 'No se pudo enviar.' }); }
+    finally { setOcupado(false); }
+  };
+  const enviar = () => hacer(async () => {
+    const img = await imagenTicket(c);
+    // Se copia antes de abrir el chat: con otra pestaña al frente el navegador ya no deja copiar.
+    const copiada = await navigator.clipboard.write([new ClipboardItem({ 'image/png': img })]).then(() => true, () => false);
+    if (!copiada) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(img); a.download = nombre; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    }
+    await enviarWhatsapp({ tipo: 'COMPROBANTE', telefono: tel, nombre: c.cliente.nombre === 'CLIENTES VARIOS' ? '' : c.cliente.nombre, referencia: `${c.serie}-${c.numero}`, monto: c.totales.total });
+    setAviso({ ok: true, txt: copiada ? `Comprobante copiado. En el chat, ${pegar} y envía.` : `Se descargó ${nombre}. Adjúntalo en el chat con el clip.` });
+  });
+  const compartir = () => hacer(async () => navigator.share({ files: [new File([await imagenTicket(c)], nombre, { type: 'image/png' })] }));
+  return (
+    <form className="ficha__bloque envio-wa" onSubmit={(e) => { e.preventDefault(); if (tel.length >= 9 && !ocupado) void enviar(); }}>
+      <p className="ficha__titulo"><Icon name="whatsapp" size={16} /> Enviar por WhatsApp</p>
+      <div className="acciones-fila acciones-fila--campo">
+        <label className="field"><span className="field__label">Celular del cliente</span>
+          <input className="field__input" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={tel} onChange={(e) => setTel(e.target.value.replace(/\D/g, '').slice(0, 15))} placeholder="Ej. 987654321" /></label>
+        <button type="submit" className="btn btn--md envio-wa__boton" disabled={tel.length < 9 || ocupado}><Icon name="whatsapp" size={16} /><span>{ocupado ? 'Preparando…' : 'Abrir chat'}</span></button>
+        {comparte && <Boton icono="up" disabled={ocupado} onClick={() => void compartir()}>Compartir imagen</Boton>}
+      </div>
+      <p className={`envio-wa__nota ${aviso ? (aviso.ok ? 'is-ok' : 'is-error') : ''}`} role="status">
+        {aviso?.txt ?? `Se abre el chat con el mensaje escrito y el comprobante queda copiado como imagen: ${pegar} y envía.`}</p>
+    </form>
+  );
+}
+
 function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComprobante; puede: (p: string) => boolean; onCambio: (id?: string) => Promise<void>; onCerrar: () => void }) {
   const [motivo, setMotivo] = useState('');
   const [conv, setConv] = useState<{ tipo: 'BOLETA' | 'FACTURA'; tipoDoc: string; numero: string; nombre: string; direccion: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [trabajando, setTrabajando] = useState(false);
-  const [wa, setWa] = useState('');
   const hacer = async (fn: () => Promise<{ id?: string; notaCreditoId?: string } | unknown>) => {
     setTrabajando(true); setError(null);
     try { const r = await fn() as { id?: string; notaCreditoId?: string }; await onCambio(r?.notaCreditoId ?? (conv ? r?.id : undefined)); setConv(null); setMotivo(''); }
@@ -92,12 +133,7 @@ function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComproba
         {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
         <style>{CSS_TICKET}</style>
         <div className="ticket-previa" dangerouslySetInnerHTML={{ __html: htmlTicket(c) }} />
-        {puede('whatsapp.enviar') && c.codigoSunat && (
-          <div className="acciones-fila" style={{ justifyContent: 'flex-start' }}>
-            <input className="field__input" inputMode="tel" value={wa} onChange={(e) => setWa(e.target.value.replace(/\D/g, ''))} placeholder="WhatsApp del cliente" aria-label="WhatsApp del cliente" />
-            <Boton disabled={wa.length < 9} onClick={() => void enviarWhatsapp({ tipo: 'COMPROBANTE', telefono: wa, nombre: c.cliente.nombre === 'CLIENTES VARIOS' ? '' : c.cliente.nombre,
-              referencia: `${c.serie}-${c.numero}`, monto: c.totales.total }).catch((e: Error) => setError(e.message))}>Enviar por WhatsApp</Boton>
-          </div>)}
+        {puede('whatsapp.enviar') && c.codigoSunat && <EnvioWhatsapp key={c.id} c={c} />}
         {c.codigoSunat && ['PENDIENTE', 'RECHAZADO'].includes(sunatDe(c).estado) && puede('comprobantes.reenviar') && (
           <Boton icono="sync" disabled={trabajando} onClick={() => void hacer(() => api(`/facturacion/comprobantes/${c.id}/reenviar`, { method: 'POST', body: {} }))}>Reenviar a SUNAT</Boton>)}
         {c.tipo === 'NOTA_PEDIDO' && c.estado === 'EMITIDO' && puede('pos.vender') && (conv ? (

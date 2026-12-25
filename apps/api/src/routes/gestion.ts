@@ -373,7 +373,8 @@ export async function rutasGestion(app: FastifyInstance) {
       uno<{ nombre: string }>('SELECT nombre FROM core.agencia WHERE id::text = $1', [u.agenciaId])]);
     const plantilla = d.texto ?? cfg?.valor?.[d.tipo] ?? PLANTILLA_POR_DEFECTO[d.tipo];
     const texto = plantilla.replace(/\{(\w+)\}/g, (_, k: string) => ({ paciente: paciente || d.nombre, nombre: d.nombre || paciente, referencia: d.referencia,
-      agencia: ag?.nombre ?? '', monto: d.monto !== undefined ? d.monto.toFixed(2) : '' }[k] ?? '')).replace(/\s+/g, ' ').trim();
+      agencia: ag?.nombre ?? '', monto: d.monto !== undefined ? d.monto.toFixed(2) : '' }[k] ?? '')).replace(/\s+/g, ' ')
+      .replace(/ +([,.])/g, '$1').trim(); // sin nombre: «Hola, …» y no «Hola , …»
     if (!texto) return reply.code(422).send(error(422, 'SIN_TEXTO', 'Escribe el mensaje.'));
     const r = await uno<{ id: string }>(`INSERT INTO core.mensaje_whatsapp (paciente_id, agencia_id, telefono, tipo, referencia, texto, enviado_por) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
       [d.pacienteId ?? null, uuidOk(u.agenciaId) ? u.agenciaId : null, telefono, d.tipo, d.referencia, texto, u.id]);

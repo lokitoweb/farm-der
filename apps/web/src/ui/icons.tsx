@@ -3,7 +3,7 @@ import type { SVGProps } from 'react';
 export type NombreIcono =
   | 'more' | 'home' | 'oven' | 'box' | 'ledger' | 'clipboard' | 'wallet' | 'bread' | 'sack'
   | 'recipe' | 'shield' | 'chart' | 'report' | 'settings' | 'truck' | 'user'
-  | 'search' | 'bell' | 'chevron' | 'plus' | 'up' | 'down' | 'check' | 'alert'
+  | 'search' | 'bell' | 'chevron' | 'plus' | 'up' | 'down' | 'check' | 'alert' | 'whatsapp'
   | 'close' | 'download' | 'sync' | 'logout' | 'menu' | 'eye' | 'clock' | 'calendar' | 'spark' | 'panel' | 'trash' | 'ban' | 'edit' | 'tag'
   | 'flask' | 'capsule' | 'store' | 'building' | 'drop' | 'mortar' | 'swap' | 'camera' | 'sonido' | 'silencio';
 
@@ -28,6 +28,7 @@ const D: Record<NombreIcono, string> = {
   sonido: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11',
   silencio: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5',
   bell: 'M18 15.5V10a6 6 0 1 0-12 0v5.5L4.5 18h15zM9.8 21a2.3 2.3 0 0 0 4.4 0',
+  whatsapp: 'M3.5 20.5 5 16.2a8.6 8.6 0 1 1 3.2 3zM9.2 8.2c-.6 3.2 2.9 6.9 6.3 6.5l.7-1.7-2-1-.9 1c-1.2-.5-2-1.4-2.4-2.5l.9-.9-.9-1.9z',
   chevron: 'M9 5.5 15.5 12 9 18.5',
   plus: 'M12 5v14M5 12h14',
   up: 'M12 19V5M6 11l6-6 6 6',

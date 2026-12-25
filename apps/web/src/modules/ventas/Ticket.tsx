@@ -48,6 +48,29 @@ export const CSS_TICKET = `.tk{width:72mm;font-family:'Courier New',monospace;fo
 .tk hr{border:0;border-top:1px dashed #000;margin:1.5mm 0}.tk table{width:100%;border-collapse:collapse}.tk td{padding:0;vertical-align:top}
 .tk img{width:28mm;height:28mm;margin-top:2mm;image-rendering:pixelated}`;
 
+/** El mismo ticket como imagen PNG, para mandarlo por WhatsApp (un enlace wa.me no admite adjuntos). */
+export async function imagenTicket(c: DatosComprobante): Promise<Blob> {
+  const caja = document.createElement('div');
+  caja.style.cssText = 'position:fixed;left:-9999px;top:0;width:max-content';
+  caja.innerHTML = `<style>${CSS_TICKET}</style><div style="width:max-content;padding:5mm;background:#fff;color:#000">${htmlTicket(c)}</div>`;
+  document.body.append(caja);
+  try {
+    const { width, height } = caja.lastElementChild!.getBoundingClientRect();
+    const w = Math.ceil(width), h = Math.ceil(height), escala = 3;
+    caja.style.cssText = '';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(caja)}</foreignObject></svg>`;
+    const img = new Image();
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await img.decode();
+    const lienzo = document.createElement('canvas');
+    lienzo.width = w * escala; lienzo.height = h * escala;
+    const g = lienzo.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, lienzo.width, lienzo.height);
+    g.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+    return await new Promise((ok, mal) => lienzo.toBlob((b) => (b ? ok(b) : mal(new Error('No se pudo generar la imagen del comprobante.'))), 'image/png'));
+  } finally { caja.remove(); }
+}
+
 // En papel: centrado (en la ticketera de 80 mm ocupa todo el ancho; en A4 queda al medio). En pantalla: vista previa con sus botones.
 const CSS_VENTANA = `@page{size:80mm auto;margin:3mm}body{margin:0}.tk{margin:0 auto}
 @media screen{body{min-height:100vh;background:#e9eff5}.tk{margin:20px auto;padding:6mm 5mm;background:#fff;border-radius:4px;box-shadow:0 6px 24px rgba(15,58,99,.18)}

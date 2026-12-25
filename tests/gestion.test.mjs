@@ -125,6 +125,8 @@ test('WhatsApp: sin consentimiento no hay aviso; con consentimiento queda en la 
   const comp = await pedir(ven, 'POST', '/whatsapp/mensajes', { tipo: 'COMPROBANTE', telefono: '987654321', nombre: 'Ana', referencia: 'B001-1', monto: 50 });
   assert.equal(comp.s, 201);
   assert.match(comp.b.url, /wa\.me\/51987654321/, 'un celular peruano recibe el 51');
+  const sinNombre = await pedir(ven, 'POST', '/whatsapp/mensajes', { tipo: 'OTRO', telefono: '987654321', texto: 'Hola {nombre}, va tu {referencia}.', referencia: 'B001-1' });
+  assert.equal(sinNombre.b.texto, 'Hola, va tu B001-1.', 'sin nombre no queda un espacio antes de la coma');
   assert.equal((await pedir(ven, 'POST', '/whatsapp/mensajes', { tipo: 'OTRO', telefono: '12' })).s, 422);
   // La plantilla se administra en Configuración.
   const plantillas = { PREPARACION_LISTA: 'Listo {referencia} para {paciente} en {agencia}', COMPROBANTE: 'Comprobante {referencia}', COTIZACION: 'Cotización {referencia}', RECORDATORIO: 'Recordatorio {paciente}' };
