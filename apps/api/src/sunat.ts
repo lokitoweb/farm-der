@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { q, uno, num } from './db.js';
 import { leerConfig } from './routes/sistema.js';
+import { bajaEfactura, emitirEfactura, type CfgEfactura, type Doc, type Emisor, type Item } from './efactura.js';
 
 /**
  * Facturación electrónica detrás de un adaptador (informe §7: cambiar de proveedor sin tocar el POS).
@@ -8,6 +9,7 @@ import { leerConfig } from './routes/sistema.js';
  *   SIMULADO  acepta todo y devuelve un hash de prueba. Solo para pruebas: nunca envía nada a SUNAT.
  *   NUBEFACT  API JSON de Nubefact (OSE/PSE). Implementado según su documentación pública; se debe
  *             validar con la cuenta y el ambiente de pruebas del cliente antes de producción.
+ *   EFACTURA  servicio SOAP EfacturaWs (efactura.ts), el proveedor contratado por el cliente.
  *
  * Un comprobante electrónico nace PENDIENTE; se envía al emitir y, si falla la conexión, la tarea en
  * segundo plano lo reintenta con espera creciente (contingencia del informe). RECHAZADO muestra la causa.
@@ -35,6 +37,19 @@ async function datos(id: string) {
        FROM core.venta_detalle d LEFT JOIN core.producto p ON p.id = d.producto_id WHERE d.venta_id = $1 ORDER BY d.id`, [c.venta_id]);
   return { c, lineas };
 }
+
+/** Los mismos datos, como los pide EFACTURA. */
+async function paraEfactura(id: string): Promise<{ emisor: Emisor; doc: Doc; items: Item[] }> {
+  const { c, lineas } = await datos(id);
+  const emisor = await uno<Emisor>("SELECT coalesce(ruc, '') AS ruc, nombre FROM core.negocio LIMIT 1") ?? { ruc: '', nombre: '' };
+  return {
+    emisor, items: lineas.map((l) => ({ producto: l.producto, codigo: l.codigo ?? 'FM001', cantidad: num(l.cantidad), precioConIgv: num(l.precio_con_igv), descuento: num(l.descuento), afectacion: l.afectacion_igv })),
+    doc: { tipo: c.tipo, serie: c.serie, numero: Number(c.numero), fecha: c.fecha_emision, clienteTipoDoc: c.cliente_tipo_doc, clienteNroDoc: c.cliente_nro_doc, clienteNombre: c.cliente_nombre, clienteDireccion: c.cliente_direccion,
+      gravada: num(c.op_gravada), exonerada: num(c.op_exonerada), inafecta: num(c.op_inafecta), igv: num(c.igv), igvTasa: num(c.igv_tasa), total: num(c.total), motivo: c.motivo, refTipo: c.ref_tipo, refSerie: c.ref_serie, refNumero: c.ref_numero },
+  };
+}
+const cfgEfactura = (cfg: Record<string, unknown>) => Object.fromEntries(['url', 'ambiente', 'rucPruebas', 'razonSocial', 'nombreComercial', 'direccion', 'ubigeo', 'departamento', 'provincia', 'distrito', 'usuarioSol', 'claveSol']
+  .map((k) => [k, String(cfg[k] ?? '')])) as unknown as CfgEfactura;
 
 /** Baja (anulación sin nota de crédito). Nubefact: generar_anulacion y luego consultar_anulacion hasta que SUNAT responda. */
 async function bajaNubefact(c: Fila, ticket: string, url: string, token: string): Promise<Resultado & { ticket?: string }> {
@@ -66,7 +81,9 @@ export async function comunicarBaja(id: string): Promise<Resultado> {
   try {
     const cfg = await leerConfig('facturacion') as { proveedor?: string; url?: string; token?: string };
     const { c } = await datos(id);
-    res = cfg.proveedor === 'NUBEFACT' ? await bajaNubefact(c, tomado.baja_ticket, String(cfg.url ?? ''), String(cfg.token ?? ''))
+    const ef = cfg.proveedor === 'EFACTURA' ? await paraEfactura(id) : null;
+    res = ef ? await bajaEfactura(cfgEfactura(cfg), ef.emisor, ef.doc, tomado.baja_ticket)
+      : cfg.proveedor === 'NUBEFACT' ? await bajaNubefact(c, tomado.baja_ticket, String(cfg.url ?? ''), String(cfg.token ?? ''))
       : { estado: 'ACEPTADO', codigo: '0', mensaje: `Baja de ${c.serie}-${c.numero} aceptada (SIMULADO: no se envió a SUNAT)` };
   } catch (e) {
     res = { estado: 'PENDIENTE', codigo: 'ERROR', mensaje: (e as Error).message.slice(0, 300) };
@@ -139,7 +156,9 @@ export async function enviarComprobante(id: string): Promise<Resultado> {
   let res: Resultado;
   try {
     const cfg = await leerConfig('facturacion') as { proveedor?: string; url?: string; token?: string };
-    res = cfg.proveedor === 'NUBEFACT' ? await nubefact(id, String(cfg.url ?? ''), String(cfg.token ?? '')) : await simulado(id);
+    const ef = cfg.proveedor === 'EFACTURA' ? await paraEfactura(id) : null;
+    res = ef ? await emitirEfactura(cfgEfactura(cfg), ef.emisor, ef.doc, ef.items)
+      : cfg.proveedor === 'NUBEFACT' ? await nubefact(id, String(cfg.url ?? ''), String(cfg.token ?? '')) : await simulado(id);
   } catch (e) {
     res = { estado: 'PENDIENTE', codigo: 'ERROR', mensaje: (e as Error).message.slice(0, 300) };
   }

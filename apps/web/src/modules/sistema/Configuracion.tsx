@@ -91,6 +91,7 @@ export function Configuracion() {
   };
 
   const [destinatario, setDestinatario] = useState('');
+  const [avisoFe, setAvisoFe] = useState<{ tono: 'ok' | 'danger'; texto: string } | null>(null);
   const [avisoFirebase, setAvisoFirebase] = useState<{ tono: 'ok' | 'danger' | 'info'; texto: string } | null>(null);
   const probar = async (ruta: string, ok: (r: Record<string, unknown>) => string, body: Record<string, unknown> = {}) => {
     setAviso(null);
@@ -106,6 +107,15 @@ export function Configuracion() {
   );
   const { marca, movil, legal, firebase, webhook, correo } = cfg as Record<string, Record<string, never>>;
   const facturacion = ((cfg as Record<string, unknown>).facturacion ?? {}) as Record<string, never>;
+  const efactura = facturacion.proveedor === 'EFACTURA';
+  // Prueba la dirección escrita, aunque no se haya guardado: no emite ningún comprobante.
+  const probarFacturacion = async () => {
+    setGuardando(true); setAvisoFe(null);
+    try {
+      const r = await api<{ ok: boolean; mensaje: string }>('/sistema/facturacion/probar', { method: 'POST', body: { url: facturacion.url } });
+      setAvisoFe({ tono: r.ok ? 'ok' : 'danger', texto: r.mensaje });
+    } catch (e) { setAvisoFe({ tono: 'danger', texto: e instanceof Error ? e.message : 'No se pudo probar.' }); } finally { setGuardando(false); }
+  };
   const consultas = ((cfg as Record<string, unknown>).consultas ?? {}) as Record<string, never>;
   const whatsapp = ((cfg as Record<string, unknown>).whatsapp ?? {}) as Record<string, string>;
   // El resultado de subir un archivo se muestra junto a los botones (el aviso general queda arriba, fuera de la vista).
@@ -331,21 +341,39 @@ export function Configuracion() {
         <div className="pila">
           <Tarjeta>
             <TarjetaTitulo titulo="Facturación electrónica" subtitulo="Proveedor OSE/PSE que envía boletas, facturas y notas de crédito a SUNAT. Cambiar de proveedor no toca el punto de venta."
-              accion={<Insignia tono={facturacion.proveedor === 'NUBEFACT' ? 'ok' : 'warn'} punto>{facturacion.proveedor === 'NUBEFACT' ? 'Nubefact' : 'Simulado'}</Insignia>} />
-            <div className="form form--grid">
+              accion={<Insignia tono={facturacion.proveedor && facturacion.proveedor !== 'SIMULADO' ? 'ok' : 'warn'} punto>{facturacion.proveedor === 'NUBEFACT' ? 'Nubefact' : facturacion.proveedor === 'EFACTURA' ? 'EFactura' : 'Simulado'}</Insignia>} />
+            <fieldset className="gcampos">
+              <legend>Conexión</legend>
               <Campo etiqueta="Proveedor"><select className="field__input" value={facturacion.proveedor ?? 'SIMULADO'} onChange={(e) => campo('facturacion', 'proveedor', e.target.value)}>
-                <option value="SIMULADO">Simulado (pruebas: no envía nada a SUNAT)</option><option value="NUBEFACT">Nubefact</option></select></Campo>
+                <option value="SIMULADO">Simulado (no envía a SUNAT)</option><option value="NUBEFACT">Nubefact</option><option value="EFACTURA">EFactura (Imagina)</option></select></Campo>
               <Campo etiqueta="Ambiente"><select className="field__input" value={facturacion.ambiente ?? 'PRUEBAS'} onChange={(e) => campo('facturacion', 'ambiente', e.target.value)}>
                 <option value="PRUEBAS">Pruebas (beta)</option><option value="PRODUCCION">Producción</option></select></Campo>
-              <Campo etiqueta="URL de la API (ruta de tu cuenta)"><input className="field__input mono" placeholder="https://api.nubefact.com/api/v1/…" value={facturacion.url ?? ''} onChange={(e) => campo('facturacion', 'url', e.target.value.trim())} /></Campo>
-              <Campo etiqueta="Token · secreto"><input className="field__input" type="password" autoComplete="new-password" value={facturacion.token ?? ''} onChange={(e) => campo('facturacion', 'token', e.target.value)} /></Campo>
-            </div>
-            <p className="dialogo__nota">Con «Simulado» los comprobantes salen como aceptados pero <b>no tienen validez</b>. Antes de vender de verdad, prueba con el ambiente beta de tu proveedor.</p>
-            <div className="form__acciones"><Boton variant="primary" onClick={() => void guardar('facturacion')} disabled={guardando}>Guardar facturación</Boton></div>
+              <div className="gcampos__2"><Campo etiqueta={efactura ? 'URL del servicio' : 'URL de la API (ruta de tu cuenta)'}><input className="field__input mono" placeholder={efactura ? 'https://…/EfacturaWs.asmx' : 'https://api.nubefact.com/api/v1/…'} value={facturacion.url ?? ''} onChange={(e) => campo('facturacion', 'url', e.target.value.trim())} /></Campo></div>
+              {!efactura && <div className="gcampos__4"><Campo etiqueta="Token · secreto"><input className="field__input" type="password" autoComplete="new-password" value={facturacion.token ?? ''} onChange={(e) => campo('facturacion', 'token', e.target.value)} /></Campo></div>}
+            </fieldset>
+            {efactura && <>
+              <fieldset className="gcampos">
+                <legend>Datos del emisor</legend>
+                {([['razonSocial', 'Razón social', 2], ['nombreComercial', 'Nombre comercial', 2], ['direccion', 'Dirección fiscal', 4], ['departamento', 'Departamento', 1], ['provincia', 'Provincia', 1], ['distrito', 'Distrito', 1], ['ubigeo', 'Ubigeo (6 dígitos)', 1]] as const)
+                  .map(([k, txt, n]) => <div key={k} className={`gcampos__${n}`}><Campo etiqueta={txt}><input className="field__input" autoComplete="off" value={facturacion[k] ?? ''} onChange={(e) => campo('facturacion', k, e.target.value)} /></Campo></div>)}
+              </fieldset>
+              <fieldset className="gcampos">
+                <legend>Acceso</legend>
+                {facturacion.ambiente !== 'PRODUCCION' && <div className="gcampos__2"><Campo etiqueta="RUC de pruebas (vacío: el de la empresa)"><input className="field__input mono" inputMode="numeric" maxLength={11} value={facturacion.rucPruebas ?? ''} onChange={(e) => campo('facturacion', 'rucPruebas', e.target.value.replace(/\D/g, ''))} /></Campo></div>}
+                <Campo etiqueta="Usuario SOL"><input className="field__input" autoComplete="off" value={facturacion.usuarioSol ?? ''} onChange={(e) => campo('facturacion', 'usuarioSol', e.target.value)} /></Campo>
+                <Campo etiqueta="Clave SOL · secreto"><input className="field__input" type="password" autoComplete="new-password" value={facturacion.claveSol ?? ''} onChange={(e) => campo('facturacion', 'claveSol', e.target.value)} /></Campo>
+              </fieldset>
+            </>}
+            <p className="dialogo__nota">{efactura ? 'El proveedor debe habilitar antes el RUC. La clave SOL solo se envía por https: con la dirección de pruebas (http) no se manda.'
+              : facturacion.proveedor === 'NUBEFACT' ? 'Antes de vender de verdad, prueba con el ambiente beta de tu proveedor.' : <>Con «Simulado» los comprobantes salen como aceptados pero <b>no tienen validez</b>.</>}</p>
+            {avisoFe && <div className={`aviso aviso--${avisoFe.tono}`} role="status" style={{ marginTop: 10 }}><span className="aviso__icono">{avisoFe.tono === 'danger' ? '!' : '✓'}</span><div><p>{avisoFe.texto}</p></div></div>}
+            <div className="form__acciones">
+              {efactura && <Boton icono="sync" onClick={() => void probarFacturacion()} disabled={guardando || !facturacion.url}>Probar conexión</Boton>}
+              <Boton variant="primary" onClick={() => void guardar('facturacion')} disabled={guardando}>Guardar facturación</Boton></div>
           </Tarjeta>
           <Tarjeta>
             <TarjetaTitulo titulo="Consulta de DNI y RUC" subtitulo="Autocompleta nombres y razón social en el punto de venta. Primero busca en lo propio y en el padrón SUNAT; el proveedor externo es solo para lo que falte." />
-            <div className="form form--grid">
+            <div className="form form--2col">
               <Campo etiqueta="Proveedor"><select className="field__input" value={consultas.proveedor ?? 'NINGUNO'} onChange={(e) => campo('consultas', 'proveedor', e.target.value)}>
                 <option value="NINGUNO">Ninguno (padrón SUNAT, guardados y manual)</option><option value="HTTP">Servicio externo (HTTP)</option><option value="SIMULADO">Simulado (solo pruebas)</option></select></Campo>
               <Campo etiqueta="Días de caché"><input className="field__input" type="number" min={1} max={365} value={consultas.diasCache ?? 30} onChange={(e) => campo('consultas', 'diasCache', Number(e.target.value))} /></Campo>

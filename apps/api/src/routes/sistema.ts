@@ -10,6 +10,7 @@ import { auditar } from '../auditoria.js';
 import { recordar, invalidar } from '../cache.js';
 import { enviarCorreo } from '../correo.js';
 import { actualizarPadron, estadoPadron, guardarAjustePadron } from '../padron.js';
+import { probarEfactura } from '../efactura.js';
 
 /**
  * Sistema: todo lo que el superadministrador cambia sin desplegar.
@@ -21,7 +22,7 @@ type Config = Record<string, unknown>;
 const SECCIONES = ['marca', 'movil', 'legal', 'firebase', 'webhook', 'correo', 'facturacion', 'consultas', 'whatsapp'] as const;
 type Seccion = (typeof SECCIONES)[number];
 // Campos que nunca salen del servidor: se devuelven como "••••" si tienen valor.
-export const SECRETOS: Partial<Record<Seccion, string[]>> = { firebase: ['cuentaServicio'], webhook: ['secreto'], correo: ['clave'], movil: ['tokenGithub'], facturacion: ['token'], consultas: ['token', 'token2', 'token3'] };
+export const SECRETOS: Partial<Record<Seccion, string[]>> = { firebase: ['cuentaServicio'], webhook: ['secreto'], correo: ['clave'], movil: ['tokenGithub'], facturacion: ['token', 'claveSol'], consultas: ['token', 'token2', 'token3'] };
 const MASCARA = '••••••••';
 
 /**
@@ -97,7 +98,12 @@ const ESQUEMAS: Record<Seccion, z.ZodTypeAny> = {
     puerto: z.number().int().min(1).max(65535), seguro: z.boolean(), usuario: z.string().trim().max(200), clave: z.string().max(500),
     remitente: z.union([z.literal(''), z.string().trim().email()]), nombreRemitente: z.string().trim().max(80) }),
   // Facturación electrónica: proveedor OSE/PSE detrás de un adaptador (src/sunat.ts). SIMULADO solo para pruebas.
-  facturacion: z.object({ proveedor: z.enum(['SIMULADO', 'NUBEFACT']), url: urlHttps, token: z.string().max(500), ambiente: z.enum(['PRUEBAS', 'PRODUCCION']) }),
+  // Solo EFACTURA en PRUEBAS admite http (su servicio beta no tiene https); en producción siempre https.
+  facturacion: z.object({ proveedor: z.enum(['SIMULADO', 'NUBEFACT', 'EFACTURA']), url: z.union([z.literal(''), z.string().url()]), token: z.string().max(500).default(''), ambiente: z.enum(['PRUEBAS', 'PRODUCCION']),
+    rucPruebas: z.string().trim().regex(/^([0-9]{11})?$/, 'El RUC tiene 11 dígitos').default(''), razonSocial: z.string().trim().max(200).default(''), nombreComercial: z.string().trim().max(200).default(''),
+    direccion: z.string().trim().max(200).default(''), ubigeo: z.string().trim().regex(/^([0-9]{6})?$/, 'El ubigeo tiene 6 dígitos').default(''), departamento: z.string().trim().max(60).default(''),
+    provincia: z.string().trim().max(60).default(''), distrito: z.string().trim().max(60).default(''), usuarioSol: z.string().trim().max(60).default(''), claveSol: z.string().max(200).default('') })
+    .refine((v) => !v.url || v.url.startsWith('https://') || (v.url.startsWith('http://') && v.proveedor === 'EFACTURA' && v.ambiente === 'PRUEBAS'), { path: ['url'], message: 'Debe usar https:// (http solo se admite en el ambiente de pruebas de EFactura)' }),
   // Consulta de DNI (RENIEC) y RUC (SUNAT) para autocompletar; NINGUNO = solo caché y digitación manual.
   // Plantillas de WhatsApp: {paciente}, {nombre}, {referencia}, {agencia}, {monto}.
   whatsapp: z.object({ PREPARACION_LISTA: z.string().trim().min(5).max(700), COMPROBANTE: z.string().trim().min(5).max(700),
@@ -254,10 +260,10 @@ function ipPrivada(ip: string): boolean {
  * Anti-SSRF: el webhook solo puede salir a internet. Se resuelve el DNS y se valida CADA
  * dirección (un dominio no puede apuntar a 127.0.0.1 o al servicio de metadatos de la nube).
  */
-export async function destinoPublico(url: string): Promise<boolean> {
+export async function destinoPublico(url: string, admiteHttp = false): Promise<boolean> {
   try {
     const u = new URL(url);
-    if (u.protocol !== 'https:' || u.username || u.password) return false;
+    if ((u.protocol !== 'https:' && !(admiteHttp && u.protocol === 'http:')) || u.username || u.password) return false;
     const host = u.hostname.replace(/^\[|\]$/g, '');
     if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return false;
     const ips = isIP(host) ? [host] : (await lookup(host, { all: true })).map((r) => r.address);
@@ -467,7 +473,7 @@ export async function rutasSistema(app: FastifyInstance) {
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(' · ')));
     // Las URL configurables (webhook, OSE, consulta DNI/RUC) no pueden apuntar a la red interna del servidor.
     const urls = [p.data.url, ...(seccion === 'consultas' ? [p.data.url2, p.data.url3] : [])].filter(Boolean) as string[];
-    if ((seccion === 'webhook' || seccion === 'facturacion' || seccion === 'consultas') && (await Promise.all(urls.map(destinoPublico))).includes(false)) {
+    if ((seccion === 'webhook' || seccion === 'facturacion' || seccion === 'consultas') && (await Promise.all(urls.map((x) => destinoPublico(x, seccion === 'facturacion')))).includes(false)) {
       return reply.code(422).send(error(422, 'DESTINO_NO_PERMITIDO', 'La URL debe apuntar a un servidor público por https (no a direcciones internas).'));
     }
     if (seccion === 'movil' && versionMenor(p.data.versionActual, p.data.versionMinima)) {
@@ -496,6 +502,13 @@ export async function rutasSistema(app: FastifyInstance) {
     const p = z.object({ base64: z.string().min(10) }).safeParse(req.body);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Falta la imagen.'));
     try { return reply.code(201).send({ id: await guardarImagen(p.data.base64, req.usuario!.id) }); } catch (e) { return fallo(reply, e); }
+  });
+
+  app.post('/sistema/facturacion/probar', { preHandler: autenticar, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    if (!exigir(req, reply, 'config.gestionar')) return;
+    const p = z.object({ url: z.string().url() }).safeParse(req.body);
+    if (!p.success || !(await destinoPublico(p.data.url, true))) return reply.code(422).send(error(422, 'DESTINO_NO_PERMITIDO', 'Escribe la URL de un servidor público.'));
+    return probarEfactura(p.data.url);
   });
 
   app.post('/sistema/webhook/probar', { preHandler: autenticar }, async (req, reply) => {

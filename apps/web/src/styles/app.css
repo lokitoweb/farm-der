@@ -879,6 +879,14 @@ html[data-cargando] .topbar::after { opacity: 1; transition-delay: 400ms; animat
 /* ---------------- Perfil, Configuración, Roles ---------------- */
 .pila { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .aviso--info { background: var(--dm-state-info-bg); border-left-color: var(--dm-state-info); }
+.aviso--ok .aviso__icono { background: var(--dm-state-ok); }
+/* Ficha de escritorio: grupo con título y rejilla de 4 columnas; cada dato ocupa lo que necesita. */
+.gcampos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; margin: 12px 0 0; padding: 6px 14px 14px; border: 1px solid var(--dm-border-subtle); border-radius: 6px; min-width: 0; }
+.gcampos > legend { padding: 0 6px; margin-left: -6px; font-size: .75rem; font-weight: 650; color: var(--dm-primario-texto); }
+.gcampos__2 { grid-column: span 2; }
+.gcampos__4 { grid-column: 1 / -1; }
+@media (max-width: 1000px) { .gcampos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .gcampos { grid-template-columns: minmax(0, 1fr); } .gcampos > * { grid-column: 1 / -1; } }
 .form--2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; margin-top: 16px; }
 .field--ancho, .form__acciones { grid-column: 1 / -1; }
 .form__acciones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
