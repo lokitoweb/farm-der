@@ -3,7 +3,7 @@ import { api } from '@/core/api';
 import { useApp } from '@/core/app-state';
 import { money } from '@/core/format';
 import { exportarExcel } from '@/core/exportar';
-import { Boton, Insignia, Tarjeta } from '@/ui/primitives';
+import { Boton, Insignia, Kpi } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
 
 interface Mes { mes: string; boletas: number; facturas: number; total: number; sinIgv: number; nBoletas: number; nFacturas: number; nNotas: number }
@@ -24,6 +24,15 @@ const pct = (a: number, b: number) => Math.floor((a / b) * 100);
 function Barra({ total, tope, nivel, de = 'mes' }: { total: number; tope: number; nivel: Nivel; de?: string }) {
   const p = pct(total, tope);
   return <div className={`facturado__barra is-${nivel.toLowerCase()}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(p, 100))} aria-label={`Avance hacia el tope del ${de}`}><span style={{ width: `${Math.max(0, Math.min(p, 100))}%` }} /></div>;
+}
+
+const emitidas = (n: number) => `${n} ${n === 1 ? 'emitida' : 'emitidas'}`;
+function KpiTope({ label, total, tope, nivel, de }: { label: string; total: number; tope: number; nivel: Nivel; de: string }) {
+  return (
+    <Kpi className={`is-${nivel.toLowerCase()}`} label={label} valor={money(tope)} icono="chart" nota={`${pct(total, tope)} % · ${total > tope ? 'pasado por' : 'quedan'} ${money(Math.abs(tope - total))}`}>
+      <Barra total={total} tope={tope} nivel={nivel} de={de} />
+    </Kpi>
+  );
 }
 
 /** Una línea en el punto de venta: cuánto va facturado en el mes. `clave` cambia con cada venta para volver a consultar. */
@@ -66,7 +75,7 @@ export function Facturado({ clave }: { clave: unknown }) {
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar.'); } finally { setGuardando(false); }
   };
   return (
-    <Tarjeta className="facturado">
+    <section className="facturado">
       <div className="facturado__cab">
         <h3 className="card__title">Facturado en {nombreMes(m.mes).toLowerCase()}</h3>
         {d.nivel === 'SUPERADO' ? <Insignia tono="danger" punto>Tope superado</Insignia> : d.nivel === 'CERCA' ? <Insignia tono="warn" punto>Cerca del tope</Insignia> : null}
@@ -78,14 +87,14 @@ export function Facturado({ clave }: { clave: unknown }) {
           {edita && <Boton size="sm" icono="settings" onClick={() => { setF({ regimen: d.regimen, tope: String(d.tope), anual: String(y.tope), alerta: String(Math.round(d.alerta * 100)) }); setError(null); setVista('tope'); }}>Régimen y tope</Boton>}
         </div>
       </div>
-      <dl className="facturado__cifras">
-        <div><dt>Boletas</dt><dd>{money(m.boletas)}</dd></div>
-        <div><dt>Facturas</dt><dd>{money(m.facturas)}</dd></div>
-        <div className="is-total"><dt>Total</dt><dd>{money(m.total)}</dd></div>
-        {d.tope > 0 && <div><dt>{m.total > d.tope ? 'Pasado por' : 'Queda hasta el tope'}</dt><dd>{money(Math.abs(d.tope - m.total))}</dd></div>}
-      </dl>
-      {d.tope > 0 && <div className="facturado__avance"><Barra total={m.total} tope={d.tope} nivel={d.nivel} /><span>{pct(m.total, d.tope)} % de {money(d.tope)} al mes</span></div>}
-      {y.tope > 0 && <div className="facturado__avance"><Barra total={y.total} tope={y.tope} nivel={y.nivel} de="año" /><span>{y.anio}: {money(y.total)} sin IGV · {pct(y.total, y.tope)} % de {money(y.tope)}</span></div>}
+      <div className="facturado__kpis">
+        <Kpi label="Boletas" valor={money(m.boletas)} nota={emitidas(m.nBoletas)} icono="report" />
+        <Kpi label="Facturas" valor={money(m.facturas)} nota={emitidas(m.nFacturas)} icono="clipboard" />
+        <Kpi className="is-total" label="Total" valor={money(m.total)} nota={`${money(m.sinIgv)} sin IGV`} icono="wallet" />
+        {d.tope > 0 && <KpiTope label="Tope del mes" total={m.total} tope={d.tope} nivel={d.nivel} de="mes" />}
+        {y.tope > 0 && <KpiTope label={`Tope ${y.anio} sin IGV`} total={y.total} tope={y.tope} nivel={y.nivel} de="año" />}
+        {!d.tope && !y.tope && <Kpi label="Régimen y tope" valor={(REGIMENES[d.regimen] ?? REGIMENES.SIN_DEFINIR).nombre} nota={d.regimen === 'SIN_DEFINIR' ? 'Elígelo para recibir la alerta' : 'Sin tope'} icono="shield" />}
+      </div>
 
       <Dialogo abierto={vista === 'historial'} titulo="Facturado por mes" descripcion="Toda la empresa. Resta las notas de crédito y no cuenta lo anulado ni lo rechazado por SUNAT." onCerrar={() => setVista('')}
         acciones={<><Boton icono="download" onClick={() => exportarExcel('facturado-por-mes', d.meses.map((x) => ({ Mes: nombreMes(x.mes, true), Boletas: x.boletas, Facturas: x.facturas, Total: x.total, 'Total sin IGV': x.sinIgv, 'N.º boletas': x.nBoletas, 'N.º facturas': x.nFacturas, 'N.º notas de crédito': x.nNotas })))}>Excel</Boton>
@@ -117,6 +126,6 @@ export function Facturado({ clave }: { clave: unknown }) {
           <p className="dialogo__nota">Con 0 no hay tope. Al elegir el régimen se proponen sus límites y puedes cambiarlos. El aviso no detiene las ventas ni la emisión de comprobantes.</p>
         </div>
       </Dialogo>
-    </Tarjeta>
+    </section>
   );
 }

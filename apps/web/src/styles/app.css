@@ -1073,7 +1073,10 @@ textarea.field__input { resize: vertical; min-height: 90px; font-size: 0.75rem; 
    y en la misma posición al expandir (sin salto). */
 .sidebar .navitem { padding-inline: 15px; }
 /* Logo centrado en la cabecera del menú, con el botón de fijar a la derecha */
-.sidebar__logo { flex: 1; display: flex; justify-content: center; }
+.sidebar__logo { flex: 1; min-width: 0; display: flex; justify-content: center; }
+/* Con logo subido: ocupa el ancho libre de la cabecera sin hacerla más alta. */
+.sidebar__brand:has(.brandmark-img) { padding: 10px 10px 10px 14px; }
+.sidebar__logo .brandmark-img { width: 100%; height: 46px; }
 .sidebar__logo .brandmark { align-items: center; }
 
 /* Menú: barra de desplazamiento fina visible solo con el menú abierto (fijo o al pasar el mouse); cerrado, oculta. */
@@ -2315,14 +2318,16 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .facturado { margin-bottom: 16px; }
 .facturado__cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .facturado__cab .acciones-fila { margin-left: auto; }
-.facturado__cifras { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 12px 0 0; }
-.facturado__cifras dt { font-size: .75rem; color: var(--dm-text-muted); }
-.facturado__cifras dd { margin: 2px 0 0; font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--dm-text-primary); }
-.facturado__cifras > div { padding: 8px 0; }
-.facturado__cifras > .is-total { padding: 8px 16px; border-radius: 5px; background: var(--dm-primario-suave); box-shadow: inset 4px 0 0 var(--dm-primario); }
-.facturado__cifras .is-total dt { color: var(--dm-text-secondary); }
-.facturado__cifras .is-total dd { font-size: 1.375rem; font-weight: 700; line-height: 1.2; color: var(--dm-primario-texto); }
-.facturado__avance { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: .75rem; color: var(--dm-text-muted); font-variant-numeric: tabular-nums; }
+/* Tarjetas de lado a lado: 4 o 5 según los topes, en una fila; de a pares cuando no entran. */
+.facturado__kpis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; margin-top: 12px; }
+.facturado__kpis .kpi:last-child .kpi__value { white-space: normal; }
+@media (min-width: 1281px) and (max-width: 1700px) { .facturado__kpis:has(> :nth-child(5)) .kpi { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; } .facturado__kpis:has(> :nth-child(5)) .kpi__icon { display: none; } .facturado__kpis:has(> :nth-child(5)) .kpi :is(.kpi__label, .kpi__value, .kpi__foot) { grid-column: 1; } }
+@media (max-width: 1280px) { .facturado__kpis { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .facturado__kpis .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+.facturado__kpis .kpi.is-total { --kpi: var(--dm-primario); --kpi-suave: var(--dm-surface-card); background: var(--dm-primario-suave); }
+.facturado__kpis .kpi.is-total .kpi__value { font-weight: 700; color: var(--dm-primario-texto); }
+.facturado__kpis .kpi.is-cerca { --kpi: var(--dm-state-warn); --kpi-suave: var(--dm-state-warn-bg); }
+.facturado__kpis .kpi.is-superado { --kpi: var(--dm-state-danger); --kpi-suave: var(--dm-state-danger-bg); }
+.facturado__kpis .facturado__barra { grid-column: 1 / -1; width: 100%; height: 6px; margin-top: 8px; }
 .facturado__barra { flex: 1; height: 8px; border-radius: 999px; background: var(--dm-neutral-100); overflow: hidden; }
 .facturado__barra span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #185991, #2E86C1); }
 .facturado__barra.is-cerca span { background: var(--dm-state-warn); }
@@ -2336,7 +2341,7 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .facturado-pos.is-superado b { color: var(--dm-state-danger); }
 @media (max-width: 340px) { .pos__tipos > button { padding: 0 3px; font-size: .75rem; } }
 .facturado-pos .facturado__barra { position: absolute; inset: auto 0 0; height: 3px; border-radius: 0; }
-@media (max-width: 640px) { .facturado__avance { flex-wrap: wrap; gap: 4px; } .facturado__barra { flex-basis: 100%; } .facturado__cifras { display: grid; grid-template-columns: 1fr 1fr; } .facturado__cifras > .is-total { grid-column: 1 / -1; } .facturado__cab .acciones-fila { margin-left: 0; width: 100%; justify-content: flex-start; } }
+@media (max-width: 640px) { .facturado__kpis { gap: 10px; } .facturado__kpis .kpi:nth-child(n+3) { grid-column: 1 / -1; } .facturado__kpis .kpi:nth-child(-n+2) { grid-template-columns: minmax(0, 1fr); } .facturado__kpis .kpi:nth-child(-n+2) > * > .kpi__icon { display: none; } .facturado__kpis .kpi:nth-child(-n+2) > *, .facturado__kpis .kpi:nth-child(-n+2) .kpi__label { grid-column: 1; } .facturado__cab .acciones-fila { margin-left: 0; width: 100%; justify-content: flex-start; } }
 .barra-mini { height: 6px; border-radius: 999px; background: var(--dm-neutral-100); overflow: hidden; margin-bottom: 2px; }
 .barra-mini span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #185991, #2E86C1); }
 .chip-cuenta { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; text-align: left; padding: 10px 14px; border-radius: 6px;

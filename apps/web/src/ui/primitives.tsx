@@ -91,9 +91,9 @@ export function Insignia({ children, tono = 'neutral', punto = false }: { childr
 
 /* ---------- KPI ---------- */
 
-export function Kpi({ label, valor, delta, deltaTono, nota, icono }: { label: string; valor: string; delta?: string; deltaTono?: 'up' | 'down' | 'flat'; nota?: string; icono?: NombreIcono }) {
+export function Kpi({ label, valor, delta, deltaTono, nota, icono, className = '', children }: { label: string; valor: string; delta?: string; deltaTono?: 'up' | 'down' | 'flat'; nota?: string; icono?: NombreIcono; className?: string; children?: ReactNode }) {
   return (
-    <div className="kpi">
+    <div className={`kpi ${className}`}>
       <div className="kpi__top">
         <span className="kpi__label">{label}</span>
         {icono && <span className="kpi__icon"><Icon name={icono} size={16} /></span>}
@@ -108,6 +108,7 @@ export function Kpi({ label, valor, delta, deltaTono, nota, icono }: { label: st
         )}
         {nota && <span className="kpi__nota">{nota}</span>}
       </div>
+      {children}
     </div>
   );
 }
