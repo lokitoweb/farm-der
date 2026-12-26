@@ -2682,6 +2682,9 @@ td > .btn { vertical-align: middle; }
 .cajas-series { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .cajas-series section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .cajas-series h4 { font-size: .8125rem; font-weight: 700; color: var(--dm-text-primary); }
+.cajas-series__cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: .75rem; color: var(--dm-text-muted); }
+.cajas-series__cab label { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.cajas-series__cab .field__input { width: 68px; height: 30px; text-align: center; }
 .cajas-series .segmented { justify-self: start; max-width: 100%; overflow-x: auto; }
 .cajas-series td .field__input { width: 100%; min-width: 92px; }
 .cajas-series .table[data-fichas] tbody td:first-child { padding-right: 0; }

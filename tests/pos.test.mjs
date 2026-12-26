@@ -51,7 +51,7 @@ before(async () => {
   conReceta = await producto(adm, 'Producto con receta', 15, [{ lote: 'RX-1', cantidad: 10, dias: 300 }], { requiereReceta: true });
   const ag = sql('SELECT id FROM core.agencia WHERE principal');
   caja1 = sql(`SELECT id FROM core.caja WHERE agencia_id = '${ag}' ORDER BY creado_en, nombre LIMIT 1`);
-  caja2 = (await pedir(adm, 'POST', `/agencias/${ag}/cajas`, { nombre: `POS ${suf}` })).b.id;
+  caja2 = (await pedir(adm, 'POST', `/agencias/${ag}/cajas`, { nombre: `POS ${suf}`, seriesPropias: false })).b.id;
   sql(`UPDATE core.configuracion SET valor = valor || '{"proveedor":"SIMULADO"}' WHERE clave IN ('facturacion','consultas')`);
 });
 after(() => { sql(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now() WHERE estado = 'ABIERTO'`); sql(`UPDATE core.caja SET estado = 'INACTIVA' WHERE id = '${caja2}'`); });

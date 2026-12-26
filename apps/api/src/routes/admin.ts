@@ -47,6 +47,7 @@ export async function rutasAdmin(app: FastifyInstance) {
   app.patch('/parametros/:clave', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'parametros.gestionar')) return;
     const { clave } = req.params as { clave: string };
+    if (clave === 'cajas_por_agencia' && !exigir(req, reply, 'cajas.limite')) return;
     const parseo = Cambio.safeParse(req.body);
     if (!parseo.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Valor inválido.'));
 
@@ -68,6 +69,7 @@ export async function rutasAdmin(app: FastifyInstance) {
       if (actual.tipo === 'porcentaje' && (n < 0 || n > 1)) {
         return reply.code(422).send(error(422, 'PORCENTAJE_FUERA_DE_RANGO', 'El porcentaje debe estar entre 0 y 1 (0.18 = 18 %).'));
       }
+      if (clave === 'cajas_por_agencia' && !(Number.isInteger(n) && n >= 1 && n <= 50)) return reply.code(422).send(error(422, 'VALOR_INVALIDO', 'Usa un número entero de 1 a 50 cajas.'));
       nuevo = nuevo.replace(',', '.'); // «0,18» se acepta, pero se guarda como número: la base lo lee con punto
     }
     if (clave === 'hora_corte_mismo_dia' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(nuevo)) {

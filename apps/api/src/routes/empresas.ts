@@ -1,7 +1,7 @@
 import pg from 'pg';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { pool, poolDe, q, uno, tx, BASE_MATRIZ, enBase } from '../db.js';
+import { pool, poolDe, q, uno, tx, BASE_MATRIZ, enBase, type Cliente } from '../db.js';
 import { autenticar, exigir, error, hashClave, claveCorta } from '../seguridad.js';
 import { auditar } from '../auditoria.js';
 import { invalidar } from '../cache.js';
@@ -321,29 +321,40 @@ export async function rutasEmpresas(app: FastifyInstance) {
     }
   }
 
+  const maxCajas = async () => Number((await uno<{ valor: string }>("SELECT valor FROM core.parametro WHERE clave = 'cajas_por_agencia'"))?.valor ?? 3);
+  /** Una caja más activa no pasa del máximo. Bloquea la agencia: dos altas a la vez no se lo saltan. */
+  async function exigirCupo(c: Cliente, agenciaId: string) {
+    const max = await maxCajas();
+    await c.query('SELECT 1 FROM core.agencia WHERE id = $1 FOR NO KEY UPDATE', [agenciaId]);
+    const n = (await c.query<{ n: number }>("SELECT count(*)::int n FROM core.caja WHERE agencia_id = $1 AND estado = 'ACTIVA'", [agenciaId])).rows[0].n;
+    if (n >= max) throw conflicto('MAXIMO_CAJAS', `Cada agencia puede tener hasta ${max} ${max === 1 ? 'caja activa' : 'cajas activas'}. El Superadministrador puede ampliar el límite.`);
+  }
+
   app.get('/agencias/:id/cajas', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'agencias.gestionar')) return;
     const { id } = req.params as { id: string };
     if (!z.string().uuid().safeParse(id).success) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La agencia no existe.'));
-    const [cajas, series] = await Promise.all([
+    const [maximo, cajas, series] = await Promise.all([
+      maxCajas(),
       q(`SELECT k.id, k.nombre, k.series_propias AS "seriesPropias", k.estado, u.nombre AS "abiertaPor" FROM core.caja k
            LEFT JOIN core.turno_caja t ON t.caja_id = k.id AND t.estado = 'ABIERTO' LEFT JOIN core.usuario u ON u.id = t.usuario_id
           WHERE k.agencia_id = $1 ORDER BY k.creado_en, k.nombre`, [id]),
       q(`SELECT s.caja_id AS "cajaId", s.tipo, s.serie, s.correlativo + 1 AS proximo, ${EMITIDO} AS emitido FROM core.serie_agencia s WHERE s.agencia_id = $1
           ORDER BY array_position(ARRAY['BOLETA','FACTURA','NC_BOLETA','NC_FACTURA','NOTA_PEDIDO','CORTESIA'], s.tipo)`, [id]),
     ]);
-    return { cajas, series };
+    return { maximo, cajas, series };
   });
 
   const NombreCaja = z.string().trim().min(2, 'Escribe el nombre de la caja').max(40);
   app.post('/agencias/:id/cajas', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'agencias.gestionar')) return;
     const { id } = req.params as { id: string };
-    const p = z.object({ nombre: NombreCaja, seriesPropias: z.boolean().default(false) }).safeParse(req.body);
+    const p = z.object({ nombre: NombreCaja, seriesPropias: z.boolean().default(true) }).safeParse(req.body);
     if (!p.success) return datosInvalidos(reply, p.error.issues);
     if (!z.string().uuid().safeParse(id).success || !(await uno('SELECT 1 FROM core.agencia WHERE id = $1', [id]))) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La agencia no existe.'));
     return responderCajas(reply, async () => {
       const caja = await tx(async (c) => {
+        await exigirCupo(c, id);
         const k = (await c.query<{ id: string }>('INSERT INTO core.caja (agencia_id, nombre, series_propias) VALUES ($1,$2,$3) RETURNING id', [id, p.data.nombre, p.data.seriesPropias])).rows[0];
         if (p.data.seriesPropias) await c.query('SELECT core.crear_series($1, $2)', [id, k.id]);
         return k;
@@ -364,6 +375,7 @@ export async function rutasEmpresas(app: FastifyInstance) {
       const antes = await tx(async (c) => {
         const ag = (await c.query<{ agencia_id: string }>('SELECT agencia_id FROM core.caja WHERE id = $1', [id])).rows[0];
         if (!ag) throw Object.assign(new Error('La caja no existe.'), { status: 404, codigo: 'NO_ENCONTRADO' });
+        if (d.estado === 'ACTIVA' && (await c.query("SELECT 1 FROM core.caja WHERE id = $1 AND estado = 'INACTIVA'", [id])).rowCount) await exigirCupo(c, ag.agencia_id);
         // Todas las cajas de la agencia, en orden: así dos cambios a la vez no dejan la agencia sin ninguna activa.
         const todas = (await c.query<{ id: string; nombre: string; estado: string; series_propias: boolean }>('SELECT id, nombre, estado, series_propias FROM core.caja WHERE agencia_id = $1 ORDER BY id FOR UPDATE', [ag.agencia_id])).rows;
         const k = todas.find((x) => x.id === id)!;
@@ -380,7 +392,8 @@ export async function rutasEmpresas(app: FastifyInstance) {
     });
   });
 
-  // Serie y próximo número. Sirve para continuar la numeración de otro sistema; nunca se vuelve a un número ya emitido.
+  // Serie y numeración: automática (proximo null: sigue al último emitido, o empieza en 1) o desde el número indicado, para continuar
+  // la de otro sistema. Nunca se vuelve a un número ya emitido.
   const PREFIJO: Record<string, RegExp> = { BOLETA: /^B/, NC_BOLETA: /^B/, FACTURA: /^F/, NC_FACTURA: /^F/, NOTA_PEDIDO: /^[^BF]/, CORTESIA: /^[^BF]/ };
   app.put('/agencias/:id/series', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'agencias.gestionar')) return;
@@ -390,7 +403,7 @@ export async function rutasEmpresas(app: FastifyInstance) {
       series: z.array(z.object({
         tipo: z.enum(['BOLETA', 'FACTURA', 'NC_BOLETA', 'NC_FACTURA', 'NOTA_PEDIDO', 'CORTESIA']),
         serie: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4}$/, 'La serie tiene 4 letras o números (ej. B001)'),
-        proximo: z.number().int('El número debe ser entero').min(1, 'El número empieza en 1').max(99_999_999, 'El número tiene hasta 8 dígitos'),
+        proximo: z.number().int('El número debe ser entero').min(1, 'El número empieza en 1').max(99_999_999, 'El número tiene hasta 8 dígitos').nullable(),
       })).min(1).max(6),
     }).safeParse(req.body);
     if (!p.success) return datosInvalidos(reply, p.error.issues);
@@ -405,15 +418,16 @@ export async function rutasEmpresas(app: FastifyInstance) {
           // Candado sobre el contador: espera a las ventas en curso con esa serie antes de mirar lo emitido.
           const antes = (await c.query<{ serie: string; correlativo: number }>('SELECT serie, correlativo FROM core.serie_agencia WHERE agencia_id = $1 AND caja_id IS NOT DISTINCT FROM $2 AND tipo = $3 FOR UPDATE', [id, p.data.cajaId, s.tipo])).rows[0];
           if (!antes) throw Object.assign(new Error('Esa agencia o caja no tiene series propias.'), { status: 404, codigo: 'NO_ENCONTRADO' });
-          if (antes.serie === s.serie && antes.correlativo === s.proximo - 1) continue;
           if (antes.serie !== s.serie && (await c.query(`SELECT 1 FROM core.serie_agencia WHERE serie = $1 UNION ALL SELECT 1 FROM core.serie_comprobante WHERE serie = $1 AND activo
               UNION ALL SELECT 1 FROM core.comprobante WHERE serie = $1 AND (agencia_id <> $2 OR tipo <> $3)`, [s.serie, id, s.tipo])).rowCount) {
             throw conflicto('SERIE_EN_USO', `La serie ${s.serie} ya se usa en otra agencia, caja o tipo de comprobante.`);
           }
           const emitido = (await c.query<{ n: number }>(`SELECT ${EMITIDO} AS n FROM (SELECT $1::text AS serie) s`, [s.serie])).rows[0].n;
-          if (s.proximo <= emitido) throw conflicto('NUMERO_EMITIDO', `${s.serie} ya emitió hasta el ${emitido}: el próximo número debe ser ${emitido + 1} o mayor.`);
-          await c.query('UPDATE core.serie_agencia SET serie = $4, correlativo = $5 WHERE agencia_id = $1 AND caja_id IS NOT DISTINCT FROM $2 AND tipo = $3', [id, p.data.cajaId, s.tipo, s.serie, s.proximo - 1]);
-          lista.push({ tipo: s.tipo, antes: `${antes.serie}-${antes.correlativo + 1}`, despues: `${s.serie}-${s.proximo}` });
+          const proximo = s.proximo ?? emitido + 1;
+          if (antes.serie === s.serie && antes.correlativo === proximo - 1) continue;
+          if (proximo <= emitido) throw conflicto('NUMERO_EMITIDO', `${s.serie} ya emitió hasta el ${emitido}: el próximo número debe ser ${emitido + 1} o mayor.`);
+          await c.query('UPDATE core.serie_agencia SET serie = $4, correlativo = $5 WHERE agencia_id = $1 AND caja_id IS NOT DISTINCT FROM $2 AND tipo = $3', [id, p.data.cajaId, s.tipo, s.serie, proximo - 1]);
+          lista.push({ tipo: s.tipo, antes: `${antes.serie}-${antes.correlativo + 1}`, despues: `${s.serie}-${proximo}`, automatico: s.proximo === null });
         }
         return lista;
       });

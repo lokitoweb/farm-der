@@ -11,6 +11,7 @@ interface Parametro { clave: string; valor: string; tipo: string; descripcion: s
 const ETIQUETAS: Record<string, string> = {
   igv: 'Tasa de IGV',
   moneda: 'Moneda',
+  cajas_por_agencia: 'Máximo de cajas por agencia',
   margen_objetivo_global: 'Margen objetivo global',
 };
 

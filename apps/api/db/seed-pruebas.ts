@@ -615,11 +615,12 @@ async function main() {
     // Organización (migración 087): permisos de empresas y agencias, que esta semilla reinicia con su lista.
     await c.query(`INSERT INTO core.permiso (id, grupo, descripcion) VALUES
       ('empresas.gestionar', 'Seguridad', 'Crear y administrar empresas'),
-      ('agencias.gestionar', 'Seguridad', 'Crear y editar agencias'),
+      ('agencias.gestionar', 'Seguridad', 'Crear y editar agencias'), ('cajas.limite', 'Seguridad', 'Cambiar cuántas cajas puede tener cada agencia'),
       ('agencias.consolidado', 'Gerencia', 'Reportes consolidados de todas las agencias')
       ON CONFLICT (id) DO NOTHING`);
     await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id)
       SELECT r, p FROM unnest(ARRAY['SUPERADMIN','ADMINISTRADOR']) r, unnest(ARRAY['empresas.gestionar','agencias.gestionar','agencias.consolidado']) p
+      UNION SELECT 'SUPERADMIN', 'cajas.limite'
       ON CONFLICT DO NOTHING`);
     // Maestros de farmacia (migración 091).
     await c.query(`INSERT INTO core.permiso (id, grupo, descripcion) VALUES
@@ -679,7 +680,7 @@ async function main() {
       ('receta_vigencia_dias', '30', 'numero', 'Vigencia de la receta'), ('preparacion_mano_obra', '0', 'numero', 'Mano de obra por preparación'),
       ('etiqueta_mostrar_telefono', 'false', 'booleano', 'Teléfono en la etiqueta'), ('etiqueta_ancho_mm', '80', 'numero', 'Ancho de etiqueta'),
       ('etiqueta_alto_mm', '45', 'numero', 'Alto de etiqueta'), ('preparacion_tolerancia_consumo', '0.10', 'porcentaje', 'Tolerancia de consumo'),
-      ('boleta_monto_identificacion', '700', 'numero', 'Boleta con DNI desde'), ('factura_exigir_ruc_activo', 'true', 'booleano', 'Factura con RUC activo'),
+      ('boleta_monto_identificacion', '700', 'numero', 'Boleta con DNI desde'), ('cajas_por_agencia', '3', 'numero', 'Máximo de cajas activas por agencia'), ('factura_exigir_ruc_activo', 'true', 'booleano', 'Factura con RUC activo'),
       ('cotizacion_dias_vigencia', '7', 'numero', 'Vigencia de cotización')
       ON CONFLICT (clave) DO NOTHING`);
     await c.query('COMMIT');

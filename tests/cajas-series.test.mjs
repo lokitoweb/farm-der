@@ -19,13 +19,13 @@ async function token(u) {
 }
 const suf = String(randomInt(1e6));
 const cerrarTurnos = () => sql(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now() WHERE estado = 'ABIERTO'`);
-let ven, adm, ag, prod, caja1, caja2;
+let ven, adm, sup, ag, prod, caja1, caja2;
 const vender = (t, comprobante = 'BOLETA', extra = {}) => pedir(t, 'POST', '/pos/ventas', { comprobante, lineas: [{ productoId: prod, cantidad: 1 }], pagos: [{ medio: 'EFECTIVO', monto: 20 }], ...extra });
 const verCajas = async () => (await pedir(adm, 'GET', `/agencias/${ag}/cajas`)).b;
 const serieDe = async (cajaId, tipo) => (await verCajas()).series.find((s) => s.cajaId === cajaId && s.tipo === tipo);
 
 before(async () => {
-  [ven, adm] = await Promise.all(['cmedina', 'lbermudez'].map(token));
+  [ven, adm, sup] = await Promise.all(['cmedina', 'lbermudez', 'superadmin'].map(token));
   cerrarTurnos();
   sql(`UPDATE core.configuracion SET valor = valor || '{"proveedor":"SIMULADO"}' WHERE clave IN ('facturacion','consultas')`);
   ag = sql('SELECT id FROM core.agencia WHERE principal');
@@ -46,7 +46,7 @@ test('solo quien administra agencias ve y cambia cajas y series', async () => {
 });
 
 test('con varias cajas se elige una; una caja la abre una sola persona', async () => {
-  caja2 = (await pedir(adm, 'POST', `/agencias/${ag}/cajas`, { nombre: `Caja T${suf}` })).b.id;
+  caja2 = (await pedir(adm, 'POST', `/agencias/${ag}/cajas`, { nombre: `Caja T${suf}`, seriesPropias: false })).b.id;
   assert.equal((await pedir(adm, 'POST', `/agencias/${ag}/cajas`, { nombre: `caja t${suf}` })).s, 409, 'nombre repetido');
   assert.equal((await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 0 })).b.codigo, 'ELIGE_CAJA');
   const t = await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 0, cajaId: caja1 });
@@ -109,6 +109,48 @@ test('numeración: continúa la de otro sistema y nunca repite un número ni una
   assert.equal(mixto.s, 409);
   assert.equal((await serieDe(caja2, 'FACTURA')).proximo, f.proximo);
   assert.ok(Number(sql(`SELECT count(*) FROM audit.evento WHERE accion = 'SERIES_EDITADAS' AND entidad_id::text = '${ag}'`)) > 0);
+});
+
+test('automático: sigue al último emitido; con una serie nueva empieza en 1', async () => {
+  const auto = (serie, proximo = null) => pedir(adm, 'PUT', `/agencias/${ag}/series`, { cajaId: caja2, series: [{ tipo: 'BOLETA', serie, proximo }] });
+  const s = await serieDe(caja2, 'BOLETA');
+  assert.equal((await auto(s.serie, 9000)).s, 200);
+  assert.equal((await auto(s.serie)).s, 200);
+  assert.equal((await serieDe(caja2, 'BOLETA')).proximo, s.emitido + 1, 'un salto sin usar se deshace');
+  const nueva = 'B' + suf.padStart(6, '7').slice(-3).replace(/^\d/, 'Z');
+  assert.equal((await auto(nueva)).s, 200);
+  const v = await vender(adm);
+  assert.equal(`${v.b.serie}-${v.b.numero}`, `${nueva}-1`);
+  assert.equal((await auto(s.serie)).s, 200, 'vuelve a su serie anterior');
+  assert.equal((await serieDe(caja2, 'BOLETA')).proximo, s.emitido + 1, 'y continúa donde quedó');
+});
+
+test('máximo de cajas por agencia, configurable; la caja nueva nace con su propia serie desde el 1', async () => {
+  const creadas = [];
+  try {
+    assert.equal((await verCajas()).maximo, 3);
+    const libres = 3 - (await verCajas()).cajas.filter((k) => k.estado === 'ACTIVA').length;
+    // Altas a la vez: solo entran las que caben.
+    const r = await Promise.all(Array.from({ length: libres + 2 }, (_, i) => pedir(adm, 'POST', `/agencias/${ag}/cajas`, { nombre: `Max${i} ${suf}` })));
+    creadas.push(...r.filter((x) => x.s === 201).map((x) => x.b.id));
+    assert.equal(creadas.length, libres);
+    assert.ok(r.filter((x) => x.s !== 201).every((x) => x.b.codigo === 'MAXIMO_CAJAS'), JSON.stringify(r.map((x) => x.b)));
+    const boletas = (await verCajas()).series.filter((x) => creadas.includes(x.cajaId) && x.tipo === 'BOLETA');
+    assert.equal(new Set(boletas.map((x) => x.serie)).size, libres, 'una serie distinta por caja');
+    assert.ok(boletas.every((x) => x.proximo === 1 && x.emitido === 0));
+    // Reactivar también cuenta.
+    assert.equal((await pedir(adm, 'PATCH', `/cajas/${creadas[0]}`, { estado: 'INACTIVA' })).s, 200);
+    const otra = await pedir(adm, 'POST', `/agencias/${ag}/cajas`, { nombre: `Max9 ${suf}` });
+    creadas.push(otra.b.id);
+    assert.equal((await pedir(adm, 'PATCH', `/cajas/${creadas[0]}`, { estado: 'ACTIVA' })).b.codigo, 'MAXIMO_CAJAS');
+    assert.equal((await pedir(adm, 'PATCH', '/parametros/cajas_por_agencia', { valor: '4' })).s, 403, 'solo el Superadministrador');
+    for (const malo of ['0', '2.5', '51']) assert.equal((await pedir(sup, 'PATCH', '/parametros/cajas_por_agencia', { valor: malo })).s, 422);
+    assert.equal((await pedir(sup, 'PATCH', '/parametros/cajas_por_agencia', { valor: '4' })).s, 200);
+    assert.equal((await pedir(adm, 'PATCH', `/cajas/${creadas[0]}`, { estado: 'ACTIVA' })).s, 200);
+  } finally {
+    sql("UPDATE core.parametro SET valor = '3' WHERE clave = 'cajas_por_agencia'");
+    if (creadas.length) sql(`UPDATE core.caja SET estado = 'INACTIVA' WHERE id IN (${creadas.filter(Boolean).map((x) => `'${x}'`).join(',')})`);
+  }
 });
 
 test('vuelve a la serie de la agencia y la agencia nunca se queda sin cajas', async () => {
