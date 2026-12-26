@@ -36,7 +36,7 @@ export function FacturadoPos({ clave }: { clave: unknown }) {
   const m = d.meses[0];
   return (
     <div className={`facturado-pos is-${d.nivel.toLowerCase()}`} title={`Boletas ${money(m.boletas)} · Facturas ${money(m.facturas)}`}>
-      <span>Facturado en {nombreMes(m.mes).toLowerCase()}</span><b>{money(m.total)}</b>{d.tope > 0 && <span>de {money(d.tope)} · {pct(m.total, d.tope)} %</span>}
+      <span>Facturado en {nombreMes(m.mes).toLowerCase()}</span><b>{money(m.total)}</b>{d.tope > 0 && <small>{pct(m.total, d.tope)} % del tope de {money(d.tope)}</small>}
       {d.tope > 0 && <Barra total={m.total} tope={d.tope} nivel={d.nivel} />}
     </div>
   );

@@ -2318,18 +2318,25 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .facturado__cifras { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 12px 0 0; }
 .facturado__cifras dt { font-size: .75rem; color: var(--dm-text-muted); }
 .facturado__cifras dd { margin: 2px 0 0; font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--dm-text-primary); }
-.facturado__cifras .is-total dd { color: var(--dm-primario-texto); }
+.facturado__cifras > div { padding: 8px 0; }
+.facturado__cifras > .is-total { padding: 8px 16px; border-radius: 5px; background: var(--dm-primario-suave); box-shadow: inset 4px 0 0 var(--dm-primario); }
+.facturado__cifras .is-total dt { color: var(--dm-text-secondary); }
+.facturado__cifras .is-total dd { font-size: 1.375rem; font-weight: 700; line-height: 1.2; color: var(--dm-primario-texto); }
 .facturado__avance { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: .75rem; color: var(--dm-text-muted); font-variant-numeric: tabular-nums; }
 .facturado__barra { flex: 1; height: 8px; border-radius: 999px; background: var(--dm-neutral-100); overflow: hidden; }
 .facturado__barra span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #185991, #2E86C1); }
 .facturado__barra.is-cerca span { background: var(--dm-state-warn); }
 .facturado__barra.is-superado span { background: var(--dm-state-danger); }
-.facturado-pos { position: relative; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; padding: 5px 16px 7px; font-size: .75rem; color: var(--dm-text-muted); border-bottom: 1px solid var(--dm-border-subtle); font-variant-numeric: tabular-nums; }
-.facturado-pos b { color: var(--dm-text-primary); font-weight: 600; }
-.facturado-pos.is-cerca { background: var(--dm-state-warn-bg); }
-.facturado-pos.is-superado { background: var(--dm-state-danger-bg); }
+.facturado-pos { position: relative; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding: 8px 16px 9px; font-size: .8125rem; font-weight: 500; color: var(--dm-text-secondary); background: var(--dm-primario-suave); box-shadow: inset 4px 0 0 var(--dm-primario); border-bottom: 1px solid var(--dm-border-subtle); font-variant-numeric: tabular-nums; }
+.facturado-pos b { margin-left: auto; font-size: 1.375rem; line-height: 1.2; font-weight: 700; white-space: nowrap; color: var(--dm-primario-texto); }
+.facturado-pos small { flex-basis: 100%; text-align: right; font-size: .75rem; }
+.facturado-pos.is-cerca { background: var(--dm-state-warn-bg); box-shadow: inset 4px 0 0 var(--dm-state-warn); }
+.facturado-pos.is-cerca b { color: var(--dm-state-warn); }
+.facturado-pos.is-superado { background: var(--dm-state-danger-bg); box-shadow: inset 4px 0 0 var(--dm-state-danger); }
+.facturado-pos.is-superado b { color: var(--dm-state-danger); }
+@media (max-width: 340px) { .pos__tipos > button { padding: 0 3px; font-size: .75rem; } }
 .facturado-pos .facturado__barra { position: absolute; inset: auto 0 0; height: 3px; border-radius: 0; }
-@media (max-width: 640px) { .facturado__avance { flex-wrap: wrap; gap: 4px; } .facturado__barra { flex-basis: 100%; } .facturado__cifras { display: grid; grid-template-columns: 1fr 1fr; } .facturado__cab .acciones-fila { margin-left: 0; width: 100%; justify-content: flex-start; } }
+@media (max-width: 640px) { .facturado__avance { flex-wrap: wrap; gap: 4px; } .facturado__barra { flex-basis: 100%; } .facturado__cifras { display: grid; grid-template-columns: 1fr 1fr; } .facturado__cifras > .is-total { grid-column: 1 / -1; } .facturado__cab .acciones-fila { margin-left: 0; width: 100%; justify-content: flex-start; } }
 .barra-mini { height: 6px; border-radius: 999px; background: var(--dm-neutral-100); overflow: hidden; margin-bottom: 2px; }
 .barra-mini span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #185991, #2E86C1); }
 .chip-cuenta { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; text-align: left; padding: 10px 14px; border-radius: 6px;
