@@ -159,7 +159,7 @@ export async function enviarComprobante(id: string): Promise<Resultado> {
   // Candado de envío: si otro proceso (POS, reenvío o reintentos) lo está enviando, no se manda dos veces
   // el mismo serie-número al proveedor (el duplicado volvería como rechazo y taparía el aceptado).
   const tomado = await q<{ id: string; sin_respuesta: boolean }>(`UPDATE core.comprobante SET enviando_hasta = now() + interval '2 minutes'
-      WHERE id = $1 AND estado_sunat <> 'ACEPTADO' AND NOT retenido AND (enviando_hasta IS NULL OR enviando_hasta < now())
+      WHERE id = $1 AND estado_sunat <> 'ACEPTADO' AND estado <> 'CONVERTIDO' AND NOT retenido AND (enviando_hasta IS NULL OR enviando_hasta < now())
         -- SUNAT rechaza la nota de crédito (2989) si aún no conoce el comprobante que modifica: espera su turno.
         AND NOT (tipo LIKE 'NC_%' AND EXISTS (SELECT 1 FROM core.comprobante r WHERE r.id = comprobante.referencia_id AND r.estado_sunat = 'PENDIENTE'))
       RETURNING id, estado_sunat = 'PENDIENTE' AND intentos > 0 AND sunat_codigo ~ '^(RED|VACIO|5\\d\\d)$' AS sin_respuesta`, [id]);

@@ -12,12 +12,12 @@ import { CampoFecha } from '@/ui/CampoFecha';
 import { Facturado } from './Facturado';
 
 interface Fila { id: string; ventaId: string; tipo: string; serie: string; numero: number; fecha: string; clienteDoc: string; cliente: string; total: string; gratuita: string;
-  estado: string; estadoSunat: string; sunatMensaje: string; retenido: boolean; bajaEstado: string; intentos: number; agencia: string; venta: string; estadoVenta: string; emitidoPor: string }
+  estado: string; estadoSunat: string; sunatMensaje: string; retenido: boolean; bajaEstado: string; intentos: number; agencia: string; venta: string; estadoVenta: string; emitidoPor: string; canjeable: boolean }
 const TONO_SUNAT: Record<string, 'ok' | 'warn' | 'danger' | 'neutral' | 'info'> = { ACEPTADO: 'ok', PENDIENTE: 'warn', RECHAZADO: 'danger', OBSERVADO: 'warn', NO_APLICA: 'neutral' };
 const TXT_SUNAT: Record<string, string> = { ACEPTADO: 'Aceptado', PENDIENTE: 'Pendiente', RECHAZADO: 'Rechazado', OBSERVADO: 'Observado', NO_APLICA: 'Interno' };
 const TXT_BAJA: Record<string, string> = { ACEPTADO: 'Baja aceptada', PENDIENTE: 'Baja pendiente', RECHAZADO: 'Baja rechazada' };
 /** Lo que importa ante SUNAT: si el comprobante se anuló sin nota de crédito, el estado de su baja; si espera el cierre de caja, que aún no toca enviarlo. */
-const sunatDe = (x: { estado: string; estadoSunat: string; bajaEstado: string; retenido: boolean }) => (x.retenido && x.estado === 'EMITIDO' ? { estado: 'AL_CIERRE', txt: 'Al cerrar caja', tono: 'info' as const }
+const sunatDe = (x: { estado: string; estadoSunat: string; bajaEstado: string; retenido: boolean }) => (x.estado === 'CONVERTIDO' ? { estado: 'CANJEADO', txt: 'Canjeado', tono: 'neutral' as const } : x.retenido && x.estado === 'EMITIDO' ? { estado: 'AL_CIERRE', txt: 'Al cerrar caja', tono: 'info' as const }
   : (x.estadoSunat === 'ACEPTADO' || x.retenido) && TXT_BAJA[x.bajaEstado]
   ? { estado: x.bajaEstado, txt: TXT_BAJA[x.bajaEstado], tono: x.bajaEstado === 'ACEPTADO' ? 'neutral' as const : TONO_SUNAT[x.bajaEstado] } : { estado: x.estadoSunat, txt: TXT_SUNAT[x.estadoSunat], tono: TONO_SUNAT[x.estadoSunat] });
 const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
@@ -76,7 +76,7 @@ export function Comprobantes() {
     <>
       <Encabezado titulo="Comprobantes" descripcion="Todo lo emitido, con su estado ante SUNAT."
         acciones={<><Boton icono="download" onClick={() => void excelContador()}>Excel contador</Boton><Boton icono="download" onClick={() => exportarExcel('comprobantes', (filas ?? []).map((f) => ({ Fecha: f.fecha, Tipo: NOMBRE_TIPO[f.tipo] ?? f.tipo, Comprobante: `${f.serie}-${f.numero}`,
-          Documento: f.clienteDoc, Cliente: f.cliente, Total: Number(f.total), SUNAT: sunatDe(f).txt, Estado: f.estado, Agencia: f.agencia, Venta: f.venta })))}>Excel de la lista</Boton></>} />
+          Documento: f.clienteDoc, Cliente: f.cliente, Total: Number(f.total), SUNAT: sunatDe(f).txt, Estado: f.estado === 'CONVERTIDO' ? 'CANJEADO' : f.estado, Agencia: f.agencia, Venta: f.venta })))}>Excel de la lista</Boton></>} />
       {error && !det && <div className="aviso aviso--danger"><span className="aviso__icono">!</span><div><p>{error}</p></div></div>}
       {aviso && <div className={`aviso aviso--${aviso.tono}`} role="status"><span className="aviso__icono">{aviso.tono === 'ok' ? '✓' : '!'}</span><div><p>{aviso.texto}</p></div></div>}
       <Facturado clave={filas} />
@@ -95,7 +95,7 @@ export function Comprobantes() {
         </div>
         {(estado === 'PENDIENTE' || estado === 'RECHAZADO') && !!filas?.length && (
           <div className="barra-pendientes">
-            <p>{estado === 'PENDIENTE' ? 'De cualquier fecha. El sistema los reintenta solo; aquí puedes enviarlos ahora.' : 'De cualquier fecha. Ábrelos para ver el motivo de SUNAT y corregirlo.'}</p>
+            <p>{estado === 'PENDIENTE' ? 'De cualquier fecha. El sistema los reintenta solo; aquí puedes enviarlos ahora. Los que ya vencieron se canjean por uno nuevo.' : 'De cualquier fecha. Ábrelos para ver el motivo de SUNAT, reenviarlos o canjearlos por uno nuevo.'}</p>
             {envio && <progress max={envio.total} value={envio.hechos} aria-label="Avance del reenvío" />}
             {estado === 'PENDIENTE' && reenviables.length > 0 && puede('comprobantes.reenviar') && <Boton variant="primary" icono="sync" disabled={!!envio} onClick={() => void reenviar(reenviables)}>
               {envio ? `${envio.hechos} de ${envio.total} enviados` : 'Reenviar pendientes a SUNAT'}</Boton>}
@@ -106,11 +106,12 @@ export function Comprobantes() {
             <tbody>{filas.map((f) => (
               <tr key={f.id} className="is-clickable" onClick={() => void abrir(f.id)}>
                 <td>{f.fecha.split('-').reverse().join('/')}</td>
-                <td><span className="mono">{f.serie}-{f.numero}</span><br /><small className="t-muted">{NOMBRE_TIPO[f.tipo] ?? f.tipo}{f.estado !== 'EMITIDO' ? ` · ${f.estado.toLowerCase()}` : ''}</small></td>
+                <td><span className="mono">{f.serie}-{f.numero}</span><br /><small className="t-muted">{NOMBRE_TIPO[f.tipo] ?? f.tipo}{f.estado === 'ANULADO' ? ' · anulado' : ''}</small></td>
                 <td>{f.cliente}{f.clienteDoc && <><br /><small className="t-muted">{f.clienteDoc}</small></>}</td>
                 <td className="t-right">{Number(f.gratuita) > 0 ? <small className="t-muted">gratuita {money(Number(f.gratuita))}</small> : money(Number(f.total))}</td>
                 <td><div className="sunat-celda"><Insignia tono={sunatDe(f).tono} punto>{sunatDe(f).txt}</Insignia>
-                  {sunatDe(f).estado === 'PENDIENTE' && puede('comprobantes.reenviar') && <span onClick={(e) => e.stopPropagation()}><Boton size="sm" disabled={!!envio} onClick={() => void reenviar([f])}>Reenviar</Boton></span>}</div></td>
+                  {sunatDe(f).estado === 'PENDIENTE' && puede('comprobantes.reenviar') && <span onClick={(e) => e.stopPropagation()}><Boton size="sm" disabled={!!envio} onClick={() => void reenviar([f])}>Reenviar</Boton></span>}
+                  {f.canjeable && puede('comprobantes.canjear') && <Boton size="sm" onClick={() => void abrir(f.id)}>Canjear</Boton>}</div></td>
                 <td>{f.agencia}</td>
               </tr>))}</tbody>
           </table></div>
@@ -163,6 +164,31 @@ function EnvioWhatsapp({ c }: { c: DatosComprobante }) {
   );
 }
 
+/** Canje: la misma venta con un comprobante nuevo, porque SUNAT ya no acepta el anterior. El número lo pone el sistema. */
+function Canje({ c, trabajando, onCanjear }: { c: DatosComprobante; trabajando: boolean; onCanjear: (d: { fecha: string; motivo: string; confirmado: boolean }) => void }) {
+  const k = c.canje!, vencido = c.estadoSunat === 'PENDIENTE';
+  const [abierto, setAbierto] = useState(false);
+  const [f, setF] = useState({ fecha: k.hasta, motivo: vencido ? 'Venció el plazo sin llegar a SUNAT' : 'Rechazado por SUNAT', confirmado: false });
+  if (!abierto) return <Boton icono="report" disabled={trabajando} onClick={() => setAbierto(true)}>Canjear por uno nuevo</Boton>;
+  return (
+    <div className="ficha__bloque form form--compacto">
+      <p className="ficha__titulo"><Icon name="report" size={15} /> Canjear {c.serie}-{c.numero}</p>
+      <p className="ficha__texto">{vencido ? 'Pasó el plazo de SUNAT y ya no lo aceptará. ' : 'SUNAT lo rechazó. Si el error era de configuración, corrígelo y prueba primero con Reenviar. '}
+        Se emite uno nuevo con el número siguiente. El anterior queda guardado como canjeado. No cambia el stock ni la caja.</p>
+      <div className="form__fila">
+        <label className="field field--corto"><span className="field__label">Nueva fecha de emisión</span>
+          <CampoFecha value={f.fecha} min={k.desde} max={k.hasta} onChange={(v) => setF({ ...f, fecha: v })} aria-label="Nueva fecha de emisión" /></label>
+        <label className="field"><span className="field__label">Motivo</span>
+          <input className="field__input" maxLength={250} value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })} placeholder="Mínimo 5 caracteres" /></label>
+      </div>
+      {f.fecha.slice(0, 7) !== c.fecha.slice(0, 7) && <div className="aviso aviso--warn"><span className="aviso__icono">!</span><div><p>La venta es de otro mes: avisa a tu contador, porque se declarará en el mes de la nueva fecha.</p></div></div>}
+      {k.dudoso && <label className="check"><input type="checkbox" checked={f.confirmado} onChange={(e) => setF({ ...f, confirmado: e.target.checked })} />
+        <span>Pudo haber llegado a SUNAT. Ya comprobé en la página de SUNAT que {c.serie}-{c.numero} no está registrado con esta venta.</span></label>}
+      <Boton variant="primary" disabled={trabajando || !f.fecha || f.motivo.trim().length < 5 || (k.dudoso && !f.confirmado)} onClick={() => onCanjear(f)}>{trabajando ? 'Canjeando…' : 'Canjear y enviar a SUNAT'}</Boton>
+    </div>
+  );
+}
+
 function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComprobante; puede: (p: string) => boolean; onCambio: (id?: string) => Promise<void>; onCerrar: () => void }) {
   const [motivo, setMotivo] = useState('');
   const [conv, setConv] = useState<{ tipo: 'BOLETA' | 'FACTURA'; tipoDoc: string; numero: string; nombre: string; direccion: string } | null>(null);
@@ -170,12 +196,12 @@ function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComproba
   const [trabajando, setTrabajando] = useState(false);
   const hacer = async (fn: () => Promise<{ id?: string; notaCreditoId?: string } | unknown>) => {
     setTrabajando(true); setError(null);
-    try { const r = await fn() as { id?: string; notaCreditoId?: string }; await onCambio(r?.notaCreditoId ?? (conv ? r?.id : undefined)); setConv(null); setMotivo(''); }
+    try { const r = await fn() as { id?: string; notaCreditoId?: string }; await onCambio(r?.notaCreditoId ?? (conv || c.canje ? r?.id : undefined)); setConv(null); setMotivo(''); }
     catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar.'); } finally { setTrabajando(false); }
   };
   const anulable = c.estadoVenta === 'CONFIRMADA' && !c.tipo.startsWith('NC_') && c.estado !== 'CONVERTIDO' && puede('pos.anular');
   return (
-    <Dialogo abierto titulo={`${NOMBRE_TIPO[c.tipo] ?? c.tipo} ${c.serie}-${c.numero}`} descripcion={c.codigoSunat ? `SUNAT: ${sunatDe(c).txt}${(c.bajaMensaje || c.sunatMensaje) ? ` · ${c.bajaMensaje || c.sunatMensaje}` : ''}` : 'Documento interno'}
+    <Dialogo abierto titulo={`${NOMBRE_TIPO[c.tipo] ?? c.tipo} ${c.serie}-${c.numero}`} descripcion={c.canjeadoPor ? `Canjeado por ${c.canjeadoPor}${c.motivo ? ` · ${c.motivo}` : ''}` : c.codigoSunat ? `SUNAT: ${sunatDe(c).txt}${(c.bajaMensaje || c.sunatMensaje) ? ` · ${c.bajaMensaje || c.sunatMensaje}` : ''}` : 'Documento interno'}
       onCerrar={onCerrar} acciones={<><Boton onClick={onCerrar}>Cerrar</Boton><Boton icono="download" onClick={() => { try { imprimirTicket(c); } catch (e) { setError((e as Error).message); } }}>Imprimir</Boton></>}>
       <div className="ficha">
         {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
@@ -184,6 +210,7 @@ function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComproba
         {puede('whatsapp.enviar') && c.codigoSunat && <EnvioWhatsapp key={c.id} c={c} />}
         {c.codigoSunat && ['PENDIENTE', 'RECHAZADO', 'AL_CIERRE'].includes(sunatDe(c).estado) && puede('comprobantes.reenviar') && (
           <Boton icono="sync" disabled={trabajando} onClick={() => void hacer(() => api(`/facturacion/comprobantes/${c.id}/reenviar`, { method: 'POST', body: {} }))}>{c.retenido && c.estado === 'EMITIDO' ? 'Enviar a SUNAT ahora' : 'Reenviar a SUNAT'}</Boton>)}
+        {c.canje && puede('comprobantes.canjear') && <Canje key={`canje-${c.id}`} c={c} trabajando={trabajando} onCanjear={(d) => void hacer(() => api(`/facturacion/comprobantes/${c.id}/canjear`, { method: 'POST', body: d }))} />}
         {c.tipo === 'NOTA_PEDIDO' && c.estado === 'EMITIDO' && puede('pos.vender') && (conv ? (
           <div className="ficha__bloque form form--compacto">
             <div className="segmentado segmentado--sm">{(['BOLETA', 'FACTURA'] as const).map((t) => <button key={t} type="button" className={conv.tipo === t ? 'is-activo' : ''}

@@ -161,7 +161,7 @@ export async function tipoDocumento(c: PoolClient, cod: string) {
 export async function rutasCatalogos(app: FastifyInstance) {
   // Listas activas para los formularios (cualquier usuario con sesión).
   app.get('/catalogos', { preHandler: autenticar }, async (req) => {
-    const cat = await leerCatalogos();
+    const cat = { ...await leerCatalogos(), rucProveedorObligatorio: (await uno<{ valor: string }>("SELECT valor FROM core.parametro WHERE clave = 'proveedor_ruc_obligatorio'"))?.valor === 'true' };
     // El número de cuenta bancaria de la empresa no es para cualquier sesión (los clientes también leen esto).
     // Informe QA #02, caso 03: quien cobra ve a qué cuenta llega cada medio («Yape · Dermofarm · N.° …»).
     if (req.usuario!.permisos.has('caja.grande.ver') || req.usuario!.permisos.has('cobranza.registrar')) return cat;

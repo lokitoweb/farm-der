@@ -14,6 +14,13 @@ const ETIQUETAS: Record<string, string> = {
   cajas_por_agencia: 'Máximo de cajas por agencia',
   facturacion_tope_mensual: 'Tope de facturación al mes',
   facturacion_alerta: 'Aviso al acercarse al tope',
+  facturacion_tope_anual: 'Tope de ingresos al año',
+  facturacion_regimen: 'Régimen tributario',
+  canje_comprobantes: 'Canje de comprobantes',
+  canje_plazo_factura_dias: 'Plazo para enviar facturas (días)',
+  canje_plazo_boleta_dias: 'Plazo para enviar boletas (días)',
+  liquidacion_firmas: 'Firmas de la liquidación',
+  proveedor_ruc_obligatorio: 'RUC obligatorio en proveedores',
   margen_objetivo_global: 'Margen objetivo global',
 };
 

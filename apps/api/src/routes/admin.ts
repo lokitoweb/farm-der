@@ -85,9 +85,15 @@ export async function rutasAdmin(app: FastifyInstance) {
     // Parámetros de fórmula con valores cerrados: un error de tipeo no puede cambiar el costeo.
     const OPCIONES: Record<string, string[]> = {
       formula_merma: ['MULTIPLICAR', 'DIVIDIR'], metodo_costo_insumo: ['PROMEDIO', 'ULTIMO'], costo_insumo_formulas: ['MANUAL', 'AUTOMATICO'],
+      facturacion_regimen: ['SIN_DEFINIR', 'NRUS', 'RER', 'RMT', 'GENERAL'],
     };
     if (OPCIONES[clave] && !OPCIONES[clave].includes(nuevo.toUpperCase())) {
       return reply.code(422).send(error(422, 'VALOR_INVALIDO', `Usa ${OPCIONES[clave].join(' o ')}.`));
+    }
+    if (clave === 'liquidacion_firmas') {
+      const l = nuevo.split(',').map((x) => x.trim()).filter(Boolean);
+      if (l.length < 1 || l.length > 4) return reply.code(422).send(error(422, 'VALOR_INVALIDO', 'Escribe de 1 a 4 cargos separados por comas.'));
+      nuevo = l.join(', ');
     }
     if (actual.tipo === 'booleano' && !['true', 'false'].includes(nuevo.toLowerCase())) {
       return reply.code(422).send(error(422, 'BOOLEANO_INVALIDO', 'Usa true o false.'));

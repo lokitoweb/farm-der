@@ -1,6 +1,6 @@
 /** Representación impresa del comprobante en ticket de 80 mm (impresora térmica o PDF desde el navegador). */
 export interface DatosComprobante {
-  id: string; tipo: string; codigoSunat: string | null; serie: string; numero: number; fecha: string; hora: string; prueba: boolean; estado: string; estadoSunat: string; sunatMensaje: string; retenido: boolean; bajaEstado: string; bajaMensaje: string; anulaDirecto: boolean;
+  id: string; tipo: string; codigoSunat: string | null; serie: string; numero: number; fecha: string; hora: string; prueba: boolean; estado: string; estadoSunat: string; sunatMensaje: string; retenido: boolean; bajaEstado: string; bajaMensaje: string; canjeadoPor: string | null; canje: { desde: string; hasta: string; dudoso: boolean } | null; anulaDirecto: boolean;
   hash: string; motivo: string; referencia: string | null; referenciaTipo: string | null;
   emisor: { nombre: string; razonSocial: string; domicilioFiscal: string; ruc: string; direccion: string; agencia: string; establecimiento: string };
   cliente: { tipoDoc: string; numero: string; nombre: string; direccion: string }; paciente: string | null;
@@ -35,7 +35,7 @@ export function htmlTicket(c: DatosComprobante): string {
   ${e.domicilioFiscal ? `<div class="c pq0">Domicilio fiscal: ${esc(e.domicilioFiscal)}</div>` : ''}
   <div class="c pq0">${esc(e.agencia)}${e.establecimiento && e.establecimiento !== '0000' ? ` (${esc(e.establecimiento)})` : ''}${e.direccion ? `: ${esc(e.direccion)}` : ''}</div>
   <hr><div class="c b gr">${esc(nombre)}</div><div class="c b gr">${esc(nro(`${c.serie}-${c.numero}`))}</div>
-  ${c.estado === 'ANULADO' ? '<div class="c b">*** ANULADO ***</div>' : ''}${c.estadoSunat === 'RECHAZADO' ? '<div class="c b">*** RECHAZADO POR SUNAT ***</div>' : ''}${prueba}
+  ${c.estado === 'ANULADO' ? '<div class="c b">*** ANULADO ***</div>' : ''}${c.canjeadoPor ? `<div class="c b">*** CANJEADO POR ${esc(nro(c.canjeadoPor))} ***</div>` : ''}${c.estadoSunat === 'RECHAZADO' ? '<div class="c b">*** RECHAZADO POR SUNAT ***</div>' : ''}${prueba}
   <hr><div>Fecha de emisión: ${c.fecha.split('-').reverse().join('/')} ${esc(c.hora)}</div>
   <div>${c.tipo === 'FACTURA' || c.tipo === 'NC_FACTURA' ? 'Señor(es)' : 'Cliente'}: ${esc(c.cliente.nombre)}</div>
   ${DOC[c.cliente.tipoDoc] && c.cliente.numero ? `<div>${DOC[c.cliente.tipoDoc]}: ${esc(c.cliente.numero)}</div>` : ''}

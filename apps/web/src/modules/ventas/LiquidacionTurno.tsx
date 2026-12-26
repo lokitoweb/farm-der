@@ -14,7 +14,7 @@ interface Detalle {
   devoluciones: Array<{ comprobante: string; cliente: string; motivo: string; medios: string; monto: number; nota: string | null }>;
   cuadre: Array<{ medio: string; esperado: number; contado: number | null; diferencia: number | null }>; diferencia: number | null; observacion: string;
   comprobantes: Array<{ id: string; tipo: string; comprobante: string; cliente: string; medios: string; total: number; anulado: boolean }>;
-  enCajaGrande: boolean; cajaGrande: Array<{ codigo: string; cuenta: string; medio: string; monto: number }>; impresiones: number;
+  enCajaGrande: boolean; cajaGrande: Array<{ codigo: string; cuenta: string; medio: string; monto: number }>; impresiones: number; firmas: string[];
 }
 const TIPO: Record<string, [string, string]> = { NOTA_PEDIDO: ['Nota de pedido', 'Notas de pedido'], BOLETA: ['Boleta', 'Boletas'], FACTURA: ['Factura', 'Facturas'], CORTESIA: ['Cortesía', 'Cortesías'] };
 const fechaHora = (x: string) => new Date(x).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }); // con año: es un documento
@@ -101,8 +101,8 @@ export function LiquidacionTurno({ id, onCerrar, onReabierto }: { id: string; on
           </div>
           {d.observacion && <p className="liqt__obs"><b>Observación:</b> {d.observacion}</p>}
           <div className="liq__firmas liqt__firmas solo-papel">
-            <div><span />{d.cajero}<small>Cajero · Fecha: ____ / ____ / ______</small></div>
-            <div><span />Nombre: ______________________<small>Supervisor o gerente · Fecha: ____ / ____ / ______</small></div>
+            {/* Quiénes firman se elige en Parámetros; el primero es quien cerró la caja. */}
+            {d.firmas.map((cargo, i) => <div key={i}><span />{i === 0 ? d.cajero : 'Nombre: __________________'}<small>{cargo}<br />Fecha: ____ / ____ / ______</small></div>)}
           </div>
           {papel && <p className="edc__nota solo-papel">{d.codigo} · Emitido por {papel.usuario} el {fechaHora(new Date().toISOString())} · Impresión n.º {papel.numero}</p>}
           <div className="liqt__anexo">

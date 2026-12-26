@@ -80,6 +80,17 @@ async function turnoAbierto(c: Cliente | null, usuarioId: string, agenciaId: str
 }
 /** Plazo de SUNAT para comunicar la baja: 7 días calendario desde el siguiente a la emisión. Después, solo nota de crédito. */
 const EN_PLAZO_BAJA = '(core.hoy_lima() - c.fecha_emision) <= 7';
+/**
+ * Canje: una boleta o factura que SUNAT rechazó, o que venció su plazo sin llegarle, se cambia por una nueva (número siguiente, fecha en plazo).
+ * Lo aceptado no se canjea: se revierte con nota de crédito. Vencido el plazo, lo no enviado no es comprobante electrónico (RS 097-2012, art. 12).
+ */
+const PLAZO_ENVIO = "(SELECT valor::numeric::int FROM core.parametro WHERE clave = CASE c.tipo WHEN 'FACTURA' THEN 'canje_plazo_factura_dias' ELSE 'canje_plazo_boleta_dias' END)";
+const CANJEABLE = `(c.estado = 'EMITIDO' AND c.tipo IN ('BOLETA','FACTURA') AND NOT c.retenido AND v.estado = 'CONFIRMADA'
+  AND (c.estado_sunat = 'RECHAZADO' OR (c.estado_sunat = 'PENDIENTE' AND core.hoy_lima() - c.fecha_emision > ${PLAZO_ENVIO}))
+  AND coalesce((SELECT valor FROM core.parametro WHERE clave = 'canje_comprobantes'), 'false') = 'true')`;
+/** Pudo haber llegado a SUNAT: se intentó enviar y no hubo respuesta, o SUNAT dice que ese número ya existe. Hay que comprobarlo antes de canjear. */
+const CANJE_DUDOSO = `((c.estado_sunat = 'PENDIENTE' AND c.intentos > 0 AND c.sunat_codigo <> 'CONFIG') OR (c.estado_sunat = 'RECHAZADO' AND c.sunat_codigo || ' ' || c.sunat_mensaje ~ '\\m(1033|4000|2282)\\M'))`;
+const CANJE_DESDE = `greatest(c.fecha_emision, core.hoy_lima() - ${PLAZO_ENVIO})`;
 async function almacenProductos(c: Cliente, agenciaId: string) {
   const a = (await c.query<{ id: string }>(`SELECT id FROM core.almacen WHERE agencia_id = $1 AND tipo = 'PRODUCTOS' AND estado = 'ACTIVO' ORDER BY principal DESC, creado_en LIMIT 1`, [agenciaId])).rows[0];
   if (!a) throw fallo(409, 'SIN_ALMACEN', 'Tu agencia no tiene un almacén de productos activo.');
@@ -491,7 +502,7 @@ export async function rutasPos(app: FastifyInstance) {
     if (!exigir(req, reply, 'comprobantes.ver')) return;
     return q(`SELECT c.id, c.venta_id AS "ventaId", c.tipo, c.serie, c.numero, c.fecha_emision::text AS fecha, c.cliente_nro_doc AS "clienteDoc", c.cliente_nombre AS cliente,
                      c.total, c.op_gratuita AS gratuita, c.estado, c.estado_sunat AS "estadoSunat", c.sunat_mensaje AS "sunatMensaje", c.baja_estado AS "bajaEstado", c.retenido, c.intentos,
-                     a.nombre AS agencia, v.codigo AS venta, v.estado AS "estadoVenta", u.nombre AS "emitidoPor"
+                     a.nombre AS agencia, v.codigo AS venta, v.estado AS "estadoVenta", u.nombre AS "emitidoPor", ${CANJEABLE} AS canjeable
                 FROM core.comprobante c JOIN core.agencia a ON a.id = c.agencia_id JOIN core.venta v ON v.id = c.venta_id JOIN core.usuario u ON u.id = c.emitido_por
                WHERE ${FILTRO} ORDER BY c.creado_en DESC LIMIT 500`, filtros(req));
   });
@@ -515,10 +526,10 @@ export async function rutasPos(app: FastifyInstance) {
     const filas = await q<{ fecha: string; tipo: string; codigo_sunat: string; serie: string; numero: string; doc: string; cliente: string; igv: string; total: string; estado: string }>(
       `SELECT c.fecha_emision::text fecha, c.tipo, c.codigo_sunat, c.serie, c.numero, c.cliente_nro_doc doc, c.cliente_nombre cliente, c.igv, c.total, c.estado
          FROM core.comprobante c WHERE ${FILTRO} AND c.codigo_sunat IS NOT NULL
-          AND ($6 = 'RECHAZADO' OR c.estado_sunat <> 'RECHAZADO') AND ($9 OR c.codigo_sunat = '01') AND ($10 OR c.estado <> 'ANULADO') AND ($11 OR NOT coalesce(c.prueba, false))
+          AND ($6 = 'RECHAZADO' OR c.estado_sunat <> 'RECHAZADO') AND ($9 OR c.codigo_sunat = '01') AND ($10 OR c.estado NOT IN ('ANULADO','CONVERTIDO')) AND ($11 OR NOT coalesce(c.prueba, false))
         ORDER BY c.fecha_emision, c.serie, c.numero`, [...filtros(req), cfg.contadorTipos !== 'FACTURAS', cfg.contadorAnuladas !== 'OMITIR', esPrueba(cfg)]);
     const libro: Array<Record<string, unknown>> = filas.map((c) => {
-      const s = c.estado === 'ANULADO' ? 0 : c.tipo.startsWith('NC_') ? -1 : 1, total = r2(s * num(c.total)), igv = r2(s * num(c.igv));
+      const s = c.estado !== 'EMITIDO' ? 0 : c.tipo.startsWith('NC_') ? -1 : 1, total = r2(s * num(c.total)), igv = r2(s * num(c.igv));
       return { FECHA: new Date(`${c.fecha}T00:00:00Z`), TIPO: c.codigo_sunat, SERIE: c.serie, 'NRO DOC': String(c.numero).padStart(6, '0'), 'R.U.C': c.doc === '-' ? '' : c.doc,
         'RAZ SOCIAL': cfg.contadorNombre === 'CORTO' ? c.cliente.slice(0, 50) : c.cliente, 'BASE IMP.': r2(total - igv), IGV: igv, TOTAL: total };
     });
@@ -538,6 +549,8 @@ export async function rutasPos(app: FastifyInstance) {
     const c = await uno<Record<string, string>>(
       `SELECT c.*, c.fecha_emision::text AS fecha, to_char(c.creado_en AT TIME ZONE 'America/Lima', 'HH24:MI') AS hora, a.nombre AS agencia, a.direccion AS agencia_direccion, a.codigo_sunat AS establecimiento, n.nombre AS negocio, n.ruc, n.direccion AS negocio_direccion,
               r.serie AS ref_serie, r.numero AS ref_numero, r.tipo AS ref_tipo, v.codigo AS venta, v.estado AS estado_venta,
+              ${CANJEABLE} AS canjeable, ${CANJE_DUDOSO} AS canje_dudoso, ${CANJE_DESDE}::text AS canje_desde, core.hoy_lima()::text AS hoy,
+              (SELECT x.serie || '-' || x.numero FROM core.comprobante x WHERE x.referencia_id = c.id AND x.tipo NOT LIKE 'NC_%' LIMIT 1) AS canjeado_por,
               EXISTS (SELECT 1 FROM core.turno_caja t WHERE t.id = v.turno_id AND t.estado = 'ABIERTO') AND (c.codigo_sunat IS NULL OR ${EN_PLAZO_BAJA}) AS anula_directo, trim(pa.nombres || ' ' || pa.apellidos) AS paciente, u.nombre AS emitido_por_nombre
          FROM core.comprobante c JOIN core.agencia a ON a.id = c.agencia_id CROSS JOIN core.negocio n JOIN core.venta v ON v.id = c.venta_id
          LEFT JOIN core.comprobante r ON r.id = c.referencia_id LEFT JOIN core.paciente pa ON pa.id = v.paciente_id JOIN core.usuario u ON u.id = c.emitido_por
@@ -553,7 +566,8 @@ export async function rutasPos(app: FastifyInstance) {
       id: c.id, tipo: c.tipo, codigoSunat: c.codigo_sunat, serie: c.serie, numero: Number(c.numero), fecha: c.fecha, hora: c.hora, estado: c.estado,
       // Pendiente de envío: vale el ambiente de ahora. Ya enviado: el ambiente en que se envió.
       prueba: Boolean(c.codigo_sunat) && (c.estado_sunat === 'PENDIENTE' ? esPrueba(cfg) : Boolean(c.prueba)), estadoSunat: c.estado_sunat,
-      sunatMensaje: c.sunat_mensaje, retenido: Boolean(c.retenido), bajaEstado: c.baja_estado, bajaMensaje: c.baja_mensaje, anulaDirecto: Boolean(c.anula_directo), hash: c.hash, enlacePdf: c.enlace_pdf, motivo: c.motivo, referencia: c.ref_serie ? `${c.ref_serie}-${c.ref_numero}` : null, referenciaTipo: c.ref_tipo,
+      sunatMensaje: c.sunat_mensaje, retenido: Boolean(c.retenido), bajaEstado: c.baja_estado, bajaMensaje: c.baja_mensaje, canjeadoPor: c.canjeado_por,
+      canje: c.canjeable ? { desde: c.canje_desde, hasta: c.hoy, dudoso: Boolean(c.canje_dudoso) } : null, anulaDirecto: Boolean(c.anula_directo), hash: c.hash, enlacePdf: c.enlace_pdf, motivo: c.motivo, referencia: c.ref_serie ? `${c.ref_serie}-${c.ref_numero}` : null, referenciaTipo: c.ref_tipo,
       emisor: { nombre: c.negocio, razonSocial: cfg.razonSocial ?? '', domicilioFiscal: [cfg.direccion, cfg.distrito, cfg.provincia, cfg.departamento].filter(Boolean).join(' - '),
         ruc: c.ruc, direccion: c.agencia_direccion || c.negocio_direccion, agencia: c.agencia, establecimiento: c.establecimiento },
       cliente: { tipoDoc: c.cliente_tipo_doc, numero: c.cliente_nro_doc, nombre: c.cliente_nombre, direccion: c.cliente_direccion }, paciente: c.paciente,
@@ -571,6 +585,7 @@ export async function rutasPos(app: FastifyInstance) {
     const c = await uno<{ estado: string; estado_sunat: string; codigo_sunat: string | null; baja_estado: string; retenido: boolean }>('SELECT estado, estado_sunat, codigo_sunat, baja_estado, retenido FROM core.comprobante WHERE id = $1 AND ($2 OR agencia_id::text = $3)',
       [id, req.usuario!.permisos.has('agencias.consolidado'), req.usuario!.agenciaId]);
     if (!c) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe.'));
+    if (c.estado === 'CONVERTIDO') return reply.code(409).send(error(409, 'CANJEADO', 'Este comprobante ya se canjeó por otro: no se envía.'));
     const anulada = c.estado === 'ANULADO' && c.retenido;
     const baja = (c.estado_sunat === 'ACEPTADO' || anulada) && ['PENDIENTE', 'RECHAZADO'].includes(c.baja_estado);
     if (!c.codigo_sunat || ((c.estado_sunat === 'ACEPTADO' || anulada) && !baja)) return reply.code(409).send(error(409, 'NO_REENVIABLE', 'Solo se reenvía un comprobante electrónico pendiente o rechazado.'));
@@ -579,6 +594,44 @@ export async function rutasPos(app: FastifyInstance) {
     const r = baja ? await comunicarBaja(id) : await enviarComprobante(id);
     await auditar({ ...actor(req), accion: 'COMPROBANTE_REENVIADO', entidad: 'comprobante', entidadId: id, detalle: { estado: r.estado, mensaje: r.mensaje }, ip: req.ip });
     return r;
+  });
+
+  // Canje de una boleta o factura que SUNAT ya no acepta. Es la misma venta: no toca stock, caja ni pagos.
+  app.post('/facturacion/comprobantes/:id/canjear', { preHandler: autenticar }, async (req, reply) => {
+    if (!exigir(req, reply, 'comprobantes.canjear')) return;
+    const { id } = req.params as { id: string };
+    const p = z.object({ motivo: z.string().trim().min(5, 'Escribe el motivo (mínimo 5 caracteres)').max(250), fecha: z.string().date('La fecha no es válida'), confirmado: z.boolean().default(false) }).safeParse(req.body);
+    if (!uuidOk(id) || !p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.success ? 'Comprobante inválido.' : p.error.issues[0]?.message ?? 'Datos inválidos.'));
+    const u = req.usuario!, d = p.data;
+    return responder(reply, async () => {
+      const r = await tx(async (c) => {
+        // Mismo orden de candados que la anulación: venta → comprobante.
+        const venta = (await c.query<{ id: string }>('SELECT id FROM core.venta WHERE id = (SELECT venta_id FROM core.comprobante WHERE id = $1) FOR UPDATE', [id])).rows[0];
+        const x = venta && (await c.query<{ agencia_id: string; tipo: string; serie: string; numero: number; fecha: string; canjeable: boolean; dudoso: boolean; enviando: boolean; fecha_ok: boolean; desde: string }>(
+          `SELECT c.agencia_id, c.tipo, c.serie, c.numero, c.fecha_emision::text AS fecha, ${CANJEABLE} AS canjeable, ${CANJE_DUDOSO} AS dudoso, coalesce(c.enviando_hasta > now(), false) AS enviando,
+                  $2::date BETWEEN ${CANJE_DESDE} AND core.hoy_lima() AS fecha_ok, to_char(${CANJE_DESDE}, 'DD/MM/YYYY') AS desde
+             FROM core.comprobante c JOIN core.venta v ON v.id = c.venta_id WHERE c.id = $1 FOR UPDATE OF c`, [id, d.fecha])).rows[0];
+        if (!x || (x.agencia_id !== u.agenciaId && !u.permisos.has('agencias.consolidado'))) throw fallo(404, 'NO_ENCONTRADO', 'El comprobante no existe en tu agencia.');
+        if (x.enviando) throw fallo(409, 'EN_CURSO', 'Se está enviando a SUNAT en este momento: espera un minuto y mira su estado.');
+        if (!x.canjeable) throw fallo(409, 'NO_CANJEABLE', 'Solo se canjea una boleta o factura vigente que SUNAT rechazó o que venció sin llegarle. Lo que SUNAT ya aceptó se corrige con nota de crédito.');
+        if (!x.fecha_ok) throw fallo(422, 'FECHA_FUERA_DE_PLAZO', `Con esa fecha SUNAT no lo aceptaría: elige entre el ${x.desde} y hoy.`);
+        if (x.dudoso && !d.confirmado) throw fallo(409, 'CONFIRMAR_NO_LLEGO', 'Este comprobante pudo haber llegado a SUNAT. Compruébalo antes de canjearlo: la venta quedaría declarada dos veces.');
+        const n = await siguienteNumero(c, x.agencia_id, x.tipo, await cajaDeVenta(c, venta.id));
+        const nuevo = (await c.query<{ id: string }>(
+          `INSERT INTO core.comprobante (venta_id, agencia_id, tipo, codigo_sunat, serie, numero, fecha_emision, cliente_tipo_doc, cliente_nro_doc, cliente_nombre, cliente_direccion,
+             op_gravada, op_exonerada, op_inafecta, op_gratuita, igv, total, referencia_id, estado_sunat, emitido_por, igv_tasa)
+           SELECT venta_id, agencia_id, tipo, codigo_sunat, $2, $3, $4, cliente_tipo_doc, cliente_nro_doc, cliente_nombre, cliente_direccion,
+             op_gravada, op_exonerada, op_inafecta, op_gratuita, igv, total, id, 'PENDIENTE', $5, igv_tasa FROM core.comprobante WHERE id = $1 RETURNING id`, [id, n.serie, n.numero, d.fecha, u.id])).rows[0];
+        // El anterior queda guardado con lo que respondió SUNAT, pero ya no se envía ni suma.
+        await c.query("UPDATE core.comprobante SET estado = 'CONVERTIDO', estado_sunat = 'NO_APLICA', motivo = $2, proximo_intento = NULL, actualizado_en = now() WHERE id = $1", [id, d.motivo]);
+        await c.query('UPDATE core.venta SET serie = $2, correlativo = $3 WHERE id = $1', [venta.id, n.serie, n.numero]);
+        return { id: nuevo.id, ...n, anterior: `${x.serie}-${x.numero}`, fechaAnterior: x.fecha };
+      });
+      const sunat = await enviarComprobante(r.id);
+      await auditar({ ...actor(req), accion: 'COMPROBANTE_CANJEADO', entidad: 'comprobante', entidadId: id, ip: req.ip,
+        detalle: { anterior: r.anterior, fechaAnterior: r.fechaAnterior, nuevo: `${r.serie}-${r.numero}`, fecha: d.fecha, motivo: d.motivo, comproboQueNoLlego: d.confirmado } });
+      return reply.code(201).send({ id: r.id, serie: r.serie, numero: r.numero, estadoSunat: sunat.estado, mensaje: sunat.mensaje });
+    });
   });
 
   // Nota de pedido → boleta o factura (RF-25), sin volver a registrar la venta.
@@ -800,6 +853,7 @@ export async function rutasPos(app: FastifyInstance) {
       cuadre: [...new Set([...Object.keys(esperado), ...Object.keys(t.contado ?? {})])].map((m) => ({ medio: nombre(m), esperado: r2(esperado[m] ?? 0), contado: t.contado ? r2(t.contado[m] ?? 0) : null, diferencia: t.contado ? r2((t.contado[m] ?? 0) - (esperado[m] ?? 0)) : null })),
       diferencia: t.diferencia === null ? null : num(t.diferencia), observacion: t.observacion, comprobantes: comprobantes.map((c) => ({ ...c, medios: nombres(c.medios), total: num(c.total) })),
       enCajaGrande: t.en_caja_grande !== null, cajaGrande: ingresos.map((m) => ({ codigo: m.codigo, cuenta: m.cuenta, medio: nombre(m.medio), monto: num(m.monto) })), impresiones: t.impresiones,
+      firmas: ((await uno<{ valor: string }>("SELECT valor FROM core.parametro WHERE clave = 'liquidacion_firmas'"))?.valor ?? 'Cajero, Supervisor').split(',').map((x) => x.trim()).filter(Boolean),
       esMio: v.usuario_id === req.usuario!.id,
     };
   });

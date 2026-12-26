@@ -583,9 +583,10 @@ function InformeVariacion({ onCerrar }: { onCerrar: (cambio: boolean) => void })
 // MAE-09: RUC opcional pero único; un proveedor con compras no se elimina, se inactiva.
 export function Proveedores() {
   const { puede } = useApp();
-  const bancos = useCatalogos().bancos.map((b) => ({ valor: b.codigo, texto: b.nombre }));
+  const cat = useCatalogos(), exige = cat.rucProveedorObligatorio;
+  const bancos = cat.bancos.map((b) => ({ valor: b.codigo, texto: b.nombre }));
   return (
-    <Crud titulo="Proveedores" nombreExport="proveedores" descripcion="Datos de contacto y cuentas para pagarles. El RUC es opcional (las notas de pedido no lo traen). Un proveedor con compras solo se inactiva."
+    <Crud titulo="Proveedores" nombreExport="proveedores" descripcion={`Datos de contacto y cuentas para pagarles. ${exige ? 'Con el RUC se traen la razón social y la dirección.' : 'El RUC es opcional (las notas de pedido no lo traen).'} Un proveedor con compras solo se inactiva.`}
       cargar={async () => (await api<Reg[]>('/proveedores')).map((p) => ({ ...p,
         cuentasTxt: (p.cuentas as Array<{ bancoNombre: string; numero: string }>).map((c) => `${c.bancoNombre} ${c.numero}`).join(' · '),
         cuentas: (p.cuentas as Array<{ banco: string; numero: string }>).map((c) => ({ banco: c.banco, numero: c.numero })) }))}
@@ -597,7 +598,7 @@ export function Proveedores() {
       ]}
       campos={[
         campoCodigo('PRV-001'),
-        { key: 'ruc', label: 'RUC (opcional)', max: 11, ayuda: '11 dígitos; empieza en 10, 15, 17 o 20', ...(puede('consultas.documento') ? { consultar: consultaDoc('Consultar SUNAT', { tipo: () => 'RUC', numero: 'ruc', nombre: 'razonSocial', quien: 'proveedor' }) } : {}) },
+        { key: 'ruc', label: exige ? 'RUC *' : 'RUC (opcional)', max: 11, ayuda: '11 dígitos; empieza en 10, 15, 17 o 20', ...(puede('consultas.documento') ? { consultar: consultaDoc('Consultar SUNAT', { tipo: () => 'RUC', numero: 'ruc', nombre: 'razonSocial', quien: 'proveedor' }) } : {}) },
         { key: 'razonSocial', label: 'Razón social', requerido: true, ancho: true },
         { key: 'direccion', label: 'Dirección', max: 200, ancho: true },
         { key: 'contacto', label: 'Contacto', max: 120 },

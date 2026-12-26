@@ -66,6 +66,9 @@ export async function rutasAlmacen(app: FastifyInstance) {
     }
   }
 
+  const RUC_FALTA = 'El RUC es obligatorio: consúltalo en SUNAT. Se puede hacer opcional en Parámetros.';
+  const rucObligatorio = async () => (await uno<{ valor: string }>("SELECT valor FROM core.parametro WHERE clave = 'proveedor_ruc_obligatorio'"))?.valor === 'true';
+
   app.get('/proveedores', { preHandler: autenticar }, async (req, reply) => {
     if (!['proveedores.gestionar', 'compras.registrar', 'maestros.ver'].some((x) => req.usuario!.permisos.has(x)))
       return reply.code(403).send(error(403, 'SIN_PERMISO', 'Falta el permiso proveedores.gestionar.'));
@@ -85,6 +88,7 @@ export async function rutasAlmacen(app: FastifyInstance) {
     const p = Proveedor.safeParse(req.body);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Proveedor inválido.'));
     const d = p.data;
+    if (!d.ruc && await rucObligatorio()) return reply.code(422).send(error(422, 'RUC_OBLIGATORIO', RUC_FALTA));
     return responder(reply, 'PROVEEDOR_INVALIDO', async () => {
       const r = await tx(async (c) => {
         const x = (await c.query<{ id: string; codigo: string }>(`INSERT INTO core.proveedor (ruc, razon_social, contacto, telefono, email, estado, direccion, vendedor, banco, cci, codigo)
@@ -104,6 +108,8 @@ export async function rutasAlmacen(app: FastifyInstance) {
     const p = Proveedor.safeParse(req.body);
     if (!p.success || !z.string().uuid().safeParse(id).success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error?.issues[0]?.message ?? 'Proveedor inválido.'));
     const d = p.data;
+    // Al que ya estaba sin RUC se le puede corregir lo demás; al que lo tiene no se le quita.
+    if (!d.ruc && await rucObligatorio() && await uno('SELECT 1 FROM core.proveedor WHERE id = $1 AND ruc IS NOT NULL', [id])) return reply.code(422).send(error(422, 'RUC_OBLIGATORIO', RUC_FALTA));
     return responder(reply, 'PROVEEDOR_INVALIDO', async () => {
       await tx(async (c) => {
         const r = await c.query(`UPDATE core.proveedor SET ruc = NULLIF($2,''), razon_social = $3, contacto = $4, telefono = $5, email = $6, estado = $7,

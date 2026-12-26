@@ -34,8 +34,8 @@ export const REPORTES_FARMACIA: Record<string, ReporteFarmacia> = {
                coalesce(sum(p.monto) FILTER (WHERE p.medio = 'PLIN'), 0) plin, coalesce(sum(p.monto) FILTER (WHERE p.medio = 'TARJETA'), 0) tarjeta,
                coalesce(sum(p.monto) FILTER (WHERE p.medio = 'TRANSFERENCIA'), 0) transferencia,
                coalesce(sum(p.monto) FILTER (WHERE p.medio NOT IN ('EFECTIVO','YAPE','PLIN','TARJETA','TRANSFERENCIA')), 0) otros,
-               (SELECT count(*) FROM core.comprobante c JOIN core.venta x ON x.id = c.venta_id WHERE x.agencia_id = a.id AND c.tipo = 'BOLETA' AND x.estado = 'CONFIRMADA' AND x.creado_en >= $1::date AND x.creado_en < $2::date + 1) boletas,
-               (SELECT count(*) FROM core.comprobante c JOIN core.venta x ON x.id = c.venta_id WHERE x.agencia_id = a.id AND c.tipo = 'FACTURA' AND x.estado = 'CONFIRMADA' AND x.creado_en >= $1::date AND x.creado_en < $2::date + 1) facturas,
+               (SELECT count(*) FROM core.comprobante c JOIN core.venta x ON x.id = c.venta_id WHERE x.agencia_id = a.id AND c.tipo = 'BOLETA' AND c.estado <> 'CONVERTIDO' AND x.estado = 'CONFIRMADA' AND x.creado_en >= $1::date AND x.creado_en < $2::date + 1) boletas,
+               (SELECT count(*) FROM core.comprobante c JOIN core.venta x ON x.id = c.venta_id WHERE x.agencia_id = a.id AND c.tipo = 'FACTURA' AND c.estado <> 'CONVERTIDO' AND x.estado = 'CONFIRMADA' AND x.creado_en >= $1::date AND x.creado_en < $2::date + 1) facturas,
                (SELECT count(*) FROM core.comprobante c JOIN core.venta x ON x.id = c.venta_id WHERE x.agencia_id = a.id AND c.tipo = 'NOTA_PEDIDO' AND x.estado = 'CONFIRMADA' AND x.creado_en >= $1::date AND x.creado_en < $2::date + 1) notas,
                (SELECT count(*) FROM core.comprobante c JOIN core.venta x ON x.id = c.venta_id WHERE x.agencia_id = a.id AND c.tipo = 'CORTESIA' AND x.estado = 'CONFIRMADA' AND x.creado_en >= $1::date AND x.creado_en < $2::date + 1) cortesias
           FROM core.agencia a JOIN core.venta v ON v.agencia_id = a.id LEFT JOIN core.venta_pago p ON p.venta_id = v.id
@@ -184,13 +184,13 @@ export const REPORTES_FARMACIA: Record<string, ReporteFarmacia> = {
       { key: 'estado', label: 'Estado' }, { key: 'sunat', label: 'SUNAT' }],
     async calcular(f) {
       // Las notas de crédito restan; las anuladas por nota de crédito se informan con su importe (la NC lo revierte);
-      // las dadas de baja, sin nota de crédito, se informan en cero.
+      // las dadas de baja sin nota de crédito y las canjeadas por otro comprobante, en cero.
       const filas = await q<Record<string, string>>(`
         SELECT c.fecha_emision::text fecha, c.tipo, c.serie || '-' || c.numero comprobante, c.cliente_tipo_doc || ' ' || c.cliente_nro_doc documento, c.cliente_nombre cliente,
                c.op_gravada, c.op_exonerada, c.op_inafecta, c.igv, c.total, c.estado, c.estado_sunat
           FROM core.comprobante c WHERE c.codigo_sunat IS NOT NULL AND c.fecha_emision BETWEEN $1::date AND $2::date AND ($3::uuid IS NULL OR c.agencia_id = $3)
          ORDER BY c.fecha_emision, c.serie, c.numero`, [f.desde, f.hasta, ag(f)]);
-      const lista = filas.map((r) => { const s = r.estado === 'ANULADO' ? 0 : r.tipo.startsWith('NC_') ? -1 : 1; return { fecha: r.fecha, tipo: TIPO_COMP[r.tipo] ?? r.tipo, comprobante: r.comprobante,
+      const lista = filas.map((r) => { const s = r.estado !== 'EMITIDO' ? 0 : r.tipo.startsWith('NC_') ? -1 : 1; return { fecha: r.fecha, tipo: TIPO_COMP[r.tipo] ?? r.tipo, comprobante: r.comprobante,
         documento: r.documento.trim() === '-' ? '' : r.documento, cliente: r.cliente, gravada: s * num(r.op_gravada), exonerada: s * num(r.op_exonerada), inafecta: s * num(r.op_inafecta),
         igv: s * num(r.igv), total: s * num(r.total), estado: r.estado, sunat: r.estado_sunat }; });
       const suma = (k: 'gravada' | 'igv' | 'total') => Math.round(lista.reduce((t, x) => t + x[k], 0) * 100) / 100;
