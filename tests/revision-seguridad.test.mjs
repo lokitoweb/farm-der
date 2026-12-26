@@ -111,6 +111,7 @@ test('comprobantes y reportes: sin consolidado solo la propia agencia', async ()
 });
 
 test('SUNAT: un comprobante en envío no se manda dos veces', async () => {
+  assert.equal((await pedir(sup, 'PUT', '/sistema/config/facturacion', { proveedor: 'SIMULADO', url: '', ambiente: 'PRUEBAS', envioBoletas: 'INMEDIATO' })).s, 200);
   const v = await pedir(ven, 'POST', '/pos/ventas', { comprobante: 'BOLETA', lineas: [{ productoId: prod, cantidad: 1 }], pagos: [{ medio: 'EFECTIVO', monto: 30 }] });
   assert.equal(v.s, 201, JSON.stringify(v.b));
   sql(`UPDATE core.comprobante SET estado_sunat = 'PENDIENTE', enviando_hasta = now() + interval '1 minute' WHERE id = '${v.b.comprobanteId}'`);

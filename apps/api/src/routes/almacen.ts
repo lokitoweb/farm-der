@@ -21,7 +21,7 @@ export const actor = (req: { usuario?: { id: string; nombre: string; rol: string
 export async function responder<T>(reply: { code: (n: number) => { send: (b: unknown) => unknown } }, codigo: string, fn: () => Promise<T>) {
   try { return await fn(); } catch (e) {
     const err = e as Error & { status?: number; code?: string };
-    if (err.code === '23505') return reply.code(409).send(error(409, 'DUPLICADO', 'Ya existe un registro con esos datos.'));
+    if (err.code === '23505') return reply.code(409).send(error(409, 'DUPLICADO', /ruc/.test((e as { constraint?: string }).constraint ?? '') ? 'Este RUC ya está registrado.' : 'Ya existe un registro con esos datos.'));
     if (err.code === '23514') return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Un dato no cumple las reglas (formato o valor fuera de rango).'));
     if (!err.status) throw e;
     return reply.code(err.status).send(error(err.status, codigo, err.message));

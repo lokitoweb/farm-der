@@ -7,14 +7,14 @@ import { exportarExcel } from '@/core/exportar';
 import { Dialogo } from '@/ui/Dialogo';
 import { Boton, Encabezado, Insignia, Kpi, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
 
-interface Cuenta { codigo: string; nombre: string; tipo: 'EFECTIVO' | 'BANCO' | 'BILLETERA'; banco: string | null; numero: string | null; activo: boolean; saldo: number }
+interface Cuenta { codigo: string; nombre: string; tipo: 'EFECTIVO' | 'BANCO' | 'BILLETERA'; banco: string | null; numero: string | null; activo: boolean; saldo: number; sinInicial?: boolean }
 interface Movimiento { codigo: string; cuenta: string; cuentaNombre: string; tipo: string; monto: number; concepto: string; referencia: string | null; estado: string; fecha: string; usuario: string; motivoAnulacion: string | null }
-interface Datos { cuentas: Cuenta[]; total: number; movimientos: Movimiento[]; porRecibir?: { cantidad: number; total: number } }
+interface Datos { cuentas: Cuenta[]; total: number; movimientos: Movimiento[]; cierresPorIngresar?: number; porRecibir?: { cantidad: number; total: number } }
 type Form = { tipo: 'DEPOSITO' | 'SALDO_INICIAL' | 'AJUSTE'; cuenta: string; cuentaDestino: string; monto: string; signo: 1 | -1; concepto: string; nroOperacion: string };
 
 const TIPO: Record<string, string> = {
   SALDO_INICIAL: 'Saldo inicial', AJUSTE: 'Ajuste', RENDICION: 'Rendición de vendedor', ANULACION_COBRO: 'Cobro anulado', CIERRE_CAJA_CHICA: 'Cierre de caja chica', FONDO_CAJA_CHICA: 'Fondo de caja chica',
-  PAGO_COMPRA: 'Pago a proveedor', PAGO_COSTO: 'Pago de costo', DEPOSITO_SALIDA: 'Depósito (sale)', DEPOSITO_ENTRADA: 'Depósito (entra)',
+  PAGO_COMPRA: 'Pago a proveedor', PAGO_COSTO: 'Pago de costo', DEPOSITO_SALIDA: 'Depósito (sale)', DEPOSITO_ENTRADA: 'Depósito (entra)', CIERRE_TURNO: 'Cierre de turno',
 };
 const MANUALES = new Set(['SALDO_INICIAL', 'AJUSTE', 'DEPOSITO_SALIDA', 'DEPOSITO_ENTRADA']);
 const ICONO = { EFECTIVO: 'wallet', BANCO: 'chart', BILLETERA: 'wallet' } as const;
@@ -41,7 +41,7 @@ export function CajaGrande() {
   useEffect(() => { void cargar(); }, [cuenta]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activas = (datos?.cuentas ?? []).filter((k) => k.activo);
-  const sinMovimientos = (c: string) => !datos?.movimientos.some((m) => m.cuenta === c && m.estado === 'VIGENTE') && (activas.find((k) => k.codigo === c)?.saldo ?? 0) === 0;
+  const sinMovimientos = (c: string) => activas.find((k) => k.codigo === c)?.sinInicial ?? false;
   const abrir = (tipo: Form['tipo']) => {
     const efectivo = activas.find((k) => k.tipo === 'EFECTIVO')?.codigo ?? activas[0]?.codigo ?? '';
     setForm({ tipo, cuenta: efectivo, cuentaDestino: activas.find((k) => k.codigo !== efectivo)?.codigo ?? '', monto: '', signo: 1, concepto: '', nroOperacion: '' });
@@ -67,6 +67,17 @@ export function CajaGrande() {
     } catch (e) { setAviso({ tono: 'danger', texto: e instanceof Error ? e.message : 'No se pudo registrar.' }); }
     finally { setOcupado(false); }
   };
+  const ingresarCierres = async () => {
+    setOcupado(true);
+    try {
+      const r = await api<{ ingresados: string[]; total: number; omitido: number; faltan: string[] }>('/caja-grande/ingresar-cierres', { method: 'POST', body: {} });
+      const n = r.ingresados.length;
+      setAviso({ tono: r.faltan.length ? 'danger' : 'ok', texto: [n ? `${n === 1 ? 'Entró 1 cierre' : `Entraron ${n} cierres`} por ${money(r.total)}.` : '',
+        r.omitido ? `${money(r.omitido)} no se sumaron: ya estaban en el saldo inicial.` : '', ...r.faltan].filter(Boolean).join(' ') || 'No había cierres pendientes.' });
+      await cargar();
+    } catch (e) { setAviso({ tono: 'danger', texto: e instanceof Error ? e.message : 'No se pudo ingresar.' }); }
+    finally { setOcupado(false); }
+  };
   const anularMov = async () => {
     if (!anular) return;
     setOcupado(true);
@@ -81,7 +92,7 @@ export function CajaGrande() {
 
   return (
     <>
-      <Encabezado titulo="Caja grande" descripcion="Todo el dinero del negocio por cuenta: lo que rinden los vendedores entra aquí y de aquí salen los pagos grandes"
+      <Encabezado titulo="Caja grande" descripcion="Todo el dinero del negocio por cuenta: entra con cada cierre de turno y cada rendición, y de aquí salen los pagos grandes"
         acciones={<>
           <Boton icono="download" disabled={!datos?.movimientos.length} onClick={() => exportarExcel('caja-grande', (datos?.movimientos ?? []).map((m) => ({
             Movimiento: m.codigo, Fecha: fecha(m.fecha), Cuenta: m.cuentaNombre, Tipo: TIPO[m.tipo] ?? m.tipo, Concepto: m.concepto, Referencia: m.referencia ?? '',
@@ -106,6 +117,12 @@ export function CajaGrande() {
           <Boton size="sm" onClick={() => navegar('/ventas/cobranza')}>Ir a recibir</Boton>
         </div></div>
       )}
+      {!!datos?.cierresPorIngresar && (
+        <div className="aviso aviso--warn" role="status"><span className="aviso__icono">!</span><div>
+          <p>{datos.cierresPorIngresar === 1 ? 'Hay 1 cierre de turno que aún no entra' : `Hay ${datos.cierresPorIngresar} cierres de turno que aún no entran`} a Caja grande.</p>
+          {gestiona && <Boton size="sm" disabled={ocupado} onClick={() => void ingresarCierres()}>Ingresar cierres pendientes</Boton>}
+        </div></div>
+      )}
       {gestiona && activas.some((k) => sinMovimientos(k.codigo)) && (
         <div className="aviso aviso--info" role="status"><span className="aviso__icono">i</span><div>
           <p>Hay cuentas sin saldo inicial. Registra cuánto dinero tiene hoy cada una para empezar a llevar la caja grande.</p>
@@ -121,7 +138,7 @@ export function CajaGrande() {
         </div>
         {cargaError ? <Vacio titulo="No se pudo cargar" detalle={cargaError} onReintentar={() => { setCargaError(null); setDatos(null); void cargar(); }} />
           : datos === null ? <TablaEsqueleto columnas={6} />
-          : !datos.movimientos.length ? <Vacio titulo="Sin movimientos" detalle="Empieza registrando el saldo inicial de cada cuenta." icono="wallet" /> : (
+          : !datos.movimientos.length ? <Vacio titulo="Sin movimientos" detalle="Los cierres de turno entran aquí solos. Para empezar, registra el saldo inicial de cada cuenta." icono="wallet" /> : (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Fecha</th><th>Cuenta</th><th>Movimiento</th><th>Concepto</th><th className="t-right">Monto</th><th>Estado</th>{gestiona && <th />}</tr></thead>
             <tbody>{datos.movimientos.map((m) => (

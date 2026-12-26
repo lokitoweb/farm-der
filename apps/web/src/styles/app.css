@@ -2311,6 +2311,25 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .aviso--ok { background: var(--dm-state-ok-bg); border-color: color-mix(in srgb, var(--dm-state-ok) 30%, transparent); border-left-color: var(--dm-state-ok); }
 
 /* ---------------- Fase 5: ranking y conciliación ---------------- */
+/* Lo facturado en el mes frente al tope */
+.facturado { margin-bottom: 16px; }
+.facturado__cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.facturado__cab .acciones-fila { margin-left: auto; }
+.facturado__cifras { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 12px 0 0; }
+.facturado__cifras dt { font-size: .75rem; color: var(--dm-text-muted); }
+.facturado__cifras dd { margin: 2px 0 0; font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--dm-text-primary); }
+.facturado__cifras .is-total dd { color: var(--dm-primario-texto); }
+.facturado__avance { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: .75rem; color: var(--dm-text-muted); font-variant-numeric: tabular-nums; }
+.facturado__barra { flex: 1; height: 8px; border-radius: 999px; background: var(--dm-neutral-100); overflow: hidden; }
+.facturado__barra span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #185991, #2E86C1); }
+.facturado__barra.is-cerca span { background: var(--dm-state-warn); }
+.facturado__barra.is-superado span { background: var(--dm-state-danger); }
+.facturado-pos { position: relative; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; padding: 5px 16px 7px; font-size: .75rem; color: var(--dm-text-muted); border-bottom: 1px solid var(--dm-border-subtle); font-variant-numeric: tabular-nums; }
+.facturado-pos b { color: var(--dm-text-primary); font-weight: 600; }
+.facturado-pos.is-cerca { background: var(--dm-state-warn-bg); }
+.facturado-pos.is-superado { background: var(--dm-state-danger-bg); }
+.facturado-pos .facturado__barra { position: absolute; inset: auto 0 0; height: 3px; border-radius: 0; }
+@media (max-width: 640px) { .facturado__cifras { display: grid; grid-template-columns: 1fr 1fr; } .facturado__cab .acciones-fila { margin-left: 0; width: 100%; justify-content: flex-start; } }
 .barra-mini { height: 6px; border-radius: 999px; background: var(--dm-neutral-100); overflow: hidden; margin-bottom: 2px; }
 .barra-mini span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #185991, #2E86C1); }
 .chip-cuenta { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; text-align: left; padding: 10px 14px; border-radius: 6px;
@@ -2700,3 +2719,51 @@ td > .btn { vertical-align: middle; }
 /* Serie y número que saldrá al cobrar */
 .pos__numero { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: .75rem; color: var(--dm-text-muted); }
 .pos__numero b { font-size: .8125rem; font-weight: 700; color: var(--dm-ink-800); font-variant-numeric: tabular-nums; }
+
+/* Liquidación de turno (informe 26/12/2026): en pantalla y en papel (A4 o ticket de 80 mm). */
+.solo-papel { display: none !important; }
+.liqt__datos { margin: 0; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.liqt__cuenta { border-top: 0; padding-top: 0; margin-top: -6px; }
+.liqt__par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.liqt__par td { white-space: normal; overflow-wrap: anywhere; }
+.liqt__par td:last-child { white-space: nowrap; }
+.liqt__copia { border: 2px solid currentColor; border-radius: 3px; padding: 1px 10px; letter-spacing: .12em; color: var(--dm-state-danger); font-size: .875rem; }
+.liqt__obs { font-size: .8125rem; margin: 0; }
+.liqt__firmas small { display: block; margin-top: 6px; font-size: .6875rem; color: var(--dm-text-muted); }
+.liqt__anexo { overflow-x: auto; }
+@media (max-width: 720px) { .liqt__par { grid-template-columns: 1fr; } }
+@media print {
+  html.imprime-dialogo .imprimible .solo-papel { display: flex !important; }
+  html.imprime-dialogo .imprimible p.solo-papel { display: block !important; }
+  html.imprime-dialogo .liqt { gap: 9px; font-size: 9pt; color: #000; }
+  .liqt__datos { grid-template-columns: repeat(3, 1fr); }
+  .liqt .table th, .liqt .table td { padding: 3px 6px; font-size: 8.5pt; }
+  .liqt__logo .brandmark-img { max-height: 46px; width: auto; }
+  .liqt__firmas { margin-top: 46px; break-inside: avoid; }
+  .liqt__anexo { break-before: page; overflow: visible; }
+  .liqt--80 .edc__membrete, .liqt--80 .liqt__firmas { flex-direction: column; align-items: stretch; text-align: center; gap: 6px; }
+  .liqt--80 .edc__membrete > div { align-items: center; }
+  .liqt--80 .liqt__firmas > div { margin-top: 40px; }
+  .liqt--80 .liqt__par, .liqt--80 .liqt__datos { grid-template-columns: 1fr; }
+  .liqt--80 .liqt__datos > div { display: flex; justify-content: space-between; gap: 6px; }
+  .liqt--80 .table th, .liqt--80 .table td { padding: 2px 1px; font-size: 7.5pt; white-space: normal; }
+  .liqt--80 .liqt__par td:last-child { white-space: nowrap; }
+  .liqt--80 .liqt__anexo { break-before: auto; }
+  .liqt--80 .liqt__anexo :is(th, td):nth-child(2), .liqt--80 .liqt__anexo :is(th, td):nth-child(3) { display: none; }
+}
+
+/* Comprobantes: pendientes de SUNAT. */
+.barra-pendientes { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--dm-border-subtle); background: var(--dm-neutral-50); font-size: .8125rem; color: var(--dm-text-secondary); }
+.barra-pendientes p { flex: 1 1 220px; margin: 0; }
+.barra-pendientes progress { flex: 0 1 160px; accent-color: var(--dm-primario-texto); }
+.filtros-comprobantes { justify-content: flex-start; flex-wrap: wrap; }
+.filtros-comprobantes > :not(.segmented, select) { flex: 0 1 148px; width: 148px; min-width: 0; }
+.celda-fecha { white-space: nowrap; }
+.sunat-celda { display: flex; align-items: center; gap: 8px; }
+.campo-agencia { width: auto; max-width: 220px; }
+/* Campo con consulta (RUC de proveedores y clientes). */
+.field--consulta { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-content: start; }
+.field--consulta > :not(.field__input, .btn) { grid-column: 1 / -1; }
+.field--consulta > .btn { height: 100%; }
+.field__resultado { margin-top: 5px; font-size: .75rem; font-weight: 500; color: var(--dm-state-ok); }
+.field__resultado--warn { color: var(--dm-state-warn); }

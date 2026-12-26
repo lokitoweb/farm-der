@@ -10,7 +10,10 @@ import { bajaEfactura, emitirEfactura, type CfgEfactura, type Doc, type Emisor, 
  *             validar con la cuenta y el ambiente de pruebas del cliente antes de producción.
  *   EFACTURA  servicio SOAP EfacturaWs (efactura.ts), el proveedor contratado por el cliente.
  *
- * Un comprobante electrónico nace PENDIENTE; se envía al emitir y, si falla la conexión, la tarea en
+ * Las boletas esperan el cierre de la caja (Configuración → Envío de boletas; retenido = true): si el cliente desiste antes, se anulan
+ * sin nota de crédito y a SUNAT solo se le informa su baja. Facturas y notas de crédito salen al momento.
+ *
+ * Un comprobante electrónico nace PENDIENTE; se envía al emitir (o al cerrar la caja) y, si falla la conexión, la tarea en
  * segundo plano lo reintenta con espera creciente (contingencia del informe). RECHAZADO muestra la causa.
  */
 
@@ -70,14 +73,15 @@ async function bajaNubefact(c: Fila, ticket: string, url: string, token: string)
   };
 }
 
-/** Comunica a SUNAT la baja de un comprobante anulado que ya fue aceptado. Nunca lanza: si falla, queda PENDIENTE y se reintenta. */
+/** Comunica a SUNAT la baja de un comprobante anulado: el que ya fue aceptado o la boleta anulada antes de enviarse. Nunca lanza: si falla, queda PENDIENTE y se reintenta. */
 export async function comunicarBaja(id: string): Promise<Resultado> {
-  const tomado = (await q<{ baja_ticket: string }>(`UPDATE core.comprobante SET enviando_hasta = now() + interval '2 minutes'
-      WHERE id = $1 AND estado = 'ANULADO' AND estado_sunat = 'ACEPTADO' AND baja_estado IN ('PENDIENTE','RECHAZADO') AND (enviando_hasta IS NULL OR enviando_hasta < now())
-      RETURNING CASE WHEN baja_estado = 'RECHAZADO' THEN '' ELSE baja_ticket END AS baja_ticket`, [id]))[0];
+  const tomado = (await q<{ baja_ticket: string; retenido: boolean; vencida: boolean }>(`UPDATE core.comprobante SET enviando_hasta = now() + interval '2 minutes'
+      WHERE id = $1 AND estado = 'ANULADO' AND (estado_sunat = 'ACEPTADO' OR retenido) AND baja_estado IN ('PENDIENTE','RECHAZADO') AND (enviando_hasta IS NULL OR enviando_hasta < now())
+      RETURNING CASE WHEN baja_estado = 'RECHAZADO' THEN '' ELSE baja_ticket END AS baja_ticket, retenido, core.hoy_lima() - fecha_emision > 7 AS vencida`, [id]))[0];
   if (!tomado) return { estado: 'PENDIENTE', codigo: 'EN_CURSO', mensaje: 'La baja se comunica cuando SUNAT acepte el comprobante.' };
-  let res: Resultado & { ticket?: string };
-  try {
+  let res: Resultado & { ticket?: string | null };
+  if (tomado.vencida && !tomado.baja_ticket) res = { estado: 'RECHAZADO', codigo: 'PLAZO', mensaje: 'Pasaron los 7 días que da SUNAT para comunicar la baja: consulta con tu contador.' };
+  else try {
     const cfg = await leerConfig('facturacion') as { proveedor?: string; url?: string; token?: string };
     const { c } = await datos(id);
     const ef = cfg.proveedor === 'EFACTURA' ? await paraEfactura(id) : null;
@@ -87,10 +91,13 @@ export async function comunicarBaja(id: string): Promise<Resultado> {
   } catch (e) {
     res = { estado: 'PENDIENTE', codigo: 'ERROR', mensaje: (e as Error).message.slice(0, 300) };
   }
-  await q(`UPDATE core.comprobante SET baja_estado = $2, baja_mensaje = $3, baja_ticket = coalesce(nullif($4, ''), baja_ticket), intentos = intentos + 1,
+  // 2105: SUNAT exige que la boleta esté registrada antes de su baja. Se libera: se envía y enseguida se da de baja.
+  const primeroEnviar = tomado.retenido && res.estado === 'RECHAZADO' && /\b2105\b/.test(`${res.codigo} ${res.mensaje}`);
+  if (primeroEnviar) res = { estado: 'PENDIENTE', codigo: '2105', mensaje: 'SUNAT pide registrar la boleta antes de su baja: se envía y luego se da de baja.', ticket: null };
+  await q(`UPDATE core.comprobante SET baja_estado = $2, baja_mensaje = $3, baja_ticket = CASE WHEN $5 THEN '' ELSE coalesce(nullif($4, ''), baja_ticket) END, retenido = retenido AND NOT $6, intentos = intentos + 1,
              proximo_intento = CASE WHEN $2 = 'PENDIENTE' THEN now() + least(interval '1 hour', interval '1 minute' * power(2, least(intentos, 10))) END,
-             actualizado_en = now(), enviando_hasta = NULL WHERE id = $1`, [id, res.estado, res.mensaje.slice(0, 500), res.ticket ?? '']);
-  return res;
+             actualizado_en = now(), enviando_hasta = NULL WHERE id = $1`, [id, res.estado, res.mensaje.slice(0, 500), res.ticket ?? '', res.ticket === null, primeroEnviar]);
+  return { ...res, ticket: undefined } as Resultado;
 }
 
 /** Lo emitido así no tiene validez tributaria. */
@@ -151,9 +158,12 @@ async function nubefact(id: string, url: string, token: string): Promise<Resulta
 export async function enviarComprobante(id: string): Promise<Resultado> {
   // Candado de envío: si otro proceso (POS, reenvío o reintentos) lo está enviando, no se manda dos veces
   // el mismo serie-número al proveedor (el duplicado volvería como rechazo y taparía el aceptado).
-  const tomado = await q<{ id: string }>(`UPDATE core.comprobante SET enviando_hasta = now() + interval '2 minutes'
-      WHERE id = $1 AND estado_sunat <> 'ACEPTADO' AND (enviando_hasta IS NULL OR enviando_hasta < now()) RETURNING id`, [id]);
-  if (!tomado.length) return { estado: 'PENDIENTE', codigo: 'EN_CURSO', mensaje: 'El comprobante ya se está enviando o fue aceptado.' };
+  const tomado = await q<{ id: string; sin_respuesta: boolean }>(`UPDATE core.comprobante SET enviando_hasta = now() + interval '2 minutes'
+      WHERE id = $1 AND estado_sunat <> 'ACEPTADO' AND NOT retenido AND (enviando_hasta IS NULL OR enviando_hasta < now())
+        -- SUNAT rechaza la nota de crédito (2989) si aún no conoce el comprobante que modifica: espera su turno.
+        AND NOT (tipo LIKE 'NC_%' AND EXISTS (SELECT 1 FROM core.comprobante r WHERE r.id = comprobante.referencia_id AND r.estado_sunat = 'PENDIENTE'))
+      RETURNING id, estado_sunat = 'PENDIENTE' AND intentos > 0 AND sunat_codigo ~ '^(RED|VACIO|5\\d\\d)$' AS sin_respuesta`, [id]);
+  if (!tomado.length) return { estado: 'PENDIENTE', codigo: 'EN_CURSO', mensaje: 'Ya se está enviando, fue aceptado o espera el cierre de caja o a su comprobante.' };
   let res: Resultado, prueba = false;
   try {
     const cfg = await leerConfig('facturacion') as { proveedor?: string; url?: string; token?: string };
@@ -164,6 +174,10 @@ export async function enviarComprobante(id: string): Promise<Resultado> {
   } catch (e) {
     res = { estado: 'PENDIENTE', codigo: 'ERROR', mensaje: (e as Error).message.slice(0, 300) };
   }
+  // El envío anterior se quedó sin respuesta y ahora SUNAT dice que ya lo tiene (1033, 4000 o 2282): sí había llegado. Solo se actualiza.
+  // Si no hubo un envío nuestro antes, ese número lo usó otro sistema: queda rechazado para revisarlo.
+  const ya = tomado[0].sin_respuesta && res.estado === 'RECHAZADO' && /\b(1033|4000|2282)\b/.exec(`${res.codigo} ${res.mensaje}`);
+  if (ya) res = { ...res, estado: 'ACEPTADO', codigo: ya[1], mensaje: 'SUNAT ya lo tenía: llegó en un envío anterior que se quedó sin respuesta.' };
   // Espera creciente entre reintentos: 1, 2, 4… minutos (tope 1 hora).
   await q(`UPDATE core.comprobante SET estado_sunat = $2, sunat_codigo = $3, sunat_mensaje = $4, hash = coalesce(nullif($5, ''), hash),
              enlace_pdf = coalesce(nullif($6, ''), enlace_pdf), intentos = intentos + 1,
@@ -181,14 +195,20 @@ export async function enviarSinEsperar(id: string): Promise<Resultado> {
   return Promise.race([envio, demora]).finally(() => clearTimeout(t));
 }
 
-/** Tarea en segundo plano: reintenta los comprobantes pendientes cuyo turno llegó. */
+/** Las boletas esperan el cierre de caja salvo que la empresa elija enviarlas al cobrar. */
+export const boletasAlCierre = async () => (await leerConfig('facturacion')).envioBoletas !== 'INMEDIATO';
+
+/** Tarea en segundo plano: suelta las boletas de las cajas ya cerradas y reintenta los comprobantes pendientes cuyo turno llegó. */
 export async function reintentarPendientes(): Promise<number> {
+  // Una caja olvidada abierta no se come el plazo de SUNAT: a las 24 horas la boleta sale igual.
+  await q(`UPDATE core.comprobante c SET retenido = false, actualizado_en = now() WHERE c.retenido AND c.estado = 'EMITIDO'
+      AND (c.creado_en < now() - interval '24 hours' OR NOT EXISTS (SELECT 1 FROM core.venta v JOIN core.turno_caja t ON t.id = v.turno_id WHERE v.id = c.venta_id AND t.estado = 'ABIERTO'))`);
   const filas = await q<{ id: string }>(
-    "SELECT id FROM core.comprobante WHERE estado_sunat = 'PENDIENTE' AND (proximo_intento IS NULL OR proximo_intento <= now()) ORDER BY creado_en LIMIT 20");
+    "SELECT id FROM core.comprobante WHERE estado_sunat = 'PENDIENTE' AND NOT retenido AND (proximo_intento IS NULL OR proximo_intento <= now()) ORDER BY creado_en LIMIT 20");
   for (const f of filas) await enviarComprobante(f.id);
-  // Las bajas van después: SUNAT solo da de baja lo que ya aceptó.
+  // Las bajas van después: lo aceptado y las boletas anuladas antes de enviarse.
   const bajas = await q<{ id: string }>(
-    "SELECT id FROM core.comprobante WHERE baja_estado = 'PENDIENTE' AND estado_sunat = 'ACEPTADO' AND (proximo_intento IS NULL OR proximo_intento <= now()) ORDER BY creado_en LIMIT 20");
+    "SELECT id FROM core.comprobante WHERE baja_estado = 'PENDIENTE' AND (estado_sunat = 'ACEPTADO' OR retenido) AND (proximo_intento IS NULL OR proximo_intento <= now()) ORDER BY creado_en LIMIT 20");
   for (const f of bajas) await comunicarBaja(f.id);
   return filas.length + bajas.length;
 }

@@ -12,6 +12,8 @@ const ETIQUETAS: Record<string, string> = {
   igv: 'Tasa de IGV',
   moneda: 'Moneda',
   cajas_por_agencia: 'Máximo de cajas por agencia',
+  facturacion_tope_mensual: 'Tope de facturación al mes',
+  facturacion_alerta: 'Aviso al acercarse al tope',
   margen_objetivo_global: 'Margen objetivo global',
 };
 

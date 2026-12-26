@@ -6,10 +6,12 @@ import { autenticar, exigir, error } from '../seguridad.js';
 import { auditar } from '../auditoria.js';
 import { invalidar } from '../cache.js';
 import { docValido } from './auth.js';
-import { comunicarBaja, enviarComprobante, enviarSinEsperar, esPrueba } from '../sunat.js';
+import { boletasAlCierre, comunicarBaja, enviarComprobante, enviarSinEsperar, esPrueba, reintentarPendientes } from '../sunat.js';
 import { montoEnLetras } from '../efactura.js';
 import { leerConfig } from './sistema.js';
 import { consultarDocumento, estadoRuc } from '../consultas.js';
+import { ingresarCierre, retirarCierre } from './cajaGrande.js';
+import { libroExcel } from '../xlsx.js';
 
 /**
  * Fase 4 · Punto de venta (RF-23/24), comprobantes (RF-25/26), medios de pago (RF-28), caja por turno (RF-30)
@@ -65,6 +67,8 @@ const Venta = z.object({
   })).max(10).default([]),
 });
 
+/** Con un RUC va su razón social: «Clientes varios» es solo para la boleta sin documento. */
+const NOMBRE_GENERICO = /^\s*(clientes?\s+varios|varios|p[uú]blico(\s+general)?)\s*$/i;
 const SUNAT_DOC: Record<string, string> = { '-': '-', DNI: '1', CE: '4', RUC: '6' };
 const CODIGO_SUNAT: Record<string, string | null> = { NOTA_PEDIDO: null, CORTESIA: null, BOLETA: '03', FACTURA: '01', NC_BOLETA: '07', NC_FACTURA: '07' };
 
@@ -147,6 +151,16 @@ export async function rutasPos(app: FastifyInstance) {
                ORDER BY o.creado_en DESC LIMIT 100`, [req.usuario!.agenciaId, pacienteId && uuidOk(pacienteId) ? pacienteId : null]);
   });
 
+  // Antes de cobrar: ¿ya se emitió hoy un comprobante igual (mismo cliente y mismo total)? Solo avisa; repetirlo puede ser correcto.
+  app.get('/pos/ventas/parecida', { preHandler: autenticar }, async (req, reply) => {
+    if (!exigir(req, reply, 'pos.vender')) return;
+    const p = z.object({ doc: z.string().trim().min(6).max(15), total: z.coerce.number().positive() }).safeParse(req.query);
+    if (!p.success) return null;
+    return uno(`SELECT c.serie || '-' || c.numero AS comprobante, c.cliente_nombre AS cliente, to_char(c.creado_en AT TIME ZONE 'America/Lima', 'HH24:MI') AS hora
+                  FROM core.comprobante c WHERE c.tipo IN ('BOLETA','FACTURA') AND c.estado = 'EMITIDO' AND c.fecha_emision = core.hoy_lima() AND c.cliente_nro_doc = $1 AND c.total = $2
+                   AND c.agencia_id::text = $3 AND NOT EXISTS (SELECT 1 FROM core.comprobante n WHERE n.referencia_id = c.id AND n.tipo LIKE 'NC_%') ORDER BY c.creado_en DESC LIMIT 1`, [p.data.doc, p.data.total.toFixed(2), req.usuario!.agenciaId]);
+  });
+
   /* -------------------------------------------------------------------- venta */
   app.post('/pos/ventas', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'pos.vender')) return;
@@ -169,6 +183,7 @@ export async function rutasPos(app: FastifyInstance) {
     if (d.comprobante === 'FACTURA') {
       if (cli.tipoDoc !== 'RUC' || !docValido('RUC', cli.numero)) return reply.code(422).send(error(422, 'RUC_INVALIDO', 'La factura exige un RUC válido.'));
       if (!cli.nombre || !cli.direccion) return reply.code(422).send(error(422, 'DATOS_CLIENTE', 'La factura exige razón social y dirección.'));
+      if (NOMBRE_GENERICO.test(cli.nombre)) return reply.code(422).send(error(422, 'DATOS_CLIENTE', 'Escribe la razón social del RUC: «Clientes varios» no vale en una factura.'));
       if (params.factura_exigir_ruc_activo !== 'false') {
         // Padrón SUNAT al día (o lo último guardado si el padrón no lo tiene).
         const c = await estadoRuc(cli.numero);
@@ -355,13 +370,14 @@ export async function rutasPos(app: FastifyInstance) {
           await c.query('INSERT INTO core.venta_pago (venta_id, turno_id, medio, monto, referencia) VALUES ($1,$2,$3,$4,$5)', [venta.id, turno.id, x.medio, x.monto.toFixed(2), x.referencia]);
         }
         const electronico = Boolean(CODIGO_SUNAT[d.comprobante]);
+        const retenido = d.comprobante === 'BOLETA' && await boletasAlCierre();
         const comp = (await c.query<{ id: string }>(
           `INSERT INTO core.comprobante (venta_id, agencia_id, tipo, codigo_sunat, serie, numero, cliente_tipo_doc, cliente_nro_doc, cliente_nombre, cliente_direccion,
-             op_gravada, op_exonerada, op_inafecta, op_gratuita, igv, total, estado_sunat, emitido_por, igv_tasa)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
+             op_gravada, op_exonerada, op_inafecta, op_gratuita, igv, total, estado_sunat, emitido_por, igv_tasa, retenido)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
           [venta.id, u.agenciaId, d.comprobante, CODIGO_SUNAT[d.comprobante], numeracion.serie, numeracion.numero, SUNAT_DOC[cli.tipoDoc], cli.numero,
             cli.tipoDoc === '-' ? 'CLIENTES VARIOS' : cli.nombre.toUpperCase(), cli.direccion, t.gravada, t.exonerada, t.inafecta, t.gratuita, t.igv, t.total,
-            electronico ? 'PENDIENTE' : 'NO_APLICA', u.id, IGV])).rows[0];
+            electronico ? 'PENDIENTE' : 'NO_APLICA', u.id, IGV, retenido])).rows[0];
         if (d.recetaId) await c.query("UPDATE core.receta_medica SET estado = 'ATENDIDA' WHERE id = $1 AND estado = 'REGISTRADA'", [d.recetaId]);
         if (d.cotizacionId) {
           // RF-27: la cotización vigente de esta agencia queda convertida en esta venta (una sola vez).
@@ -370,11 +386,11 @@ export async function rutasPos(app: FastifyInstance) {
           if (!cot) throw fallo(409, 'COTIZACION_NO_VIGENTE', 'La cotización ya fue convertida, está anulada o venció.');
           await c.query('UPDATE core.venta SET cotizacion_id = $1 WHERE id = $2', [d.cotizacionId, venta.id]);
         }
-        return { id: venta.id, codigo, comprobanteId: comp.id, serie: numeracion.serie, numero: numeracion.numero, total: t.total, vuelto, electronico };
+        return { id: venta.id, codigo, comprobanteId: comp.id, serie: numeracion.serie, numero: numeracion.numero, total: t.total, vuelto, electronico, retenido };
       });
       invalidar('cat:'); invalidar('agg:');
-      // Envío inmediato a SUNAT/OSE; si falla queda PENDIENTE y la tarea en segundo plano lo reintenta.
-      const sunat = r.electronico ? await enviarSinEsperar(r.comprobanteId) : null;
+      // Envío inmediato a SUNAT/OSE; si falla queda PENDIENTE y la tarea en segundo plano lo reintenta. La boleta espera el cierre de caja.
+      const sunat = r.retenido ? { estado: 'PENDIENTE', mensaje: 'Se envía a SUNAT al cerrar la caja.' } : r.electronico ? await enviarSinEsperar(r.comprobanteId) : null;
       await auditar({ ...actor(req), accion: cortesia ? 'VENTA_CORTESIA' : 'VENTA_POS', entidad: 'venta', entidadId: r.id,
         detalle: { codigo: r.codigo, comprobante: `${r.serie}-${r.numero}`, total: r.total, lineas: d.lineas.length }, ip: req.ip });
       return reply.code(201).send({ ...r, estadoSunat: sunat?.estado ?? 'NO_APLICA', mensajeSunat: sunat?.mensaje ?? '' });
@@ -383,7 +399,8 @@ export async function rutasPos(app: FastifyInstance) {
 
   /**
    * Anular una venta del POS: el stock vuelve a su lote y almacén.
-   * · Con la caja de la venta todavía abierta: sin nota de crédito. El dinero sale de esa misma caja y a SUNAT se le comunica la baja.
+   * · Con la caja de la venta todavía abierta: sin nota de crédito. El dinero sale de esa misma caja y a SUNAT se le comunica la baja
+   *   (la boleta que esperaba el cierre no se envía como venta: solo se informa su baja).
    * · Con esa caja ya cerrada: el dinero sale del turno de quien anula y el comprobante electrónico se revierte con nota de crédito (motivo 01).
    */
   app.post('/pos/ventas/:id/anular', { preHandler: autenticar }, async (req, reply) => {
@@ -443,8 +460,9 @@ export async function rutasPos(app: FastifyInstance) {
             [id, v.agencia_id, tipoNc, n.serie, n.numero, comp.cliente_tipo_doc, comp.cliente_nro_doc, comp.cliente_nombre, comp.cliente_direccion,
               comp.op_gravada, comp.op_exonerada, comp.op_inafecta, comp.op_gratuita, comp.igv, comp.total, comp.id, `01 · Anulación de la operación: ${p.data.motivo}`, u.id, comp.igv_tasa])).rows[0].id;
         } else if (comp) {
-          await c.query("UPDATE core.comprobante SET estado = 'ANULADO', motivo = $2, baja_estado = $3, intentos = 0, actualizado_en = now() WHERE id = $1",
-            [comp.id, p.data.motivo, electronico && comp.estado_sunat !== 'RECHAZADO' ? 'PENDIENTE' : 'NO_APLICA']);
+          await c.query("UPDATE core.comprobante SET estado = 'ANULADO', motivo = $2, baja_estado = $3, retenido = retenido AND $4, intentos = 0, actualizado_en = now() WHERE id = $1",
+            // Nubefact solo anula lo que ya tiene registrado: ahí la boleta retenida primero se envía.
+            [comp.id, p.data.motivo, electronico && comp.estado_sunat !== 'RECHAZADO' ? 'PENDIENTE' : 'NO_APLICA', (await leerConfig('facturacion')).proveedor !== 'NUBEFACT']);
         }
         await c.query("UPDATE core.venta SET estado = 'ANULADA', anulada_en = now(), anulada_por = $2, motivo_anulacion = $3 WHERE id = $1", [id, u.id, p.data.motivo]);
         return { codigo: v.codigo, nc, baja: electronico && directa ? comp.id : null };
@@ -458,20 +476,58 @@ export async function rutasPos(app: FastifyInstance) {
   });
 
   /* --------------------------------------------------------------- comprobantes */
+  /** Filtros de la pantalla: los comparten la lista y el Excel del contador. Lo pendiente o rechazado se ve completo, sin importar la fecha. */
+  const FILTRO = `($1 OR c.agencia_id::text = $2) AND ($6 IN ('PENDIENTE','RECHAZADO') OR c.fecha_emision BETWEEN coalesce($3::date, core.hoy_lima() - 30) AND coalesce($4::date, core.hoy_lima()))
+                 AND ($5 = '' OR c.tipo = $5) AND ($6 = '' OR (c.estado_sunat = $6 AND NOT c.retenido) OR ((c.estado_sunat = 'ACEPTADO' OR c.retenido) AND c.baja_estado = $6))
+                 AND ($7 = '' OR (c.serie || '-' || c.numero) ILIKE '%' || $7 || '%' OR c.cliente_nro_doc LIKE $7 || '%' OR lower(c.cliente_nombre) LIKE '%' || lower($7) || '%')
+                 AND ($8 = '' OR c.agencia_id::text = $8)`;
+  const filtros = (req: FastifyRequest) => {
+    const { desde, hasta, tipo = '', estadoSunat = '', q: texto = '', agencia = '' } = req.query as Record<string, string | undefined>;
+    const fecha = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+    return [req.usuario!.permisos.has('agencias.consolidado'), req.usuario!.agenciaId, fecha(desde), fecha(hasta), tipo, estadoSunat, String(texto).trim().slice(0, 60), agencia];
+  };
+
   app.get('/facturacion/comprobantes', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'comprobantes.ver')) return;
-    const u = req.usuario!;
-    const { desde, hasta, tipo = '', estadoSunat = '', q: texto = '' } = req.query as Record<string, string | undefined>;
-    const fecha = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
     return q(`SELECT c.id, c.venta_id AS "ventaId", c.tipo, c.serie, c.numero, c.fecha_emision::text AS fecha, c.cliente_nro_doc AS "clienteDoc", c.cliente_nombre AS cliente,
-                     c.total, c.op_gratuita AS gratuita, c.estado, c.estado_sunat AS "estadoSunat", c.sunat_mensaje AS "sunatMensaje", c.baja_estado AS "bajaEstado", c.intentos,
+                     c.total, c.op_gratuita AS gratuita, c.estado, c.estado_sunat AS "estadoSunat", c.sunat_mensaje AS "sunatMensaje", c.baja_estado AS "bajaEstado", c.retenido, c.intentos,
                      a.nombre AS agencia, v.codigo AS venta, v.estado AS "estadoVenta", u.nombre AS "emitidoPor"
                 FROM core.comprobante c JOIN core.agencia a ON a.id = c.agencia_id JOIN core.venta v ON v.id = c.venta_id JOIN core.usuario u ON u.id = c.emitido_por
-               WHERE ($1 OR c.agencia_id::text = $2) AND c.fecha_emision BETWEEN coalesce($3::date, core.hoy_lima() - 30) AND coalesce($4::date, core.hoy_lima())
-                 AND ($5 = '' OR c.tipo = $5) AND ($6 = '' OR c.estado_sunat = $6 OR (c.estado_sunat = 'ACEPTADO' AND c.baja_estado = $6))
-                 AND ($7 = '' OR (c.serie || '-' || c.numero) ILIKE '%' || $7 || '%' OR c.cliente_nro_doc LIKE $7 || '%' OR lower(c.cliente_nombre) LIKE '%' || lower($7) || '%')
-               ORDER BY c.creado_en DESC LIMIT 500`,
-      [u.permisos.has('agencias.consolidado'), u.agenciaId, fecha(desde), fecha(hasta), tipo, estadoSunat, String(texto).trim().slice(0, 60)]);
+               WHERE ${FILTRO} ORDER BY c.creado_en DESC LIMIT 500`, filtros(req));
+  });
+
+  // Cuántos esperan a SUNAT, de cualquier fecha: contador de las pestañas.
+  app.get('/facturacion/pendientes', { preHandler: autenticar }, async (req, reply) => {
+    if (!exigir(req, reply, 'comprobantes.ver')) return;
+    return uno(`SELECT count(*) FILTER (WHERE x = 'PENDIENTE')::int AS pendientes, count(*) FILTER (WHERE x = 'RECHAZADO')::int AS rechazados FROM (
+        SELECT CASE WHEN c.estado_sunat = 'ACEPTADO' OR c.retenido THEN c.baja_estado ELSE c.estado_sunat END x FROM core.comprobante c
+         WHERE ($1 OR c.agencia_id::text = $2) AND (c.estado_sunat IN ('PENDIENTE','RECHAZADO') OR c.baja_estado IN ('PENDIENTE','RECHAZADO'))) s`,
+      [req.usuario!.permisos.has('agencias.consolidado'), req.usuario!.agenciaId]);
+  });
+
+  /**
+   * Registro de ventas para el contador: 9 columnas fijas, con los filtros de la pantalla. Los importes son los que recibió SUNAT
+   * (base = total − IGV: con productos exonerados no es total ÷ 1.18). Las notas de crédito restan, como en el reporte F-15.
+   */
+  app.get('/facturacion/contador', { preHandler: autenticar }, async (req, reply) => {
+    if (!exigir(req, reply, 'comprobantes.ver')) return;
+    const cfg = await leerConfig('facturacion') as Record<string, string>;
+    const filas = await q<{ fecha: string; tipo: string; codigo_sunat: string; serie: string; numero: string; doc: string; cliente: string; igv: string; total: string; estado: string }>(
+      `SELECT c.fecha_emision::text fecha, c.tipo, c.codigo_sunat, c.serie, c.numero, c.cliente_nro_doc doc, c.cliente_nombre cliente, c.igv, c.total, c.estado
+         FROM core.comprobante c WHERE ${FILTRO} AND c.codigo_sunat IS NOT NULL
+          AND ($6 = 'RECHAZADO' OR c.estado_sunat <> 'RECHAZADO') AND ($9 OR c.codigo_sunat = '01') AND ($10 OR c.estado <> 'ANULADO') AND ($11 OR NOT coalesce(c.prueba, false))
+        ORDER BY c.fecha_emision, c.serie, c.numero`, [...filtros(req), cfg.contadorTipos !== 'FACTURAS', cfg.contadorAnuladas !== 'OMITIR', esPrueba(cfg)]);
+    const libro: Array<Record<string, unknown>> = filas.map((c) => {
+      const s = c.estado === 'ANULADO' ? 0 : c.tipo.startsWith('NC_') ? -1 : 1, total = r2(s * num(c.total)), igv = r2(s * num(c.igv));
+      return { FECHA: new Date(`${c.fecha}T00:00:00Z`), TIPO: c.codigo_sunat, SERIE: c.serie, 'NRO DOC': String(c.numero).padStart(6, '0'), 'R.U.C': c.doc === '-' ? '' : c.doc,
+        'RAZ SOCIAL': cfg.contadorNombre === 'CORTO' ? c.cliente.slice(0, 50) : c.cliente, 'BASE IMP.': r2(total - igv), IGV: igv, TOTAL: total };
+    });
+    if (!libro.length) return reply.code(404).send(error(404, 'SIN_DATOS', 'No hay boletas, facturas ni notas con esos filtros.'));
+    if (cfg.contadorTotales === 'SI') {
+      const suma = (k: string) => r2(libro.reduce((t, x) => t + (x[k] as number), 0));
+      libro.push({ FECHA: '', TIPO: '', SERIE: '', 'NRO DOC': '', 'R.U.C': '', 'RAZ SOCIAL': 'TOTAL', 'BASE IMP.': suma('BASE IMP.'), IGV: suma('IGV'), TOTAL: suma('TOTAL') });
+    }
+    return reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').header('Cache-Control', 'no-store').send(libroExcel('Registro de ventas', libro));
   });
 
   // Representación impresa (ticket 80 mm): datos del emisor, líneas, totales y el QR de SUNAT.
@@ -497,7 +553,7 @@ export async function rutasPos(app: FastifyInstance) {
       id: c.id, tipo: c.tipo, codigoSunat: c.codigo_sunat, serie: c.serie, numero: Number(c.numero), fecha: c.fecha, hora: c.hora, estado: c.estado,
       // Pendiente de envío: vale el ambiente de ahora. Ya enviado: el ambiente en que se envió.
       prueba: Boolean(c.codigo_sunat) && (c.estado_sunat === 'PENDIENTE' ? esPrueba(cfg) : Boolean(c.prueba)), estadoSunat: c.estado_sunat,
-      sunatMensaje: c.sunat_mensaje, bajaEstado: c.baja_estado, bajaMensaje: c.baja_mensaje, anulaDirecto: Boolean(c.anula_directo), hash: c.hash, enlacePdf: c.enlace_pdf, motivo: c.motivo, referencia: c.ref_serie ? `${c.ref_serie}-${c.ref_numero}` : null, referenciaTipo: c.ref_tipo,
+      sunatMensaje: c.sunat_mensaje, retenido: Boolean(c.retenido), bajaEstado: c.baja_estado, bajaMensaje: c.baja_mensaje, anulaDirecto: Boolean(c.anula_directo), hash: c.hash, enlacePdf: c.enlace_pdf, motivo: c.motivo, referencia: c.ref_serie ? `${c.ref_serie}-${c.ref_numero}` : null, referenciaTipo: c.ref_tipo,
       emisor: { nombre: c.negocio, razonSocial: cfg.razonSocial ?? '', domicilioFiscal: [cfg.direccion, cfg.distrito, cfg.provincia, cfg.departamento].filter(Boolean).join(' - '),
         ruc: c.ruc, direccion: c.agencia_direccion || c.negocio_direccion, agencia: c.agencia, establecimiento: c.establecimiento },
       cliente: { tipoDoc: c.cliente_tipo_doc, numero: c.cliente_nro_doc, nombre: c.cliente_nombre, direccion: c.cliente_direccion }, paciente: c.paciente,
@@ -512,11 +568,14 @@ export async function rutasPos(app: FastifyInstance) {
     if (!exigir(req, reply, 'comprobantes.reenviar')) return;
     const { id } = req.params as { id: string };
     if (!uuidOk(id)) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe.'));
-    const c = await uno<{ estado_sunat: string; codigo_sunat: string | null; baja_estado: string }>('SELECT estado_sunat, codigo_sunat, baja_estado FROM core.comprobante WHERE id = $1 AND ($2 OR agencia_id::text = $3)',
+    const c = await uno<{ estado: string; estado_sunat: string; codigo_sunat: string | null; baja_estado: string; retenido: boolean }>('SELECT estado, estado_sunat, codigo_sunat, baja_estado, retenido FROM core.comprobante WHERE id = $1 AND ($2 OR agencia_id::text = $3)',
       [id, req.usuario!.permisos.has('agencias.consolidado'), req.usuario!.agenciaId]);
     if (!c) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El comprobante no existe.'));
-    const baja = c.estado_sunat === 'ACEPTADO' && ['PENDIENTE', 'RECHAZADO'].includes(c.baja_estado);
-    if (!c.codigo_sunat || (c.estado_sunat === 'ACEPTADO' && !baja)) return reply.code(409).send(error(409, 'NO_REENVIABLE', 'Solo se reenvía un comprobante electrónico pendiente o rechazado.'));
+    const anulada = c.estado === 'ANULADO' && c.retenido;
+    const baja = (c.estado_sunat === 'ACEPTADO' || anulada) && ['PENDIENTE', 'RECHAZADO'].includes(c.baja_estado);
+    if (!c.codigo_sunat || ((c.estado_sunat === 'ACEPTADO' || anulada) && !baja)) return reply.code(409).send(error(409, 'NO_REENVIABLE', 'Solo se reenvía un comprobante electrónico pendiente o rechazado.'));
+    // Enviar ahora una boleta que esperaba el cierre.
+    if (c.retenido && !baja) await q("UPDATE core.comprobante SET retenido = false WHERE id = $1 AND estado = 'EMITIDO'", [id]);
     const r = baja ? await comunicarBaja(id) : await enviarComprobante(id);
     await auditar({ ...actor(req), accion: 'COMPROBANTE_REENVIADO', entidad: 'comprobante', entidadId: id, detalle: { estado: r.estado, mensaje: r.mensaje }, ip: req.ip });
     return r;
@@ -529,7 +588,7 @@ export async function rutasPos(app: FastifyInstance) {
     const p = z.object({ tipo: z.enum(['BOLETA', 'FACTURA']), cliente: ClienteDoc }).safeParse(req.body);
     if (!uuidOk(id) || !p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.success ? 'Comprobante inválido.' : p.error.issues[0]?.message ?? 'Datos inválidos.'));
     const cli = p.data.cliente;
-    if (p.data.tipo === 'FACTURA' && (cli.tipoDoc !== 'RUC' || !docValido('RUC', cli.numero) || !cli.nombre || !cli.direccion)) {
+    if (p.data.tipo === 'FACTURA' && (cli.tipoDoc !== 'RUC' || !docValido('RUC', cli.numero) || !cli.nombre || NOMBRE_GENERICO.test(cli.nombre) || !cli.direccion)) {
       return reply.code(422).send(error(422, 'DATOS_CLIENTE', 'La factura exige RUC válido, razón social y dirección.'));
     }
     const u = req.usuario!;
@@ -546,17 +605,20 @@ export async function rutasPos(app: FastifyInstance) {
         if (nota.tipo !== 'NOTA_PEDIDO' || nota.estado !== 'EMITIDO') throw fallo(409, 'NO_CONVERTIBLE', 'Solo se convierte una nota de pedido vigente.');
         if (nota.agencia_id !== u.agenciaId) throw fallo(403, 'SIN_ACCESO_AGENCIA', 'La nota de pedido es de otra agencia.');
         const n = await siguienteNumero(c, nota.agencia_id, p.data.tipo, await cajaDeVenta(c, nota.venta_id));
+        // Con la caja de la venta abierta, la boleta espera su cierre como cualquier otra.
+        const retenido = p.data.tipo === 'BOLETA' && await boletasAlCierre()
+          && Boolean((await c.query("SELECT 1 FROM core.turno_caja t JOIN core.venta v ON v.turno_id = t.id WHERE v.id = $1 AND t.estado = 'ABIERTO'", [nota.venta_id])).rowCount);
         const nuevo = (await c.query<{ id: string }>(
           `INSERT INTO core.comprobante (venta_id, agencia_id, tipo, codigo_sunat, serie, numero, cliente_tipo_doc, cliente_nro_doc, cliente_nombre, cliente_direccion,
-             op_gravada, op_exonerada, op_inafecta, igv, total, referencia_id, estado_sunat, emitido_por, igv_tasa)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'PENDIENTE',$17,$18) RETURNING id`,
+             op_gravada, op_exonerada, op_inafecta, igv, total, referencia_id, estado_sunat, emitido_por, igv_tasa, retenido)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'PENDIENTE',$17,$18,$19) RETURNING id`,
           [nota.venta_id, nota.agencia_id, p.data.tipo, CODIGO_SUNAT[p.data.tipo], n.serie, n.numero, SUNAT_DOC[cli.tipoDoc], cli.numero,
-            cli.tipoDoc === '-' ? 'CLIENTES VARIOS' : cli.nombre.toUpperCase(), cli.direccion, nota.op_gravada, nota.op_exonerada, nota.op_inafecta, nota.igv, nota.total, id, u.id, nota.igv_tasa])).rows[0];
+            cli.tipoDoc === '-' ? 'CLIENTES VARIOS' : cli.nombre.toUpperCase(), cli.direccion, nota.op_gravada, nota.op_exonerada, nota.op_inafecta, nota.igv, nota.total, id, u.id, nota.igv_tasa, retenido])).rows[0];
         await c.query("UPDATE core.comprobante SET estado = 'CONVERTIDO', actualizado_en = now() WHERE id = $1", [id]);
         await c.query('UPDATE core.venta SET comprobante_tipo = $2, serie = $3, correlativo = $4 WHERE id = $1', [nota.venta_id, p.data.tipo, n.serie, n.numero]);
-        return { id: nuevo.id, serie: n.serie, numero: n.numero };
+        return { id: nuevo.id, serie: n.serie, numero: n.numero, retenido };
       });
-      const sunat = await enviarComprobante(r.id);
+      const sunat = r.retenido ? { estado: 'PENDIENTE' } : await enviarComprobante(r.id);
       await auditar({ ...actor(req), accion: 'NOTA_PEDIDO_CONVERTIDA', entidad: 'comprobante', entidadId: id, detalle: { nuevo: `${r.serie}-${r.numero}`, tipo: p.data.tipo }, ip: req.ip });
       return reply.code(201).send({ ...r, estadoSunat: sunat.estado });
     });
@@ -583,16 +645,17 @@ export async function rutasPos(app: FastifyInstance) {
     if (!t) return null;
     const porMedio = await q<{ medio: string; monto: string; ventas: string }>(
       'SELECT medio, sum(monto) monto, count(DISTINCT venta_id) ventas FROM core.venta_pago WHERE turno_id = $1 GROUP BY medio ORDER BY medio', [turnoId]);
-    const movs = await q<{ tipo: string; monto: string; concepto: string; creado_en: string }>('SELECT tipo, monto, concepto, creado_en FROM core.turno_movimiento WHERE turno_id = $1 ORDER BY id', [turnoId]);
+    const movs = await q<{ tipo: string; monto: string; concepto: string; creado_en: string; aCajaGrande: boolean }>('SELECT tipo, monto, concepto, creado_en, a_caja_grande AS "aCajaGrande" FROM core.turno_movimiento WHERE turno_id = $1 ORDER BY id', [turnoId]);
     const ingresos = movs.filter((m) => m.tipo === 'INGRESO').reduce((s, m) => s + num(m.monto), 0);
     const egresos = movs.filter((m) => m.tipo === 'EGRESO').reduce((s, m) => s + num(m.monto), 0);
     const esperado: Record<string, number> = { EFECTIVO: r2(num(t.monto_inicial) + ingresos - egresos) };
     for (const m of porMedio) esperado[m.medio] = r2((esperado[m.medio] ?? 0) + num(m.monto));
     const ventas = Number((await uno<{ n: string }>("SELECT count(*) n FROM core.venta WHERE turno_id = $1 AND estado = 'CONFIRMADA'", [turnoId]))?.n ?? 0);
+    const porEnviar = Number((await uno<{ n: string }>("SELECT count(*) n FROM core.comprobante c JOIN core.venta v ON v.id = c.venta_id WHERE v.turno_id = $1 AND c.retenido AND c.estado = 'EMITIDO'", [turnoId]))?.n ?? 0);
     // Número que saldrá en la próxima venta de cada tipo. Es referencial: el definitivo se toma al cobrar (otra caja puede compartir la serie).
     const series = await q<{ tipo: string; proximo: string }>(`SELECT tipo, serie || '-' || (correlativo + 1) AS proximo FROM core.serie_agencia WHERE agencia_id = $1 AND ${SERIE_DE_CAJA} AND activo`, [t.agencia_id, t.caja_id]);
     return { id: t.id, codigo: t.codigo, estado: t.estado, usuario: t.usuario, agencia: t.agencia, caja: t.caja, proximos: Object.fromEntries(series.map((s) => [s.tipo, s.proximo])), abiertoEn: t.abierto_en, montoInicial: num(t.monto_inicial),
-      ventas, porMedio: porMedio.map((m) => ({ medio: m.medio, monto: num(m.monto) })), movimientos: movs.map((m) => ({ ...m, monto: num(m.monto) })), esperado };
+      ventas, porEnviar, porMedio: porMedio.map((m) => ({ medio: m.medio, monto: num(m.monto) })), movimientos: movs.map((m) => ({ ...m, monto: num(m.monto) })), esperado };
   }
 
   app.get('/caja/turno', { preHandler: autenticar }, async (req, reply) => {
@@ -635,7 +698,8 @@ export async function rutasPos(app: FastifyInstance) {
 
   app.post('/caja/turno/movimientos', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'caja.turno')) return;
-    const p = z.object({ tipo: z.enum(['INGRESO', 'EGRESO']), monto: z.number().positive().max(100_000), concepto: z.string().trim().min(3).max(150) }).safeParse(req.body);
+    const p = z.object({ tipo: z.enum(['INGRESO', 'EGRESO']), monto: z.number().positive().max(100_000), concepto: z.string().trim().min(3).max(150), aCajaGrande: z.boolean().default(false) })
+      .refine((x) => !x.aCajaGrande || x.tipo === 'EGRESO', 'Solo un egreso va a Caja grande.').safeParse(req.body);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Datos inválidos.'));
     const u = req.usuario!;
     const t = await turnoAbierto(null, u.id, u.agenciaId);
@@ -644,7 +708,7 @@ export async function rutasPos(app: FastifyInstance) {
       const r = await resumenTurno(t.id);
       if (p.data.monto > (r?.esperado.EFECTIVO ?? 0) + 0.001) return reply.code(409).send(error(409, 'SIN_EFECTIVO', 'El egreso supera el efectivo esperado en caja.'));
     }
-    await q('INSERT INTO core.turno_movimiento (turno_id, tipo, monto, concepto, usuario_id) VALUES ($1,$2,$3,$4,$5)', [t.id, p.data.tipo, p.data.monto.toFixed(2), p.data.concepto, u.id]);
+    await q('INSERT INTO core.turno_movimiento (turno_id, tipo, monto, concepto, usuario_id, a_caja_grande) VALUES ($1,$2,$3,$4,$5,$6)', [t.id, p.data.tipo, p.data.monto.toFixed(2), p.data.concepto, u.id, p.data.aCajaGrande]);
     await auditar({ ...actor(req), accion: `TURNO_${p.data.tipo}`, entidad: 'turno_caja', entidadId: t.id, detalle: p.data, ip: req.ip });
     return reply.code(201).send(await resumenTurno(t.id));
   });
@@ -657,29 +721,119 @@ export async function rutasPos(app: FastifyInstance) {
     const u = req.usuario!;
     const t = await turnoAbierto(null, u.id, u.agenciaId);
     if (!t) return reply.code(409).send(error(409, 'SIN_TURNO', 'No tienes un turno abierto.'));
-    return responder(reply, () => tx(async (c) => {
+    return responder(reply, async () => {
+    const cerrado = await tx(async (c) => {
     // Candado exclusivo: espera a las ventas en curso del turno (tienen el compartido) antes de calcular lo esperado.
     if (!(await c.query("SELECT 1 FROM core.turno_caja WHERE id = $1 AND estado = 'ABIERTO' FOR UPDATE", [t.id])).rowCount) throw fallo(409, 'SIN_TURNO', 'El turno ya se cerró.');
     const r = (await resumenTurno(t.id))!;
     const medios = new Set([...Object.keys(r.esperado), ...Object.keys(p.data.contado)]);
-    const detalle = [...medios].map((m) => ({ medio: m, esperado: r2(r.esperado[m] ?? 0), contado: r2(p.data.contado[m] ?? 0), diferencia: r2((p.data.contado[m] ?? 0) - (r.esperado[m] ?? 0)) }));
+    // Esperado negativo (devolvió más de lo que cobró con ese medio): no hay nada que contar, así que no es un sobrante.
+    const contado: Record<string, number> = Object.fromEntries([...medios].map((m) => [m, r2((r.esperado[m] ?? 0) < 0 && !p.data.contado[m] ? r.esperado[m] : p.data.contado[m] ?? 0)]));
+    const detalle = [...medios].map((m) => ({ medio: m, esperado: r2(r.esperado[m] ?? 0), contado: contado[m], diferencia: r2(contado[m] - (r.esperado[m] ?? 0)) }));
     const diferencia = r2(detalle.reduce((s, x) => s + x.diferencia, 0));
     if (Math.abs(diferencia) > 0.005 && p.data.observacion.length < 5) throw fallo(422, 'OBSERVACION_REQUERIDA', `Hay una diferencia de S/ ${diferencia.toFixed(2)}: explica en la observación.`);
     await c.query(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now(), esperado = $2, contado = $3, diferencia = $4, observacion = $5 WHERE id = $1 AND estado = 'ABIERTO'`,
-      [t.id, JSON.stringify(r.esperado), JSON.stringify(p.data.contado), diferencia.toFixed(2), p.data.observacion]);
-    await auditar({ ...actor(req), accion: 'TURNO_CERRADO', entidad: 'turno_caja', entidadId: t.id, detalle: { codigo: t.codigo, diferencia, detalle }, ip: req.ip });
-    return { id: t.id, codigo: t.codigo, diferencia, detalle };
-    }));
+      [t.id, JSON.stringify(r.esperado), JSON.stringify(contado), diferencia.toFixed(2), p.data.observacion]);
+    // El dinero rendido entra a Caja grande en esta misma operación. Sin cuenta para un medio, el turno cierra igual y queda por ingresar.
+    const cajaGrande = await ingresarCierre(c, t.id, u.id);
+    await auditar({ ...actor(req), accion: 'TURNO_CERRADO', entidad: 'turno_caja', entidadId: t.id, detalle: { codigo: t.codigo, diferencia, detalle, cajaGrande }, ip: req.ip });
+    return { id: t.id, codigo: t.codigo, diferencia, detalle, porEnviar: r.porEnviar, cajaGrande };
+    });
+    // Caja cerrada: sus boletas salen ya a SUNAT, por detrás. Si algo falla, la tarea en segundo plano las retoma.
+    void reintentarPendientes().catch(() => {});
+    return cerrado;
+    });
   });
 
   app.get('/caja/turnos', { preHandler: autenticar }, async (req, reply) => {
-    if (!exigir(req, reply, 'caja.turnos.ver')) return;
-    const u = req.usuario!;
-    return q(`SELECT t.id, t.codigo, t.estado, t.abierto_en AS "abiertoEn", t.cerrado_en AS "cerradoEn", t.monto_inicial AS "montoInicial", t.diferencia, t.observacion,
+    const u = req.usuario!, todos = u.permisos.has('caja.turnos.ver');
+    if (!todos && !exigir(req, reply, 'caja.turno')) return; // sin ese permiso, cada cajero ve solo los suyos
+    return q(`SELECT t.id, t.codigo, t.estado, t.abierto_en AS "abiertoEn", t.cerrado_en AS "cerradoEn", t.monto_inicial AS "montoInicial", t.diferencia, t.observacion, t.en_caja_grande IS NOT NULL AS "enCajaGrande",
                      u.nombre AS cajero, a.nombre AS agencia, k.nombre AS caja,
                      (SELECT coalesce(sum(monto), 0) FROM core.venta_pago p WHERE p.turno_id = t.id) AS cobrado,
                      (SELECT count(*)::int FROM core.venta v WHERE v.turno_id = t.id AND v.estado = 'CONFIRMADA') AS ventas
                 FROM core.turno_caja t JOIN core.usuario u ON u.id = t.usuario_id JOIN core.agencia a ON a.id = t.agencia_id JOIN core.caja k ON k.id = t.caja_id
-               WHERE $1 OR t.agencia_id::text = $2 ORDER BY t.abierto_en DESC LIMIT 200`, [u.permisos.has('agencias.consolidado'), u.agenciaId]);
+               WHERE CASE WHEN $3 THEN $1 OR t.agencia_id::text = $2 ELSE t.usuario_id = $4 END ORDER BY t.abierto_en DESC LIMIT 200`, [u.permisos.has('agencias.consolidado'), u.agenciaId, todos, u.id]);
+  });
+
+  /** Turno que el usuario puede ver: el suyo o, con caja.turnos.ver, los de su agencia (todas con consolidado). */
+  async function turnoVisible(req: FastifyRequest, reply: FastifyReply) {
+    const { id } = req.params as { id: string }, u = req.usuario!;
+    if (!u.permisos.has('caja.turnos.ver') && !exigir(req, reply, 'caja.turno')) return null;
+    const t = uuidOk(id) ? await uno<{ id: string; codigo: string; estado: string; usuario_id: string; agencia_id: string; caja_id: string; diferencia: string | null; cerrado_en: string | null }>('SELECT id, codigo, estado, usuario_id, agencia_id, caja_id, diferencia, cerrado_en FROM core.turno_caja WHERE id = $1', [id]) : null;
+    if (t && (t.usuario_id === u.id || (u.permisos.has('caja.turnos.ver') && (t.agencia_id === u.agenciaId || u.permisos.has('agencias.consolidado'))))) return t;
+    void reply.code(404).send(error(404, 'NO_ENCONTRADO', 'El turno no existe o no es tuyo.'));
+    return null;
+  }
+
+  // Liquidación del turno: todo lo vendido, cobrado, devuelto y rendido. Sirve para verla y para imprimirla.
+  app.get('/caja/turnos/:id', { preHandler: autenticar }, async (req, reply) => {
+    const v = await turnoVisible(req, reply);
+    if (!v) return;
+    const r = (await resumenTurno(v.id))!;
+    const t = (await uno<{ cerrado_en: string | null; esperado: Record<string, number> | null; contado: Record<string, number> | null; diferencia: string | null; observacion: string; impresiones: number; en_caja_grande: string | null; direccion: string }>(
+      'SELECT t.cerrado_en, t.esperado, t.contado, t.diferencia, t.observacion, t.impresiones, t.en_caja_grande, a.direccion FROM core.turno_caja t JOIN core.agencia a ON a.id = t.agencia_id WHERE t.id = $1', [v.id]))!;
+    const [medios, ventasPorMedio, porTipo, devoluciones, comprobantes, ingresos] = await Promise.all([
+      q<{ codigo: string; nombre: string }>('SELECT codigo, nombre FROM core.medio_pago'),
+      q<{ medio: string; monto: string }>('SELECT p.medio, sum(p.monto) monto FROM core.venta_pago p WHERE p.turno_id = $1 AND p.monto > 0 GROUP BY p.medio ORDER BY p.medio', [v.id]),
+      q<{ tipo: string; cantidad: number; total: string; gratuita: string }>(`SELECT c.tipo, count(*)::int cantidad, sum(c.total) total, sum(c.op_gratuita) gratuita FROM core.comprobante c JOIN core.venta v ON v.id = c.venta_id
+          WHERE v.turno_id = $1 AND c.tipo NOT LIKE 'NC_%' AND c.estado <> 'CONVERTIDO' GROUP BY c.tipo ORDER BY c.tipo`, [v.id]),
+      q<{ comprobante: string; cliente: string; motivo: string; medios: string; monto: string; nota: string | null }>(`SELECT v.serie || '-' || v.correlativo comprobante, c.cliente_nombre cliente, coalesce(v.motivo_anulacion, '') motivo,
+            coalesce(string_agg(DISTINCT p.medio, ', '), '') medios, coalesce(-sum(p.monto), 0) monto, (SELECT n.serie || '-' || n.numero FROM core.comprobante n WHERE n.venta_id = v.id AND n.tipo LIKE 'NC_%' LIMIT 1) nota
+          FROM core.venta v JOIN LATERAL (SELECT cliente_nombre FROM core.comprobante WHERE venta_id = v.id AND tipo NOT LIKE 'NC_%' ORDER BY creado_en DESC LIMIT 1) c ON true
+          LEFT JOIN core.venta_pago p ON p.venta_id = v.id AND p.monto < 0
+         WHERE v.estado = 'ANULADA' AND (p.turno_id = $1 OR (p.id IS NULL AND v.turno_id = $1)) GROUP BY v.id, c.cliente_nombre ORDER BY v.anulada_en`, [v.id]),
+      q<{ id: string; tipo: string; comprobante: string; cliente: string; medios: string; total: string; anulado: boolean }>(`SELECT c.id, c.tipo, c.serie || '-' || c.numero comprobante, c.cliente_nombre cliente, c.total, v.estado = 'ANULADA' anulado,
+            coalesce((SELECT string_agg(DISTINCT p.medio, ', ') FROM core.venta_pago p WHERE p.venta_id = v.id AND p.monto > 0), '') medios
+          FROM core.comprobante c JOIN core.venta v ON v.id = c.venta_id WHERE v.turno_id = $1 AND c.tipo NOT LIKE 'NC_%' AND c.estado <> 'CONVERTIDO' ORDER BY c.creado_en`, [v.id]),
+      q<{ codigo: string; cuenta: string; medio: string; monto: string }>(`SELECT m.codigo, k.nombre cuenta, m.medio, m.monto FROM core.movimiento_caja m JOIN core.cuenta_caja k ON k.codigo = m.cuenta
+          WHERE m.origen_id = $1 AND m.tipo = 'CIERRE_TURNO' AND m.estado = 'VIGENTE' ORDER BY m.codigo`, [v.id]),
+    ]);
+    const nombre = (m: string) => medios.find((x) => x.codigo === m)?.nombre ?? m;
+    const nombres = (l: string) => l.split(', ').filter(Boolean).map(nombre).join(', ');
+    const esperado = t.esperado ?? r.esperado;
+    return {
+      id: r.id, codigo: r.codigo, estado: r.estado, cajero: r.usuario, agencia: r.agencia, direccion: t.direccion, caja: r.caja, abiertoEn: r.abiertoEn, cerradoEn: t.cerrado_en, montoInicial: r.montoInicial,
+      ventasPorMedio: ventasPorMedio.map((m) => ({ medio: nombre(m.medio), monto: num(m.monto) })),
+      porTipo: porTipo.map((x) => ({ tipo: x.tipo, cantidad: x.cantidad, total: num(x.total), gratuita: num(x.gratuita) })), movimientos: r.movimientos,
+      devoluciones: devoluciones.map((d) => ({ ...d, medios: nombres(d.medios), monto: num(d.monto) })),
+      cuadre: [...new Set([...Object.keys(esperado), ...Object.keys(t.contado ?? {})])].map((m) => ({ medio: nombre(m), esperado: r2(esperado[m] ?? 0), contado: t.contado ? r2(t.contado[m] ?? 0) : null, diferencia: t.contado ? r2((t.contado[m] ?? 0) - (esperado[m] ?? 0)) : null })),
+      diferencia: t.diferencia === null ? null : num(t.diferencia), observacion: t.observacion, comprobantes: comprobantes.map((c) => ({ ...c, medios: nombres(c.medios), total: num(c.total) })),
+      enCajaGrande: t.en_caja_grande !== null, cajaGrande: ingresos.map((m) => ({ codigo: m.codigo, cuenta: m.cuenta, medio: nombre(m.medio), monto: num(m.monto) })), impresiones: t.impresiones,
+      esMio: v.usuario_id === req.usuario!.id,
+    };
+  });
+
+  // Cada impresión se cuenta y se audita: desde la segunda, el papel sale marcado COPIA.
+  app.post('/caja/turnos/:id/imprimir', { preHandler: autenticar }, async (req, reply) => {
+    const t = await turnoVisible(req, reply);
+    if (!t) return;
+    const n = (await q<{ impresiones: number }>("UPDATE core.turno_caja SET impresiones = impresiones + 1 WHERE id = $1 AND estado = 'CERRADO' RETURNING impresiones", [t.id]))[0]?.impresiones;
+    if (!n) return reply.code(409).send(error(409, 'TURNO_ABIERTO', 'La liquidación se imprime cuando el turno está cerrado.'));
+    await auditar({ ...actor(req), accion: n > 1 ? 'LIQUIDACION_REIMPRESA' : 'LIQUIDACION_IMPRESA', entidad: 'turno_caja', entidadId: t.id, detalle: { codigo: t.codigo, impresion: n }, ip: req.ip });
+    return { numero: n, copia: n > 1, usuario: req.usuario!.nombre };
+  });
+
+  // Reabrir un turno mal cerrado: vuelve a su cajero y su dinero sale de Caja grande hasta el nuevo cierre.
+  app.post('/caja/turnos/:id/reabrir', { preHandler: autenticar }, async (req, reply) => {
+    if (!exigir(req, reply, 'caja.turnos.reabrir')) return;
+    const p = z.object({ motivo: z.string().trim().min(5, 'Escribe el motivo (mínimo 5 caracteres)').max(250) }).safeParse(req.body);
+    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Motivo inválido.'));
+    const v = await turnoVisible(req, reply);
+    if (!v) return;
+    return responder(reply, async () => {
+      await tx(async (c) => {
+        const caja = (await c.query<{ nombre: string; estado: string }>('SELECT nombre, estado FROM core.caja WHERE id = $1 FOR UPDATE', [v.caja_id])).rows[0];
+        if (!(await c.query("SELECT 1 FROM core.turno_caja WHERE id = $1 AND estado = 'CERRADO' FOR UPDATE", [v.id])).rowCount) throw fallo(409, 'TURNO_ABIERTO', 'Ese turno ya está abierto.');
+        if (caja.estado !== 'ACTIVA') throw fallo(409, 'CAJA_INACTIVA', `${caja.nombre} está inactiva.`);
+        if ((await c.query("SELECT 1 FROM core.turno_caja WHERE estado = 'ABIERTO' AND (caja_id = $1 OR (usuario_id = $2 AND agencia_id = $3))", [v.caja_id, v.usuario_id, v.agencia_id])).rowCount) {
+          throw fallo(409, 'CAJA_OCUPADA', 'Esa caja o ese cajero ya tiene otro turno abierto: ciérralo primero.');
+        }
+        await retirarCierre(c, v.id, req.usuario!.id, `Turno reabierto: ${p.data.motivo}`);
+        await c.query("UPDATE core.turno_caja SET estado = 'ABIERTO', cerrado_en = NULL, esperado = NULL, contado = NULL, diferencia = NULL, observacion = '', en_caja_grande = NULL WHERE id = $1", [v.id]);
+      });
+      await auditar({ ...actor(req), accion: 'TURNO_REABIERTO', entidad: 'turno_caja', entidadId: v.id, detalle: { codigo: v.codigo, motivo: p.data.motivo, cerradoEn: v.cerrado_en, diferencia: v.diferencia }, ip: req.ip });
+      return { id: v.id, codigo: v.codigo, estado: 'ABIERTO' };
+    });
   });
 }

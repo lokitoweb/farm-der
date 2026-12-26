@@ -52,7 +52,8 @@ before(async () => {
   const ag = sql('SELECT id FROM core.agencia WHERE principal');
   caja1 = sql(`SELECT id FROM core.caja WHERE agencia_id = '${ag}' ORDER BY creado_en, nombre LIMIT 1`);
   caja2 = (await pedir(adm, 'POST', `/agencias/${ag}/cajas`, { nombre: `POS ${suf}`, seriesPropias: false })).b.id;
-  sql(`UPDATE core.configuracion SET valor = valor || '{"proveedor":"SIMULADO"}' WHERE clave IN ('facturacion','consultas')`);
+  sql(`UPDATE core.configuracion SET valor = valor || '{"proveedor":"SIMULADO"}' WHERE clave = 'consultas'`);
+  assert.equal((await pedir(await token('superadmin'), 'PUT', '/sistema/config/facturacion', { proveedor: 'SIMULADO', url: '', ambiente: 'PRUEBAS', envioBoletas: 'INMEDIATO' })).s, 200); // el envío al cierre se prueba en boletas-cierre
 });
 after(() => { sql(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now() WHERE estado = 'ABIERTO'`); sql(`UPDATE core.caja SET estado = 'INACTIVA' WHERE id = '${caja2}'`); });
 

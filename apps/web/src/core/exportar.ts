@@ -19,7 +19,7 @@ export function aCsv(filas: Array<Record<string, unknown>>): string {
   return [cols.map(celda).join(';'), ...filas.map((f) => cols.map((c) => celda(f[c])).join(';'))].join('\r\n');
 }
 
-function descargar(blob: Blob, archivo: string) {
+export function descargar(blob: Blob, archivo: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

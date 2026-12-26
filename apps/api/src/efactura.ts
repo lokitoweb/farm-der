@@ -101,6 +101,14 @@ export function armarComprobante(cfg: CfgEfactura, e: Emisor, d: Doc, lineas: It
   };
 }
 
+/** Secuencial del resumen: el segundo del día en Lima (cabe en 5 dígitos), sin repetirse aunque salgan varias bajas juntas. */
+let ultimo = { dia: '', n: 0 };
+function secuencial(ahora: Date) {
+  const dia = ahora.toISOString().slice(0, 10), s = ahora.getUTCHours() * 3600 + ahora.getUTCMinutes() * 60 + ahora.getUTCSeconds() + 1;
+  ultimo = { dia, n: ultimo.dia === dia ? Math.max(ultimo.n + 1, s) : s };
+  return ultimo.n;
+}
+
 /** Baja: la factura por comunicación de baja; la boleta, por resumen diario con el ítem en estado 3 (anulado). `ahora` en hora de Lima. */
 export function armarBaja(cfg: CfgEfactura, e: Emisor, d: Doc, ahora: Date): { op: string; datos: Record<string, Valor> } {
   const [nro, tipoDoc] = cliente(d), factura = d.tipo === 'FACTURA';
@@ -108,8 +116,7 @@ export function armarBaja(cfg: CfgEfactura, e: Emisor, d: Doc, ahora: Date): { o
     op: factura ? 'procesarComunicacionBaja' : 'procesarResumenDiarioNuevo',
     datos: {
       ...datosEmisor(cfg, e), docFechaEmision: ahora.toISOString().slice(0, 10), docFechaReferencia: d.fecha,
-      // ponytail: secuencial = segundo del día (cabe en 5 dígitos); si dos bajas caen en el mismo segundo una se rechaza y se reenvía.
-      docSecuencial: ahora.getUTCHours() * 3600 + ahora.getUTCMinutes() * 60 + ahora.getUTCSeconds() + 1,
+      docSecuencial: secuencial(ahora),
       ...(factura ? { bajas: [[1, '01', d.serie, d.numero, d.motivo.slice(0, 100)]] } : { resumenes: [[1, `${d.serie}-${d.numero}`, '03', 'PEN', nro, tipoDoc, 3, d.total, d.gravada, d.exonerada, d.inafecta, 0, d.igv, '', '']] }), ...sol(cfg),
     },
   };
@@ -155,7 +162,14 @@ export async function emitirEfactura(cfg: CfgEfactura, e: Emisor, d: Doc, lineas
   return llamar(cfg.url, op, datos);
 }
 
-export async function bajaEfactura(cfg: CfgEfactura, e: Emisor, d: Doc, ticket: string): Promise<Resultado & { ticket?: string }> {
+export async function bajaEfactura(cfg: CfgEfactura, e: Emisor, d: Doc, ticket: string): Promise<Resultado & { ticket?: string | null }> {
+  const r = await pedirBaja(cfg, e, d, ticket);
+  // 2992: al XML que arma el proveedor le falta la tasa del impuesto. No depende de la boleta: se vuelve a pedir hasta que lo corrijan.
+  return r.estado === 'RECHAZADO' && /\b2992\b/.test(`${r.codigo} ${r.mensaje}`)
+    ? { estado: 'PENDIENTE', codigo: '2992', mensaje: 'El proveedor debe corregir su resumen de bajas (error 2992: falta la tasa del impuesto). Se reintenta solo.', ticket: null } : r;
+}
+
+async function pedirBaja(cfg: CfgEfactura, e: Emisor, d: Doc, ticket: string): Promise<Resultado & { ticket?: string }> {
   const falta = faltaConfig(cfg, e);
   if (falta) return { estado: 'PENDIENTE', codigo: 'CONFIG', mensaje: falta };
   if (ticket) return llamar(cfg.url, 'procesarConsultaTicket', { emisorNroDocumento: rucDe(cfg, e), docNroTicket: ticket, ...sol(cfg) });

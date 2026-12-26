@@ -661,14 +661,14 @@ async function main() {
     // Punto de venta, caja por turno y comprobantes (migración 095).
     await c.query(`INSERT INTO core.permiso (id, grupo, descripcion) VALUES
       ('pos.vender', 'Ventas', 'Vender en el POS'), ('pos.cortesia', 'Ventas', 'Cortesías'), ('pos.anular', 'Ventas', 'Anular ventas POS'),
-      ('caja.turno', 'Caja', 'Turno de caja'), ('caja.turnos.ver', 'Caja', 'Ver turnos'), ('comprobantes.ver', 'Facturación', 'Ver comprobantes'),
+      ('caja.turno', 'Caja', 'Turno de caja'), ('caja.turnos.ver', 'Caja', 'Ver turnos'), ('caja.turnos.reabrir', 'Caja', 'Reabrir un turno cerrado'), ('comprobantes.ver', 'Facturación', 'Ver comprobantes'), ('facturado.ver', 'Facturación', 'Ver lo facturado del mes'),
       ('comprobantes.reenviar', 'Facturación', 'Reenviar comprobantes'), ('consultas.documento', 'Ventas', 'Consultar DNI/RUC'),
       ('cotizaciones.ver', 'Ventas', 'Ver cotizaciones'), ('cotizaciones.gestionar', 'Ventas', 'Gestionar cotizaciones'),
       ('incentivos.ver', 'Médicos', 'Ranking'), ('incentivos.gestionar', 'Médicos', 'Reglas'), ('incentivos.aprobar', 'Médicos', 'Aprobar'),
       ('conciliacion.ver', 'Finanzas', 'Ver conciliación'), ('conciliacion.gestionar', 'Finanzas', 'Conciliar'), ('whatsapp.enviar', 'Atención', 'WhatsApp')
       ON CONFLICT (id) DO NOTHING`);
     await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id) SELECT r, p FROM unnest(ARRAY['SUPERADMIN','ADMINISTRADOR']) r,
-      unnest(ARRAY['pos.vender','pos.cortesia','pos.anular','caja.turno','caja.turnos.ver','comprobantes.ver','comprobantes.reenviar','consultas.documento','cotizaciones.ver','cotizaciones.gestionar',
+      unnest(ARRAY['pos.vender','pos.cortesia','pos.anular','caja.turno','caja.turnos.ver','caja.turnos.reabrir','comprobantes.ver','facturado.ver','comprobantes.reenviar','consultas.documento','cotizaciones.ver','cotizaciones.gestionar',
       'incentivos.ver','incentivos.gestionar','incentivos.aprobar','conciliacion.ver','conciliacion.gestionar','whatsapp.enviar']) p
       ON CONFLICT DO NOTHING`);
     await c.query("INSERT INTO core.rol_permiso (rol_id, permiso_id) VALUES ('GERENTE', 'caja.turno'), ('GERENTE', 'incentivos.ver'), ('GERENTE', 'incentivos.aprobar') ON CONFLICT DO NOTHING");
@@ -680,7 +680,7 @@ async function main() {
       ('receta_vigencia_dias', '30', 'numero', 'Vigencia de la receta'), ('preparacion_mano_obra', '0', 'numero', 'Mano de obra por preparación'),
       ('etiqueta_mostrar_telefono', 'false', 'booleano', 'Teléfono en la etiqueta'), ('etiqueta_ancho_mm', '80', 'numero', 'Ancho de etiqueta'),
       ('etiqueta_alto_mm', '45', 'numero', 'Alto de etiqueta'), ('preparacion_tolerancia_consumo', '0.10', 'porcentaje', 'Tolerancia de consumo'),
-      ('boleta_monto_identificacion', '700', 'numero', 'Boleta con DNI desde'), ('cajas_por_agencia', '3', 'numero', 'Máximo de cajas activas por agencia'), ('factura_exigir_ruc_activo', 'true', 'booleano', 'Factura con RUC activo'),
+      ('boleta_monto_identificacion', '700', 'numero', 'Boleta con DNI desde'), ('cajas_por_agencia', '3', 'numero', 'Máximo de cajas activas por agencia'), ('facturacion_tope_mensual', '0', 'numero', 'Tope de facturación al mes'), ('facturacion_alerta', '0.80', 'porcentaje', 'Avisar al llegar a este porcentaje del tope'), ('factura_exigir_ruc_activo', 'true', 'booleano', 'Factura con RUC activo'),
       ('cotizacion_dias_vigencia', '7', 'numero', 'Vigencia de cotización')
       ON CONFLICT (clave) DO NOTHING`);
     await c.query('COMMIT');

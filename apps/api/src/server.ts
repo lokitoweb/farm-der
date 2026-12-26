@@ -5,7 +5,6 @@ import rateLimit from '@fastify/rate-limit';
 import cookie from '@fastify/cookie';
 import { AsyncResource } from 'node:async_hooks';
 import { gzip } from 'node:zlib';
-import { promisify } from 'node:util';
 import { pool, q, abrirContexto, enBase, cerrarPools } from './db.js';
 import { listarEmpresas, entrarEmpresa, idEmpresaValido, COOKIE_EMPRESA } from './empresas.js';
 import { rutasEmpresas } from './routes/empresas.js';
@@ -20,6 +19,7 @@ import { rutasCotizaciones } from './routes/cotizaciones.js';
 import { rutasGestion } from './routes/gestion.js';
 import { rutasMigracion } from './routes/migracion.js';
 import { reintentarPendientes } from './sunat.js';
+import { despacharAvisosFacturacion, rutasFacturado } from './routes/facturado.js';
 import { actualizarPadron, tocaActualizar } from './padron.js';
 import { invalidar } from './cache.js';
 import { rutasAuth } from './routes/auth.js';
@@ -42,7 +42,6 @@ import { rutasFlujo, despacharAvisosTurno } from './routes/flujo.js';
 import { rutasReclamos } from './routes/reclamos.js';
 import { protegerCartera } from './cartera.js';
 
-const gzipAsync = promisify(gzip);
 const PUERTO = Number(process.env.PORT ?? 3021);
 const ORIGENES = (process.env.CORS_ORIGINS ??
   'http://127.0.0.1:5190,http://localhost:5190,http://127.0.0.1:4173,https://www.dermofarm.pe')
@@ -111,18 +110,20 @@ export async function construir() {
 
   // Toda escritura exitosa invalida los agregados cacheados ANTES de responder: quien
   // recarga justo después de su venta, cobro o ajuste ya ve el dato nuevo.
-  app.addHook('onSend', async (req, reply) => {
+  // Con done() y no async: la respuesta sale en el acto, y un «if (!exigir(…)) return;» no parece una segunda respuesta (error 500 falso en el registro).
+  app.addHook('onSend', (req, reply, payload, done) => {
     if (req.method !== 'GET' && req.method !== 'HEAD' && reply.statusCode < 400) { invalidar('agg:'); invalidar('cat:'); }
+    done(null, payload);
   });
 
   // JSON grande comprimido (gzip de Node, sin dependencias): /datos baja de ~1,8 MB a ~150 KB,
   // lo que más pesa por el túnel o una red lenta. Lo pequeño no compensa comprimirlo.
-  app.addHook('onSend', async (req, reply, payload) => {
+  app.addHook('onSend', (req, reply, payload, done) => {
     if (typeof payload !== 'string' || payload.length < 16_384 || reply.getHeader('content-encoding')
       || !String(reply.getHeader('content-type') ?? '').includes('json')
-      || !/\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) return payload;
+      || !/\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) { done(null, payload); return; }
     reply.header('content-encoding', 'gzip').header('vary', 'Accept-Encoding').removeHeader('content-length');
-    return gzipAsync(payload, { level: 6 });
+    gzip(payload, { level: 6 }, done);
   });
 
   // Respuesta de error uniforme (RFC 9457). Nunca se filtra el mensaje crudo de PostgreSQL.
@@ -220,6 +221,7 @@ export async function construir() {
     await api.register(rutasTransferencias);
     await api.register(rutasPreparaciones);
     await api.register(rutasPos);
+    await api.register(rutasFacturado);
     await api.register(rutasMostrador);
     await api.register(rutasCotizaciones);
     await api.register(rutasGestion);
@@ -248,6 +250,7 @@ try {
     await despacharAvisosTurno().catch((e) => app.log.error(e, 'aviso de turno'));
     // Contingencia de facturación electrónica: reintenta los comprobantes pendientes (RF-26).
     await reintentarPendientes().catch((e) => app.log.error(e, 'reintento SUNAT'));
+    await despacharAvisosFacturacion().catch((e) => app.log.error(e, 'avisos de facturación'));
   }), 15_000).unref();
   // COS-09: el motor crea el período del mes en curso y actualiza tarifas aunque nadie edite nada (cambio de mes).
   const motor = enCadaEmpresa('motor de costos', async () => { await q('SELECT core.recalcular_costos()'); invalidar('cat:'); });

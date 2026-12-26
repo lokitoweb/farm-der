@@ -121,7 +121,7 @@ function porAnio(datos: Array<{ anio: string; mes: string; valor: string }>) {
 }
 const ESTADO_RECLAMO: Record<string, string> = { ABIERTO: 'Abierto', EN_PROCESO: 'En proceso', RESUELTO: 'Resuelto', CERRADO: 'Cerrado' };
 const TIPO_MOV: Record<string, string> = { SALDO_INICIAL: 'Saldo inicial', AJUSTE: 'Ajuste', RENDICION: 'Rendición de vendedor', CIERRE_CAJA_CHICA: 'Cierre de caja chica',
-  FONDO_CAJA_CHICA: 'Fondo de caja chica', PAGO_COMPRA: 'Pago a proveedor', PAGO_COSTO: 'Pago de costo o gasto', DEPOSITO_SALIDA: 'Depósito (sale)', DEPOSITO_ENTRADA: 'Depósito (entra)' };
+  FONDO_CAJA_CHICA: 'Fondo de caja chica', PAGO_COMPRA: 'Pago a proveedor', PAGO_COSTO: 'Pago de costo o gasto', DEPOSITO_SALIDA: 'Depósito (sale)', DEPOSITO_ENTRADA: 'Depósito (entra)', ANULACION_COBRO: 'Cobro anulado', CIERRE_TURNO: 'Cierre de turno' };
 
 const margenCols: Col[] = [
   { key: 'unidades', label: 'Unidades', tipo: 'num' }, { key: 'ventas', label: 'Ventas netas', tipo: 'dinero' },

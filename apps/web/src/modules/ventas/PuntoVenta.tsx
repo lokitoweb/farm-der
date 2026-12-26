@@ -11,6 +11,7 @@ import { money } from '@/core/format';
 import { alTeclear, RecetaPos, type PacientePos, type Prep } from './RecetaPos';
 import { edad } from '@/modules/atencion/comun';
 import { AbrirTurno } from './AbrirTurno';
+import { FacturadoPos } from './Facturado';
 import { imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
 
 interface Prod { id: string; codigo: string; sku: string | null; nombre: string; marca: string; laboratorio: string; tipo: string; afectacionIgv: string; requiereReceta: boolean; precio: number; stock: number; imagenUrl: string | null; categoria: string | null }
@@ -18,7 +19,7 @@ interface Linea { clave: string; productoId?: string; preparacionId?: string; no
 interface CotLinea { productoId: string | null; productoCodigo: string | null; formulaId: string | null; descripcion: string; cantidad: number; precio: number; descuento: number }
 interface Cot { id: string; codigo: string; estado: string; clienteTipoDoc: string; clienteDoc: string; cliente: string; lineas: CotLinea[] }
 interface Pago { medio: string; monto: string; referencia: string }
-interface Turno { id: string; codigo: string; caja: string; proximos: Partial<Record<Comp, string>>; montoInicial: number; ventas: number; esperado: Record<string, number> }
+interface Turno { id: string; porEnviar: number; codigo: string; caja: string; proximos: Partial<Record<Comp, string>>; montoInicial: number; ventas: number; esperado: Record<string, number> }
 type Comp = 'BOLETA' | 'FACTURA' | 'NOTA_PEDIDO' | 'CORTESIA';
 
 const MEDIOS = [{ id: 'EFECTIVO', txt: 'Efectivo', ref: false }, { id: 'YAPE', txt: 'Yape', ref: true }, { id: 'PLIN', txt: 'Plin', ref: true },
@@ -227,10 +228,16 @@ export function PuntoVenta() {
     void consultar(cli.tipoDoc, cli.numero);
   }, [cli.tipoDoc, cli.numero]);
 
-  const cobrar = async () => {
+  const [repetido, setRepetido] = useState<{ comprobante: string; cliente: string; hora: string } | null>(null);
+  const cobrar = async (confirmado = false) => {
     if (!listo || cobrando) return;
-    setCobrando(true); setError(null);
+    setCobrando(true); setError(null); setRepetido(null);
     try {
+      // Mismo cliente y mismo total hoy: puede ser correcto, pero se pregunta antes de emitir otro.
+      if (!confirmado && (comp === 'BOLETA' || comp === 'FACTURA') && cli.numero.length >= 6) {
+        const r = await api<typeof repetido>(`/pos/ventas/parecida?doc=${encodeURIComponent(cli.numero)}&total=${total}`).catch(() => null);
+        if (r) { setRepetido(r); return; }
+      }
       const r = await api<{ id: string; comprobanteId: string; vuelto: number; estadoSunat: string; mensajeSunat: string }>('/pos/ventas', {
         method: 'POST', conIdempotencia: true, body: {
           comprobante: comp, cliente: cli, pacienteId, medicoId, recetaId: receta, cotizacionId: cot?.id ?? null,
@@ -352,6 +359,7 @@ export function PuntoVenta() {
           <button type="button" className="pos__sonido" aria-pressed={sonido} aria-label="Sonido al cobrar" title={sonido ? 'Sonido al cobrar: activado' : 'Sonido al cobrar: silenciado'}
             onClick={() => { guardarSonido(!sonido); setSonido(!sonido); if (!sonido) sonarCaja(); }}><Icon name={sonido ? 'sonido' : 'silencio'} size={16} /></button>
           {lineas.length > 0 && <button type="button" onClick={() => { setLineas([]); setDescDe(null); }}>Vaciar</button>}</header>
+        <FacturadoPos clave={hecho} />
         <div className="pos__cuerpo" ref={cuerpo}>
         {cot && <div className="aviso aviso--info"><span className="aviso__icono">i</span><div><p>Cotización <b>{cot.codigo}</b>{cot.lineas.some((x) => x.formulaId) ? ': agrega sus recetas desde la pestaña «Receta» (se aplica el precio cotizado).' : '.'}</p></div>
           <button type="button" className="pos-linea__quitar" aria-label="Quitar cotización" onClick={() => { setCot(null); window.history.replaceState(null, '', window.location.pathname); }}><Icon name="close" size={14} /></button></div>}
@@ -458,9 +466,13 @@ export function PuntoVenta() {
         </footer>
       </aside>
 
+      <Dialogo abierto={repetido !== null} titulo="¿Es la misma venta?" onCerrar={() => setRepetido(null)}
+        acciones={<><Boton autoFocus onClick={() => setRepetido(null)}>Volver</Boton><Boton variant="primary" onClick={() => void cobrar(true)}>Es otra venta: cobrar</Boton></>}>
+        {repetido && <p>Hoy a las {repetido.hora} ya se emitió <b>{repetido.comprobante}</b> a {repetido.cliente} por el mismo total, {money(total)}.</p>}
+      </Dialogo>
       {hecho && (
         <Dialogo abierto titulo={`${NOMBRE_TIPO[hecho.comprobante.tipo] ?? hecho.comprobante.tipo} ${hecho.comprobante.serie}-${hecho.comprobante.numero}`}
-          descripcion={hecho.comprobante.codigoSunat ? `SUNAT: ${hecho.comprobante.estadoSunat === 'ACEPTADO' ? 'aceptado' : hecho.comprobante.estadoSunat.toLowerCase()} · ${hecho.comprobante.sunatMensaje || 'enviando; el resultado aparece en Comprobantes'}` : 'Documento interno'}
+          descripcion={hecho.comprobante.retenido ? 'Se envía a SUNAT al cerrar la caja' : hecho.comprobante.codigoSunat ? `SUNAT: ${hecho.comprobante.estadoSunat === 'ACEPTADO' ? 'aceptado' : hecho.comprobante.estadoSunat.toLowerCase()} · ${hecho.comprobante.sunatMensaje || 'enviando; el resultado aparece en Comprobantes'}` : 'Documento interno'}
           onCerrar={() => { setHecho(null); buscar.current?.focus(); }}
           acciones={<><Boton icono="download" onClick={() => { try { imprimirTicket(hecho.comprobante); } catch (e) { setError((e as Error).message); } }}>Imprimir ticket</Boton>
             <Boton variant="primary" icono="plus" autoFocus onClick={() => { setHecho(null); buscar.current?.focus(); }}>Nueva venta</Boton></>}>
@@ -470,7 +482,7 @@ export function PuntoVenta() {
             <b>{money(hecho.comprobante.totales.total)}</b>
             {hecho.comprobante.pagos.length > 0 && <small>{hecho.comprobante.pagos.map((p) => `${MEDIOS.find((m) => m.id === p.medio)?.txt ?? p.medio} ${money(p.monto)}`).join(' · ')}</small>}
             {hecho.vuelto > 0 && <p className="pos-ok__vuelto">Vuelto: {money(hecho.vuelto)}</p>}
-            {hecho.comprobante.estadoSunat === 'PENDIENTE' && <Insignia tono="warn">Se reenviará a SUNAT automáticamente</Insignia>}
+            {hecho.comprobante.estadoSunat === 'PENDIENTE' && !hecho.comprobante.retenido && <Insignia tono="warn">Se reenviará a SUNAT automáticamente</Insignia>}
             {hecho.comprobante.estadoSunat === 'RECHAZADO' && <Insignia tono="danger">Rechazado: revísalo en Comprobantes</Insignia>}
           </div>
         </Dialogo>

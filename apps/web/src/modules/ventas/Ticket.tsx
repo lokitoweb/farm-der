@@ -1,6 +1,6 @@
 /** Representación impresa del comprobante en ticket de 80 mm (impresora térmica o PDF desde el navegador). */
 export interface DatosComprobante {
-  id: string; tipo: string; codigoSunat: string | null; serie: string; numero: number; fecha: string; hora: string; prueba: boolean; estado: string; estadoSunat: string; sunatMensaje: string; bajaEstado: string; bajaMensaje: string; anulaDirecto: boolean;
+  id: string; tipo: string; codigoSunat: string | null; serie: string; numero: number; fecha: string; hora: string; prueba: boolean; estado: string; estadoSunat: string; sunatMensaje: string; retenido: boolean; bajaEstado: string; bajaMensaje: string; anulaDirecto: boolean;
   hash: string; motivo: string; referencia: string | null; referenciaTipo: string | null;
   emisor: { nombre: string; razonSocial: string; domicilioFiscal: string; ruc: string; direccion: string; agencia: string; establecimiento: string };
   cliente: { tipoDoc: string; numero: string; nombre: string; direccion: string }; paciente: string | null;

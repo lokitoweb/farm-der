@@ -1,29 +1,35 @@
 import { useEffect, useState } from 'react';
-import { api } from '@/core/api';
+import { api, apiArchivo, ApiError } from '@/core/api';
 import { useApp } from '@/core/app-state';
 import { Boton, Buscador, Encabezado, Insignia, Segmentado, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
 import { Icon } from '@/ui/icons';
 import { money } from '@/core/format';
-import { exportarExcel } from '@/core/exportar';
+import { descargar, exportarExcel } from '@/core/exportar';
 import { enviarWhatsapp } from '@/modules/atencion/comun';
 import { CSS_TICKET, htmlTicket, imagenTicket, imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
 import { CampoFecha } from '@/ui/CampoFecha';
+import { Facturado } from './Facturado';
 
 interface Fila { id: string; ventaId: string; tipo: string; serie: string; numero: number; fecha: string; clienteDoc: string; cliente: string; total: string; gratuita: string;
-  estado: string; estadoSunat: string; sunatMensaje: string; bajaEstado: string; intentos: number; agencia: string; venta: string; estadoVenta: string; emitidoPor: string }
+  estado: string; estadoSunat: string; sunatMensaje: string; retenido: boolean; bajaEstado: string; intentos: number; agencia: string; venta: string; estadoVenta: string; emitidoPor: string }
 const TONO_SUNAT: Record<string, 'ok' | 'warn' | 'danger' | 'neutral' | 'info'> = { ACEPTADO: 'ok', PENDIENTE: 'warn', RECHAZADO: 'danger', OBSERVADO: 'warn', NO_APLICA: 'neutral' };
 const TXT_SUNAT: Record<string, string> = { ACEPTADO: 'Aceptado', PENDIENTE: 'Pendiente', RECHAZADO: 'Rechazado', OBSERVADO: 'Observado', NO_APLICA: 'Interno' };
 const TXT_BAJA: Record<string, string> = { ACEPTADO: 'Baja aceptada', PENDIENTE: 'Baja pendiente', RECHAZADO: 'Baja rechazada' };
-/** Lo que importa ante SUNAT: si el comprobante se anuló sin nota de crédito, el estado de su baja. */
-const sunatDe = (x: { estadoSunat: string; bajaEstado: string }) => (x.estadoSunat === 'ACEPTADO' && TXT_BAJA[x.bajaEstado]
+/** Lo que importa ante SUNAT: si el comprobante se anuló sin nota de crédito, el estado de su baja; si espera el cierre de caja, que aún no toca enviarlo. */
+const sunatDe = (x: { estado: string; estadoSunat: string; bajaEstado: string; retenido: boolean }) => (x.retenido && x.estado === 'EMITIDO' ? { estado: 'AL_CIERRE', txt: 'Al cerrar caja', tono: 'info' as const }
+  : (x.estadoSunat === 'ACEPTADO' || x.retenido) && TXT_BAJA[x.bajaEstado]
   ? { estado: x.bajaEstado, txt: TXT_BAJA[x.bajaEstado], tono: x.bajaEstado === 'ACEPTADO' ? 'neutral' as const : TONO_SUNAT[x.bajaEstado] } : { estado: x.estadoSunat, txt: TXT_SUNAT[x.estadoSunat], tono: TONO_SUNAT[x.estadoSunat] });
 const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 const hace = (d: number) => new Date(Date.now() - 5 * 3_600_000 - d * 86_400_000).toISOString().slice(0, 10);
 
 /** Comprobantes emitidos (RF-26): estado SUNAT, reenvío, conversión de notas de pedido, anulación (directa con la caja abierta, con nota de crédito si ya cerró) y reimpresión. */
 export function Comprobantes() {
-  const { puede } = useApp();
+  const { puede, agencias, agencia: actual } = useApp();
+  const [agencia, setAgencia] = useState('');
+  const [cuenta, setCuenta] = useState({ pendientes: 0, rechazados: 0 });
+  const [envio, setEnvio] = useState<{ hechos: number; total: number } | null>(null);
+  const [aviso, setAviso] = useState<{ tono: 'ok' | 'warn'; texto: string } | null>(null);
   const [desde, setDesde] = useState(hace(7));
   const [hasta, setHasta] = useState(hoy());
   const [estado, setEstado] = useState('');
@@ -31,29 +37,70 @@ export function Comprobantes() {
   const [filas, setFilas] = useState<Fila[] | null>(null);
   const [det, setDet] = useState<DatosComprobante | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const cargar = () => api<Fila[]>(`/facturacion/comprobantes?desde=${desde}&hasta=${hasta}&estadoSunat=${estado}&q=${encodeURIComponent(q.trim())}`).then(setFilas).catch((e: Error) => setError(e.message));
-  useEffect(() => { const t = setTimeout(() => void cargar(), 250); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [desde, hasta, estado, q]);
+  const filtros = `desde=${desde}&hasta=${hasta}&estadoSunat=${estado}&q=${encodeURIComponent(q.trim())}&agencia=${agencia}`;
+  const cargar = async () => {
+    void api<typeof cuenta>('/facturacion/pendientes').then(setCuenta).catch(() => {});
+    await api<Fila[]>(`/facturacion/comprobantes?${filtros}`).then(setFilas).catch((e: Error) => setError(e.message));
+  };
+  useEffect(() => { const t = setTimeout(() => void cargar(), 250); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [desde, hasta, estado, q, agencia]);
   const abrir = async (id: string) => { setError(null); try { setDet(await api<DatosComprobante>(`/facturacion/comprobantes/${id}`)); } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo abrir.'); } };
-  const pendientes = (filas ?? []).filter((f) => ['PENDIENTE', 'RECHAZADO'].includes(sunatDe(f).estado)).length;
+  const reenviables = (filas ?? []).filter((f) => sunatDe(f).estado === 'PENDIENTE');
+
+  // Excel que pide el contador: 9 columnas fijas, con los filtros de la pantalla.
+  const excelContador = async () => {
+    setError(null);
+    try {
+      const nombre = (agencias.find((a) => a.id === agencia) ?? (puede('agencias.consolidado') ? null : actual))?.nombre ?? 'Todas';
+      descargar(await apiArchivo(`/facturacion/contador?${filtros}`), `Registro_Ventas_${desde.slice(0, 7)}_${nombre.normalize('NFD').replace(/[^\w ]/g, '').trim().replace(/ +/g, '_')}.xlsx`);
+    } catch (e) { setError(e instanceof ApiError && e.status === 404 ? 'No hay boletas, facturas ni notas con esos filtros.' : e instanceof Error ? e.message : 'No se pudo descargar.'); }
+  };
+  // Uno por uno y en orden: el servidor no reenvía lo que SUNAT ya aceptó.
+  const reenviar = async (lista: Fila[]) => {
+    setError(null); setAviso(null); setEnvio({ hechos: 0, total: lista.length });
+    const n = { aceptados: 0, rechazados: 0, pendientes: 0 };
+    for (const [i, f] of lista.entries()) {
+      try {
+        await api(`/facturacion/comprobantes/${f.id}/reenviar`, { method: 'POST', body: {} });
+        const x = sunatDe(await api<DatosComprobante>(`/facturacion/comprobantes/${f.id}`)).estado;
+        n[x === 'PENDIENTE' ? 'pendientes' : x === 'RECHAZADO' ? 'rechazados' : 'aceptados']++;
+      } catch { n.pendientes++; }
+      setEnvio({ hechos: i + 1, total: lista.length });
+    }
+    setEnvio(null);
+    setAviso({ tono: n.rechazados || n.pendientes ? 'warn' : 'ok', texto: [n.aceptados && `${n.aceptados} ${n.aceptados === 1 ? 'aceptado' : 'aceptados'}`, n.rechazados && `${n.rechazados} ${n.rechazados === 1 ? 'rechazado: ábrelo' : 'rechazados: ábrelos'} para ver el motivo`,
+      n.pendientes && `${n.pendientes} ${n.pendientes === 1 ? 'sigue pendiente' : 'siguen pendientes'}: el sistema lo vuelve a intentar solo`].filter(Boolean).join(' · ') });
+    await cargar();
+  };
 
   return (
     <>
-      <Encabezado titulo="Comprobantes" descripcion="Notas de pedido, boletas, facturas, cortesías y notas de crédito de tu agencia, con su estado ante SUNAT."
-        acciones={<Boton icono="download" onClick={() => exportarExcel('comprobantes', (filas ?? []).map((f) => ({ Fecha: f.fecha, Tipo: NOMBRE_TIPO[f.tipo] ?? f.tipo, Comprobante: `${f.serie}-${f.numero}`,
-          Documento: f.clienteDoc, Cliente: f.cliente, Total: Number(f.total), SUNAT: sunatDe(f).txt, Estado: f.estado, Agencia: f.agencia, Venta: f.venta })))}>Excel</Boton>} />
+      <Encabezado titulo="Comprobantes" descripcion="Todo lo emitido, con su estado ante SUNAT."
+        acciones={<><Boton icono="download" onClick={() => void excelContador()}>Excel contador</Boton><Boton icono="download" onClick={() => exportarExcel('comprobantes', (filas ?? []).map((f) => ({ Fecha: f.fecha, Tipo: NOMBRE_TIPO[f.tipo] ?? f.tipo, Comprobante: `${f.serie}-${f.numero}`,
+          Documento: f.clienteDoc, Cliente: f.cliente, Total: Number(f.total), SUNAT: sunatDe(f).txt, Estado: f.estado, Agencia: f.agencia, Venta: f.venta })))}>Excel de la lista</Boton></>} />
       {error && !det && <div className="aviso aviso--danger"><span className="aviso__icono">!</span><div><p>{error}</p></div></div>}
-      {pendientes > 0 && <div className="aviso aviso--warn"><span className="aviso__icono">!</span><div><p><b>{pendientes}</b> comprobante(s) pendientes o rechazados por SUNAT en el período.</p></div>
-        <Boton size="sm" onClick={() => setEstado('PENDIENTE')}>Ver pendientes</Boton></div>}
+      {aviso && <div className={`aviso aviso--${aviso.tono}`} role="status"><span className="aviso__icono">{aviso.tono === 'ok' ? '✓' : '!'}</span><div><p>{aviso.texto}</p></div></div>}
+      <Facturado clave={filas} />
       <Tarjeta padding="none">
         <div className="card__head card__head--padded" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div className="acciones-fila" style={{ justifyContent: 'flex-start' }}>
-            <CampoFecha value={desde} max={hasta} onChange={(v) => setDesde(v)} aria-label="Desde" />
-            <CampoFecha value={hasta} min={desde} max={hoy()} onChange={(v) => setHasta(v)} aria-label="Hasta" />
-            <Segmentado valor={estado} onChange={setEstado} opciones={[{ id: '', etiqueta: 'Todos' }, { id: 'ACEPTADO', etiqueta: 'Aceptados' }, { id: 'PENDIENTE', etiqueta: 'Pendientes' }, { id: 'RECHAZADO', etiqueta: 'Rechazados' }]} />
+          <div className="acciones-fila filtros-comprobantes">
+            {/* Lo pendiente y lo rechazado se listan completos: ahí las fechas no filtran. */}
+            {!['PENDIENTE', 'RECHAZADO'].includes(estado) && <>
+              <CampoFecha value={desde} max={hasta} onChange={(v) => setDesde(v)} aria-label="Desde" />
+              <CampoFecha value={hasta} min={desde} max={hoy()} onChange={(v) => setHasta(v)} aria-label="Hasta" /></>}
+            <Segmentado valor={estado} onChange={setEstado} opciones={[{ id: '', etiqueta: 'Todos' }, { id: 'ACEPTADO', etiqueta: 'Aceptados' }, { id: 'PENDIENTE', etiqueta: `Pendientes${cuenta.pendientes ? ` (${cuenta.pendientes})` : ''}` }, { id: 'RECHAZADO', etiqueta: `Rechazados${cuenta.rechazados ? ` (${cuenta.rechazados})` : ''}` }]} />
+            {agencias.length > 1 && puede('agencias.consolidado') && <select className="field__input campo-agencia" aria-label="Agencia" value={agencia} onChange={(e) => setAgencia(e.target.value)}>
+              <option value="">Todas las agencias</option>{agencias.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select>}
           </div>
           <Buscador valor={q} onChange={setQ} placeholder="Serie-número, documento o cliente…" />
         </div>
-        {filas === null ? <TablaEsqueleto columnas={6} /> : filas.length === 0 ? <Vacio titulo="Sin comprobantes" detalle="No hay comprobantes en el período." icono="report" /> : (
+        {(estado === 'PENDIENTE' || estado === 'RECHAZADO') && !!filas?.length && (
+          <div className="barra-pendientes">
+            <p>{estado === 'PENDIENTE' ? 'De cualquier fecha. El sistema los reintenta solo; aquí puedes enviarlos ahora.' : 'De cualquier fecha. Ábrelos para ver el motivo de SUNAT y corregirlo.'}</p>
+            {envio && <progress max={envio.total} value={envio.hechos} aria-label="Avance del reenvío" />}
+            {estado === 'PENDIENTE' && reenviables.length > 0 && puede('comprobantes.reenviar') && <Boton variant="primary" icono="sync" disabled={!!envio} onClick={() => void reenviar(reenviables)}>
+              {envio ? `${envio.hechos} de ${envio.total} enviados` : 'Reenviar pendientes a SUNAT'}</Boton>}
+          </div>)}
+        {filas === null ? <TablaEsqueleto columnas={6} /> : filas.length === 0 ? <Vacio titulo="Sin comprobantes" detalle={estado === 'PENDIENTE' ? 'No hay nada pendiente de enviar a SUNAT.' : estado === 'RECHAZADO' ? 'SUNAT no ha rechazado ninguno.' : 'No hay comprobantes en el período.'} icono="report" /> : (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Fecha</th><th>Comprobante</th><th>Cliente</th><th className="t-right">Total</th><th>SUNAT</th><th>Agencia</th></tr></thead>
             <tbody>{filas.map((f) => (
@@ -62,7 +109,8 @@ export function Comprobantes() {
                 <td><span className="mono">{f.serie}-{f.numero}</span><br /><small className="t-muted">{NOMBRE_TIPO[f.tipo] ?? f.tipo}{f.estado !== 'EMITIDO' ? ` · ${f.estado.toLowerCase()}` : ''}</small></td>
                 <td>{f.cliente}{f.clienteDoc && <><br /><small className="t-muted">{f.clienteDoc}</small></>}</td>
                 <td className="t-right">{Number(f.gratuita) > 0 ? <small className="t-muted">gratuita {money(Number(f.gratuita))}</small> : money(Number(f.total))}</td>
-                <td><Insignia tono={sunatDe(f).tono} punto>{sunatDe(f).txt}</Insignia></td>
+                <td><div className="sunat-celda"><Insignia tono={sunatDe(f).tono} punto>{sunatDe(f).txt}</Insignia>
+                  {sunatDe(f).estado === 'PENDIENTE' && puede('comprobantes.reenviar') && <span onClick={(e) => e.stopPropagation()}><Boton size="sm" disabled={!!envio} onClick={() => void reenviar([f])}>Reenviar</Boton></span>}</div></td>
                 <td>{f.agencia}</td>
               </tr>))}</tbody>
           </table></div>
@@ -134,8 +182,8 @@ function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComproba
         <style>{CSS_TICKET}</style>
         <div className="ticket-previa" dangerouslySetInnerHTML={{ __html: htmlTicket(c) }} />
         {puede('whatsapp.enviar') && c.codigoSunat && <EnvioWhatsapp key={c.id} c={c} />}
-        {c.codigoSunat && ['PENDIENTE', 'RECHAZADO'].includes(sunatDe(c).estado) && puede('comprobantes.reenviar') && (
-          <Boton icono="sync" disabled={trabajando} onClick={() => void hacer(() => api(`/facturacion/comprobantes/${c.id}/reenviar`, { method: 'POST', body: {} }))}>Reenviar a SUNAT</Boton>)}
+        {c.codigoSunat && ['PENDIENTE', 'RECHAZADO', 'AL_CIERRE'].includes(sunatDe(c).estado) && puede('comprobantes.reenviar') && (
+          <Boton icono="sync" disabled={trabajando} onClick={() => void hacer(() => api(`/facturacion/comprobantes/${c.id}/reenviar`, { method: 'POST', body: {} }))}>{c.retenido && c.estado === 'EMITIDO' ? 'Enviar a SUNAT ahora' : 'Reenviar a SUNAT'}</Boton>)}
         {c.tipo === 'NOTA_PEDIDO' && c.estado === 'EMITIDO' && puede('pos.vender') && (conv ? (
           <div className="ficha__bloque form form--compacto">
             <div className="segmentado segmentado--sm">{(['BOLETA', 'FACTURA'] as const).map((t) => <button key={t} type="button" className={conv.tipo === t ? 'is-activo' : ''}
@@ -158,7 +206,7 @@ function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComproba
           <div className="ficha__bloque">
             <p className="ficha__titulo"><Icon name="ban" size={15} /> Anular la venta {c.venta}</p>
             <p className="ficha__texto">{c.anulaDirecto
-              ? 'La caja de esta venta sigue abierta: se anula sin nota de crédito. El stock vuelve a su lote y el dinero sale de esa misma caja.'
+              ? `La caja de esta venta sigue abierta: se anula sin nota de crédito${c.codigoSunat ? ' y a SUNAT se le informa la baja. Pide al cliente que devuelva el comprobante impreso' : ''}. El stock vuelve a su lote y el dinero sale de esa misma caja.`
               : `${c.codigoSunat ? 'La caja de esta venta ya se cerró: se emitirá una nota de crédito por el total. ' : ''}El stock vuelve a su lote y la devolución sale de tu turno de caja.`}</p>
             <div className="acciones-fila acciones-fila--campo">
               <label className="field"><span className="field__label">Motivo de la anulación</span>

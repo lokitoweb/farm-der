@@ -5,7 +5,7 @@ import { Dialogo } from './Dialogo';
 import type { NombreIcono } from './icons';
 import { TablaReporte, type AccionFila, type ColRep } from './TablaReporte';
 import { exportarExcel } from '@/core/exportar';
-import { urlApi } from '@/core/api';
+import { ApiError, urlApi } from '@/core/api';
 import { imagenABase64 } from '@/core/imagen';
 
 export interface Campo {
@@ -23,6 +23,8 @@ export interface Campo {
   soloAlCrear?: boolean;
   /** Al cambiar este campo, devuelve otros valores a completar (p. ej. el contenido de la presentación elegida). */
   alCambiar?: (valor: unknown, form: Record<string, unknown>) => Record<string, unknown>;
+  /** Botón junto al campo (Consultar SUNAT). Devuelve null si el dato aún no está completo; al completarse se consulta solo. */
+  consultar?: { texto: string; hacer: (form: Record<string, unknown>, filas: Reg[]) => null | (() => Promise<ResultadoConsulta>) };
   /** Para tipo filas: subtabla editable (presentaciones, cuentas bancarias…). El valor es un arreglo. */
   columnasFila?: Array<{ key: string; label: string; tipo?: 'texto' | 'numero' | 'select' | 'bool'; opciones?: Array<{ valor: string; texto: string }>; max?: number; placeholder?: string }>;
   nuevaFila?: Record<string, unknown>;
@@ -30,6 +32,8 @@ export interface Campo {
   agregar?: string;
 }
 type Reg = Record<string, unknown> & { id?: string };
+/** valores = campos a completar (editables); abrir = registro que ya existe con ese dato. */
+export interface ResultadoConsulta { tono: 'ok' | 'warn'; texto: string; valores?: Record<string, unknown>; abrir?: Reg }
 
 /**
  * Administración genérica de un maestro: lista con búsqueda, alta, edición y exportación.
@@ -55,6 +59,22 @@ export function Crud({ titulo, descripcion, cargar, columnas, campos, nuevo, cre
   const [form, setForm] = useState<Reg | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [consulta, setConsulta] = useState<{ key: string; r: ResultadoConsulta | null } | null>(null);
+  const actual = useRef(form);
+  actual.current = form;
+  const abierto = form !== null, editando = form?.id;
+  useEffect(() => { setConsulta(null); }, [abierto, editando]);
+  const consultar = async (c: Campo, f: Reg) => {
+    const pedir = c.consultar?.hacer(f, filas ?? []);
+    if (!pedir) { setConsulta(null); return; }
+    setConsulta({ key: c.key, r: null });
+    const r = await pedir().catch((e): ResultadoConsulta => ({ tono: 'warn', texto: e instanceof ApiError && e.status === 422 ? `${e.message} Revisa los dígitos.` : `${e instanceof Error ? e.message : 'No se pudo consultar.'} Puedes escribir los datos a mano.` }));
+    // Si mientras tanto cambió el número o la ficha, esa respuesta ya no vale.
+    const x = actual.current;
+    if (!x || x.id !== f.id || x[c.key] !== f[c.key]) return;
+    setConsulta({ key: c.key, r });
+    if (r.valores) setForm({ ...x, ...r.valores });
+  };
   const formRef = useRef<HTMLFormElement>(null);
   const [cargaError, setCargaError] = useState<string | null>(null);
   // Campo que nombra al registro en los títulos: "nombre" si existe; si no, el primer campo editable.
@@ -97,12 +117,12 @@ export function Crud({ titulo, descripcion, cargar, columnas, campos, nuevo, cre
     finally { setGuardando(false); }
   };
 
-  const set = (c: Campo, v: string | boolean) => setForm((f) => {
+  const set = (c: Campo, v: string | boolean) => { if (c.consultar && form) void consultar(c, { ...form, [c.key]: v }); setForm((f) => {
     if (!f) return f;
     const valor = c.tipo === 'numero' ? (v === '' ? '' : Number(v)) : c.tipo === 'pct' ? (v === '' ? '' : Number(v) / 100) : v;
     const nuevoForm = { ...f, [c.key]: valor };
     return c.alCambiar ? { ...nuevoForm, ...c.alCambiar(valor, nuevoForm) } : nuevoForm;
-  });
+  }); };
   const filasDe = (c: Campo) => ((form?.[c.key] as Reg[] | undefined) ?? []);
   const setSub = (c: Campo, filas: Reg[]) => setForm((f) => f && ({ ...f, [c.key]: filas }));
   const valor = (c: Campo) => {
@@ -212,7 +232,7 @@ export function Crud({ titulo, descripcion, cargar, columnas, campos, nuevo, cre
           ) : c.tipo === 'bool' ? (
             <label key={c.key} className="check field--ancho"><input type="checkbox" checked={Boolean(form?.[c.key])} onChange={(e) => set(c, e.target.checked)} /> {c.label}</label>
           ) : (
-            <label key={c.key} className={`field ${c.ancho ? 'field--ancho' : ''}`}>
+            <label key={c.key} className={`field ${c.ancho ? 'field--ancho' : ''} ${c.consultar ? 'field--consulta' : ''}`}>
               <span className="field__label">{c.label}{c.requerido ? ' *' : ''}</span>
               {c.tipo === 'select' ? (
                 <select className="field__input" value={valor(c)} onChange={(e) => set(c, e.target.value)}>
@@ -227,6 +247,11 @@ export function Crud({ titulo, descripcion, cargar, columnas, campos, nuevo, cre
                   type={c.tipo === 'email' ? 'email' : c.tipo === 'tel' ? 'tel' : c.tipo === 'fecha' ? 'date' : 'text'}
                   value={valor(c)} onChange={(e) => set(c, e.target.value)} />
               )}
+              {c.consultar && <>
+                <Boton icono="search" disabled={!form || !c.consultar.hacer(form, filas ?? []) || (consulta?.key === c.key && !consulta.r)} onClick={() => form && void consultar(c, form)}>{consulta?.key === c.key && !consulta.r ? 'Consultando…' : c.consultar.texto}</Boton>
+                {consulta?.key === c.key && consulta.r && <span role="status" className={`field__resultado field__resultado--${consulta.r.tono}`}>{consulta.r.texto}
+                  {consulta.r.abrir && <> <button type="button" className="enlace" onClick={() => { const r = consulta.r!.abrir!; setError(null); setForm({ ...r }); }}>Abrir su ficha</button></>}</span>}
+              </>}
               {c.ayuda && <span className="field__ayuda">{c.ayuda}</span>}
             </label>
           ))}

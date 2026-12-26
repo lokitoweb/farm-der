@@ -50,6 +50,8 @@ const columna = (i: number) => {
 
 const celda = (ref: string, v: unknown, estilo: number) => {
   if (v === null || v === undefined || v === '') return `<c r="${ref}" s="${estilo}"/>`;
+  // Fecha real de Excel (días desde el 30/12/1899): se ordena y filtra como fecha.
+  if (v instanceof Date) return `<c r="${ref}" s="3"><v>${Math.round(v.getTime() / 86_400_000) + 25_569}</v></c>`;
   if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}" s="${estilo || 2}"><v>${v}</v></c>`;
   return `<c r="${ref}" s="${estilo}" t="inlineStr"><is><t xml:space="preserve">${xml(typeof v === 'object' ? JSON.stringify(v) : String(v))}</t></is></c>`;
 };
@@ -57,7 +59,7 @@ const celda = (ref: string, v: unknown, estilo: number) => {
 export function libroExcel(titulo: string, filas: Array<Record<string, unknown>>): Buffer {
   const cols = [...new Set(filas.flatMap((f) => Object.keys(f)))];
   const hoja = xml(titulo.replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31)) || 'Datos';
-  const ancho = cols.map((c) => Math.min(48, Math.max(c.length, ...filas.slice(0, 1000).map((f) => String(f[c] ?? '').length)) + 3));
+  const ancho = cols.map((c) => Math.min(48, Math.max(c.length, ...filas.slice(0, 1000).map((f) => (f[c] instanceof Date ? 10 : String(f[c] ?? '').length))) + 3));
   const ultima = `${columna(Math.max(cols.length - 1, 0))}${filas.length + 1}`;
   const filasXml = [
     `<row r="1">${cols.map((c, i) => celda(`${columna(i)}1`, c, 1)).join('')}</row>`,
@@ -70,8 +72,8 @@ export function libroExcel(titulo: string, filas: Array<Record<string, unknown>>
     ['_rels/.rels', `${cabecera}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ['xl/workbook.xml', `${cabecera}<workbook xmlns="${ns}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${hoja}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels', `${cabecera}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
-    // Estilos: 0 texto · 1 encabezado (negrita blanca sobre café) · 2 número con separador de miles.
-    ['xl/styles.xml', `${cabecera}<styleSheet xmlns="${ns}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2E1F18"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="4" applyNumberFormat="1"/></cellXfs></styleSheet>`],
+    // Estilos: 0 texto · 1 encabezado (negrita blanca sobre azul) · 2 número con separador de miles · 3 fecha dd/mm/aaaa.
+    ['xl/styles.xml', `${cabecera}<styleSheet xmlns="${ns}"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF164F7E"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="4" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>`],
     ['xl/worksheets/sheet1.xml', `${cabecera}<worksheet xmlns="${ns}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols.length ? `<cols>${ancho.map((a, i) => `<col min="${i + 1}" max="${i + 1}" width="${a}" customWidth="1"/>`).join('')}</cols>` : ''}<sheetData>${filasXml}</sheetData>${cols.length ? `<autoFilter ref="A1:${ultima}"/>` : ''}</worksheet>`],
   ]);
 }

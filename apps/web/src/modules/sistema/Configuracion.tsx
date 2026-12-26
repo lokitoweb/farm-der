@@ -348,8 +348,17 @@ export function Configuracion() {
                 <option value="SIMULADO">Simulado (no envía a SUNAT)</option><option value="NUBEFACT">Nubefact</option><option value="EFACTURA">EFactura (Imagina)</option></select></Campo>
               <Campo etiqueta="Ambiente"><select className="field__input" value={facturacion.ambiente ?? 'PRUEBAS'} onChange={(e) => campo('facturacion', 'ambiente', e.target.value)}>
                 <option value="PRUEBAS">Pruebas (beta)</option><option value="PRODUCCION">Producción</option></select></Campo>
+              <div className="gcampos__2"><Campo etiqueta="Envío de boletas a SUNAT"><select className="field__input" value={facturacion.envioBoletas ?? 'AL_CIERRE'} onChange={(e) => campo('facturacion', 'envioBoletas', e.target.value)}>
+                <option value="AL_CIERRE">Al cerrar la caja (se pueden anular antes)</option><option value="INMEDIATO">Al momento de cobrar</option></select></Campo></div>
               <div className="gcampos__2"><Campo etiqueta={efactura ? 'URL del servicio' : 'URL de la API (ruta de tu cuenta)'}><input className="field__input mono" placeholder={efactura ? 'https://…/EfacturaWs.asmx' : 'https://api.nubefact.com/api/v1/…'} value={facturacion.url ?? ''} onChange={(e) => campo('facturacion', 'url', e.target.value.trim())} /></Campo></div>
               {!efactura && <div className="gcampos__4"><Campo etiqueta="Token · secreto"><input className="field__input" type="password" autoComplete="new-password" value={facturacion.token ?? ''} onChange={(e) => campo('facturacion', 'token', e.target.value)} /></Campo></div>}
+            </fieldset>
+            <fieldset className="gcampos">
+              <legend>Excel del contador</legend>
+              <Campo etiqueta="Comprobantes"><select className="field__input" value={facturacion.contadorTipos ?? 'TODOS'} onChange={(e) => campo('facturacion', 'contadorTipos', e.target.value)}><option value="TODOS">Boletas, facturas y notas</option><option value="FACTURAS">Solo facturas</option></select></Campo>
+              <Campo etiqueta="Anulados"><select className="field__input" value={facturacion.contadorAnuladas ?? 'CERO'} onChange={(e) => campo('facturacion', 'contadorAnuladas', e.target.value)}><option value="CERO">Se listan en cero</option><option value="OMITIR">No se listan</option></select></Campo>
+              <Campo etiqueta="Razón social"><select className="field__input" value={facturacion.contadorNombre ?? 'COMPLETO'} onChange={(e) => campo('facturacion', 'contadorNombre', e.target.value)}><option value="COMPLETO">Completa</option><option value="CORTO">Hasta 50 letras</option></select></Campo>
+              <Campo etiqueta="Fila de totales"><select className="field__input" value={facturacion.contadorTotales ?? 'NO'} onChange={(e) => campo('facturacion', 'contadorTotales', e.target.value)}><option value="NO">Sin totales</option><option value="SI">Con totales al final</option></select></Campo>
             </fieldset>
             {efactura && <>
               <fieldset className="gcampos">

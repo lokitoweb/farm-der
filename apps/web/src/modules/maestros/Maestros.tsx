@@ -29,8 +29,26 @@ const campoCodigo = (ejemplo: string): Campo => ({ key: 'codigo', label: 'Códig
 const n = (v: unknown) => (v === '' || v === null || v === undefined ? NaN : Number(v));
 const aviso = (tono: 'ok' | 'danger', texto: string) => <div className={`aviso aviso--${tono}`} role="status"><span className="aviso__icono">{tono === 'ok' ? '✓' : '!'}</span><div><p>{texto}</p></div></div>;
 
+/** Consulta el documento (mismo servicio del punto de venta) y completa nombre y dirección; avisa si ya hay una ficha con ese número. */
+const consultaDoc = (texto: string, k: { tipo: (f: Record<string, unknown>) => string; numero: string; nombre: string; quien: string }): Campo['consultar'] => ({
+  texto,
+  hacer: (f, filas) => {
+    const tipo = k.tipo(f), n = String(f[k.numero] ?? '').trim();
+    if (!((tipo === 'RUC' && /^\d{11}$/.test(n)) || (tipo === 'DNI' && /^\d{8}$/.test(n)))) return null;
+    return async () => {
+      const otro = filas.find((x) => x[k.numero] === n && x.id !== f.id);
+      if (otro) return { tono: 'warn', texto: `Este ${tipo} ya está registrado: ${String(otro[k.nombre])}.`, abrir: otro };
+      const d = await api<{ nombre: string; direccion: string; estado: string; condicion: string }>(`/consultas/${tipo.toLowerCase()}/${n}`);
+      const mal = tipo === 'RUC' && d.estado && (d.estado !== 'ACTIVO' || (d.condicion && d.condicion !== 'HABIDO'));
+      return { tono: mal ? 'warn' : 'ok', valores: { [k.nombre]: d.nombre.slice(0, 160), ...(d.direccion ? { direccion: d.direccion.slice(0, 200) } : {}) },
+        texto: tipo === 'RUC' && d.estado ? `SUNAT: ${[d.estado, d.condicion].filter(Boolean).join(' / ')}.${mal ? ` Ojo antes de registrar a este ${k.quien}.` : ''}` : 'Datos encontrados.' };
+    };
+  },
+});
+
 /* ---------------------------------------------------------------- Clientes */
 export function Clientes() {
+  const { puede } = useApp();
   const vendedores = useOpciones('/vendedores', (r) => String(r.nombre));
   // Listas administrables (Comercial → Listas de precios): cada una con sus precios por producto.
   const listas = useOpciones('/listas-precio', (r) => String(r.nombre) + (r.activa ? '' : ' (inactiva)'), (r) => String(r.codigo));
@@ -51,7 +69,7 @@ export function Clientes() {
         { key: 'nombre', label: 'Nombre o razón social', requerido: true, ancho: true },
         { key: 'contacto', label: 'Nombre del contacto (opcional)', ancho: true, max: 120 },
         { key: 'docTipo', label: 'Tipo de documento', tipo: 'select', opciones: [{ valor: 'DNI', texto: 'DNI' }, { valor: 'RUC', texto: 'RUC' }, { valor: 'CE', texto: 'Carné de extranjería' }] },
-        { key: 'docNumero', label: 'Número', max: 15, ayuda: 'DNI 8 dígitos · RUC 11 dígitos' },
+        { key: 'docNumero', label: 'Número', max: 15, ayuda: 'DNI 8 dígitos · RUC 11 dígitos', ...(puede('consultas.documento') ? { consultar: consultaDoc('Consultar documento', { tipo: (f) => String(f.docTipo), numero: 'docNumero', nombre: 'nombre', quien: 'cliente' }) } : {}) },
         { key: 'telefono', label: 'Teléfono', tipo: 'tel', max: 30 }, { key: 'email', label: 'Correo', tipo: 'email' },
         { key: 'direccion', label: 'Dirección principal de entrega', ancho: true, max: 200 },
         // Las demás direcciones (las que el cliente elige al pedir en la app o la web) se administran aquí mismo.
@@ -564,6 +582,7 @@ function InformeVariacion({ onCerrar }: { onCerrar: (cambio: boolean) => void })
 /* ------------------------------------------------------------- Proveedores */
 // MAE-09: RUC opcional pero único; un proveedor con compras no se elimina, se inactiva.
 export function Proveedores() {
+  const { puede } = useApp();
   const bancos = useCatalogos().bancos.map((b) => ({ valor: b.codigo, texto: b.nombre }));
   return (
     <Crud titulo="Proveedores" nombreExport="proveedores" descripcion="Datos de contacto y cuentas para pagarles. El RUC es opcional (las notas de pedido no lo traen). Un proveedor con compras solo se inactiva."
@@ -578,9 +597,9 @@ export function Proveedores() {
       ]}
       campos={[
         campoCodigo('PRV-001'),
-        { key: 'razonSocial', label: 'Razón social', requerido: true },
-        { key: 'ruc', label: 'RUC (opcional)', max: 11, ayuda: '11 dígitos; empieza en 10, 15, 17 o 20' },
-        { key: 'direccion', label: 'Dirección', max: 200 },
+        { key: 'ruc', label: 'RUC (opcional)', max: 11, ayuda: '11 dígitos; empieza en 10, 15, 17 o 20', ...(puede('consultas.documento') ? { consultar: consultaDoc('Consultar SUNAT', { tipo: () => 'RUC', numero: 'ruc', nombre: 'razonSocial', quien: 'proveedor' }) } : {}) },
+        { key: 'razonSocial', label: 'Razón social', requerido: true, ancho: true },
+        { key: 'direccion', label: 'Dirección', max: 200, ancho: true },
         { key: 'contacto', label: 'Contacto', max: 120 },
         { key: 'telefono', label: 'Celular del contacto', tipo: 'tel', max: 30 },
         { key: 'email', label: 'Correo del contacto', tipo: 'email' },

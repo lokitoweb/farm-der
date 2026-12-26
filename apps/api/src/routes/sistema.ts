@@ -102,7 +102,11 @@ const ESQUEMAS: Record<Seccion, z.ZodTypeAny> = {
   facturacion: z.object({ proveedor: z.enum(['SIMULADO', 'NUBEFACT', 'EFACTURA']), url: z.union([z.literal(''), z.string().url()]), token: z.string().max(500).default(''), ambiente: z.enum(['PRUEBAS', 'PRODUCCION']),
     rucPruebas: z.string().trim().regex(/^([0-9]{11})?$/, 'El RUC tiene 11 dígitos').default(''), razonSocial: z.string().trim().max(200).default(''), nombreComercial: z.string().trim().max(200).default(''),
     direccion: z.string().trim().max(200).default(''), ubigeo: z.string().trim().regex(/^([0-9]{6})?$/, 'El ubigeo tiene 6 dígitos').default(''), departamento: z.string().trim().max(60).default(''),
-    provincia: z.string().trim().max(60).default(''), distrito: z.string().trim().max(60).default(''), usuarioSol: z.string().trim().max(60).default(''), claveSol: z.string().max(200).default('') })
+    provincia: z.string().trim().max(60).default(''), distrito: z.string().trim().max(60).default(''), usuarioSol: z.string().trim().max(60).default(''), claveSol: z.string().max(200).default(''),
+    envioBoletas: z.enum(['AL_CIERRE', 'INMEDIATO']).default('AL_CIERRE'),
+    // Excel de 9 columnas para el contador (Comprobantes → Excel).
+    contadorTipos: z.enum(['TODOS', 'FACTURAS']).default('TODOS'), contadorAnuladas: z.enum(['CERO', 'OMITIR']).default('CERO'),
+    contadorNombre: z.enum(['COMPLETO', 'CORTO']).default('COMPLETO'), contadorTotales: z.enum(['NO', 'SI']).default('NO') })
     .refine((v) => !v.url || v.url.startsWith('https://') || (v.url.startsWith('http://') && v.proveedor === 'EFACTURA' && v.ambiente === 'PRUEBAS'), { path: ['url'], message: 'Debe usar https:// (http solo se admite en el ambiente de pruebas de EFactura)' }),
   // Consulta de DNI (RENIEC) y RUC (SUNAT) para autocompletar; NINGUNO = solo caché y digitación manual.
   // Plantillas de WhatsApp: {paciente}, {nombre}, {referencia}, {agencia}, {monto}.
