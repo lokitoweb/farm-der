@@ -2329,7 +2329,7 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .facturado-pos.is-cerca { background: var(--dm-state-warn-bg); }
 .facturado-pos.is-superado { background: var(--dm-state-danger-bg); }
 .facturado-pos .facturado__barra { position: absolute; inset: auto 0 0; height: 3px; border-radius: 0; }
-@media (max-width: 640px) { .facturado__cifras { display: grid; grid-template-columns: 1fr 1fr; } .facturado__cab .acciones-fila { margin-left: 0; width: 100%; justify-content: flex-start; } }
+@media (max-width: 640px) { .facturado__avance { flex-wrap: wrap; gap: 4px; } .facturado__barra { flex-basis: 100%; } .facturado__cifras { display: grid; grid-template-columns: 1fr 1fr; } .facturado__cab .acciones-fila { margin-left: 0; width: 100%; justify-content: flex-start; } }
 .barra-mini { height: 6px; border-radius: 999px; background: var(--dm-neutral-100); overflow: hidden; margin-bottom: 2px; }
 .barra-mini span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #185991, #2E86C1); }
 .chip-cuenta { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; text-align: left; padding: 10px 14px; border-radius: 6px;
