@@ -2731,7 +2731,7 @@ td > .btn { vertical-align: middle; }
 .liqt__obs { font-size: .8125rem; margin: 0; }
 .liqt__firmas small { display: block; margin-top: 6px; font-size: .6875rem; color: var(--dm-text-muted); }
 .liqt__anexo { overflow-x: auto; }
-@media (max-width: 720px) { .liqt__par { grid-template-columns: 1fr; } }
+@media screen and (max-width: 720px) { .liqt__par { grid-template-columns: 1fr; } .liqt__datos { grid-template-columns: 1fr 1fr; } } /* screen: una hoja A4 mide menos de 720px */
 @media print {
   html.imprime-dialogo .imprimible .solo-papel { display: flex !important; }
   html.imprime-dialogo .imprimible p.solo-papel { display: block !important; }
@@ -2758,6 +2758,7 @@ td > .btn { vertical-align: middle; }
 .barra-pendientes progress { flex: 0 1 160px; accent-color: var(--dm-primario-texto); }
 .filtros-comprobantes { justify-content: flex-start; flex-wrap: wrap; }
 .filtros-comprobantes > :not(.segmented, select) { flex: 0 1 148px; width: 148px; min-width: 0; }
+@media (max-width: 720px) { .filtros-comprobantes > :not(.segmented, select) { flex: 1 1 130px; } .campo-agencia { flex: 1 1 100%; max-width: none; } }
 .celda-fecha { white-space: nowrap; }
 .sunat-celda { display: flex; align-items: center; gap: 8px; }
 .campo-agencia { width: auto; max-width: 220px; }

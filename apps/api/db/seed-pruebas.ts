@@ -672,6 +672,8 @@ async function main() {
       'incentivos.ver','incentivos.gestionar','incentivos.aprobar','conciliacion.ver','conciliacion.gestionar','whatsapp.enviar']) p
       ON CONFLICT DO NOTHING`);
     await c.query("INSERT INTO core.rol_permiso (rol_id, permiso_id) VALUES ('GERENTE', 'caja.turno'), ('GERENTE', 'incentivos.ver'), ('GERENTE', 'incentivos.aprobar') ON CONFLICT DO NOTHING");
+    // Igual que la migración 117: quien registra proveedores consulta su RUC.
+    await c.query("INSERT INTO core.rol_permiso (rol_id, permiso_id) SELECT rol_id, 'consultas.documento' FROM core.rol_permiso WHERE permiso_id = 'proveedores.gestionar' ON CONFLICT DO NOTHING");
     await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id) SELECT 'VENDEDOR', p FROM unnest(ARRAY['pos.vender','caja.turno','comprobantes.ver','consultas.documento','cotizaciones.ver','cotizaciones.gestionar','whatsapp.enviar']) p
       ON CONFLICT DO NOTHING`);
     // Parámetros de Dermofarm (migraciones 093 a 095): esta semilla reinicia la tabla con los suyos.
