@@ -2677,3 +2677,23 @@ td > .btn { vertical-align: middle; }
 .envio-wa__nota.is-error { color: var(--dm-state-danger); font-weight: 600; }
 .acciones-fila--campo { display: flex; }
 .envio-wa .field { flex: 0 1 280px; }
+
+/* Cajas y series de una agencia */
+.cajas-series { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.cajas-series section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.cajas-series h4 { font-size: .8125rem; font-weight: 700; color: var(--dm-text-primary); }
+.cajas-series .segmented { justify-self: start; max-width: 100%; overflow-x: auto; }
+.cajas-series td .field__input { width: 100%; min-width: 92px; }
+.cajas-series .table[data-fichas] tbody td:first-child { padding-right: 0; }
+.cajas-series__nueva { display: flex; gap: 8px; }
+.cajas-series__nueva > .field__input { flex: 1; min-width: 0; }
+.cajas-series__nueva > .btn { flex: none; height: 34px; }
+.cajas-series__ok { font-size: .8125rem; color: var(--dm-state-ok); }
+/* Apertura de turno: caja, sencillo y botón en una sola línea */
+.abrir-turno { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 150px) auto; gap: 8px; align-items: end; text-align: left; justify-content: start; }
+.abrir-turno > .btn { height: 34px; }
+.abrir-turno > p { grid-column: 1 / -1; }
+@media (max-width: 560px) { .abrir-turno { width: 100%; grid-template-columns: minmax(0, 1fr); } }
+/* Serie y número que saldrá al cobrar */
+.pos__numero { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: .75rem; color: var(--dm-text-muted); }
+.pos__numero b { font-size: .8125rem; font-weight: 700; color: var(--dm-ink-800); font-variant-numeric: tabular-nums; }

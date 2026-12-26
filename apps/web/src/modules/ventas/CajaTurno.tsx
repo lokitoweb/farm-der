@@ -4,16 +4,16 @@ import { useApp } from '@/core/app-state';
 import { Boton, Encabezado, Insignia, Kpi, Tarjeta, TarjetaTitulo, TablaEsqueleto } from '@/ui/primitives';
 import { Icon } from '@/ui/icons';
 import { fechaHora, money } from '@/core/format';
+import { AbrirTurno } from './AbrirTurno';
 
-interface Turno { id: string; codigo: string; estado: string; usuario: string; agencia: string; abiertoEn: string; montoInicial: number; ventas: number;
+interface Turno { id: string; codigo: string; estado: string; usuario: string; agencia: string; caja: string; abiertoEn: string; montoInicial: number; ventas: number;
   porMedio: Array<{ medio: string; monto: number }>; movimientos: Array<{ tipo: string; monto: number; concepto: string; creado_en: string }>; esperado: Record<string, number> }
-interface Fila { id: string; codigo: string; estado: string; abiertoEn: string; cerradoEn: string | null; montoInicial: string; diferencia: string | null; observacion: string; cajero: string; agencia: string; cobrado: string; ventas: number }
+interface Fila { id: string; codigo: string; estado: string; abiertoEn: string; cerradoEn: string | null; montoInicial: string; diferencia: string | null; observacion: string; cajero: string; agencia: string; caja: string; cobrado: string; ventas: number }
 
 /** Caja por turno (RF-30): apertura, ingresos y egresos, arqueo por medio de pago y cierre con diferencias. */
 export function CajaTurno() {
   const { puede, agencia } = useApp();
   const [turno, setTurno] = useState<Turno | null | undefined>(undefined);
-  const [inicial, setInicial] = useState('0');
   const [mov, setMov] = useState({ tipo: 'EGRESO', monto: '', concepto: '' });
   const [contado, setContado] = useState<Record<string, string>>({});
   const [obs, setObs] = useState('');
@@ -39,16 +39,12 @@ export function CajaTurno() {
         <p>Turno cerrado. {Math.abs(cierre.diferencia) < 0.005 ? 'Cuadró exacto.' : `Diferencia: ${money(cierre.diferencia)}.`}</p></div></div>}
 
       {turno === undefined ? <TablaEsqueleto columnas={3} /> : !turno ? (
-        puede('caja.turno') && <Tarjeta><TarjetaTitulo titulo="No tienes un turno abierto" subtitulo="Indica el sencillo con el que empiezas" />
-          <div className="acciones-fila acciones-fila--campo">
-            <label className="field field--fijo"><span className="field__label">Sencillo inicial (S/)</span>
-              <input className="field__input" style={{ width: 160, textAlign: 'right' }} type="number" min="0" step="0.1" value={inicial} onChange={(e) => setInicial(e.target.value)} placeholder="0.00" /></label>
-            <Boton variant="primary" icono="check" disabled={trabajando} onClick={() => void hacer(() => api('/caja/turno/abrir', { method: 'POST', body: { montoInicial: Number(inicial) || 0 } }))}>Abrir turno</Boton>
-          </div></Tarjeta>
+        puede('caja.turno') && <Tarjeta><TarjetaTitulo titulo="No tienes un turno abierto" subtitulo="Elige tu caja e indica el sencillo con el que empiezas" />
+          <AbrirTurno onAbierto={() => hacer(async () => {})} /></Tarjeta>
       ) : (
         <>
           <div className="grid grid--12" style={{ marginBottom: 16 }}>
-            <div className="col-3"><Kpi label="Turno" valor={turno.codigo} nota={`desde ${fechaHora(turno.abiertoEn)}`} icono="clock" /></div>
+            <div className="col-3"><Kpi label={turno.caja} valor={turno.codigo} nota={`desde ${fechaHora(turno.abiertoEn)}`} icono="clock" /></div>
             <div className="col-3"><Kpi label="Ventas" valor={String(turno.ventas)} icono="wallet" /></div>
             <div className="col-3"><Kpi label="Efectivo esperado" valor={money(turno.esperado.EFECTIVO ?? 0)} nota={`inicial ${money(turno.montoInicial)}`} icono="wallet" /></div>
             <div className="col-3"><Kpi label="Total esperado" valor={money(totalEsperado)} icono="chart" /></div>
@@ -99,7 +95,7 @@ export function CajaTurno() {
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Turno</th><th>Cajero</th><th>Apertura</th><th>Cierre</th><th className="t-right">Ventas</th><th className="t-right">Cobrado</th><th className="t-right">Diferencia</th></tr></thead>
             <tbody>{historial.map((t) => (
-              <tr key={t.id}><td className="mono">{t.codigo}<br /><small className="t-muted">{t.agencia}</small></td><td>{t.cajero}</td><td>{fechaHora(t.abiertoEn)}</td>
+              <tr key={t.id}><td className="mono">{t.codigo}<br /><small className="t-muted">{t.agencia} · {t.caja}</small></td><td>{t.cajero}</td><td>{fechaHora(t.abiertoEn)}</td>
                 <td>{t.cerradoEn ? fechaHora(t.cerradoEn) : <Insignia tono="info">Abierto</Insignia>}</td><td className="t-right">{t.ventas}</td><td className="t-right">{money(Number(t.cobrado))}</td>
                 <td className="t-right">{t.diferencia === null ? '—' : <span className={Math.abs(Number(t.diferencia)) > 0.005 ? 't-neg' : ''} title={t.observacion}>{money(Number(t.diferencia))}</span>}</td></tr>))}</tbody>
           </table></div>

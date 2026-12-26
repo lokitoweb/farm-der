@@ -70,7 +70,7 @@ const DEF: Record<Ruta, { descripcion: string; nuevo: Reg; columnas: ColRep[]; c
     campos: [{ key: 'nombre', label: 'Nombre', requerido: true, ancho: true, max: 60 }, ...comunes],
   },
   'comprobantes-venta': {
-    descripcion: 'Lo que el cliente elige al cerrar su pedido (boleta, factura, nota de pedido). Cada tipo necesita su serie activa en Parámetros → Series.',
+    descripcion: 'Lo que el cliente elige al cerrar su pedido (boleta, factura, nota de pedido). Boleta y factura toman su serie de Agencias → Cajas y series; los demás, de Parámetros → Series.',
     nuevo: { codigo: '', nombre: '', requiereRuc: false, orden: 10, activo: true },
     columnas: [{ key: 'codigo', label: 'Código' }, { key: 'nombre', label: 'Nombre' }, { key: 'requiereRuc', label: 'Exige RUC' }, { key: 'activo', label: 'Activo' }],
     campos: [{ key: 'nombre', label: 'Nombre', requerido: true, ancho: true, max: 60 }, si('requiereRuc', 'Exige cliente con RUC', 'Factura: sí · boleta y nota de pedido: no'), ...comunes],

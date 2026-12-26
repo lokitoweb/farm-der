@@ -218,7 +218,8 @@ function Series() {
   const [cargaError, setCargaError] = useState<string | null>(null);
   // Tipos: los comprobantes de venta del catálogo (boleta, factura, nota de pedido…) y el recibo de cobranza.
   const { comprobantesVenta } = useCatalogos();
-  const tipos = [...comprobantesVenta.map((t) => ({ codigo: t.codigo, nombre: t.nombre })), { codigo: 'RECIBO', nombre: 'Recibo de cobranza' }];
+  // Boleta y factura se numeran por agencia o caja (Agencias → Cajas y series): aquí no se ofrecen.
+  const tipos = [...comprobantesVenta.filter((t) => !['BOLETA', 'FACTURA'].includes(t.codigo)).map((t) => ({ codigo: t.codigo, nombre: t.nombre })), { codigo: 'RECIBO', nombre: 'Recibo de cobranza' }];
   const nombreTipo = (c: string) => tipos.find((t) => t.codigo === c)?.nombre ?? c;
   const cargar = () => api<NonNullable<typeof series>>('/series').then((s) => { setSeries(s); setCargaError(null); }).catch((e) => setCargaError(e.message));
   useEffect(() => { void cargar(); }, []);
@@ -228,12 +229,12 @@ function Series() {
   };
   return (
     <Tarjeta>
-      <TarjetaTitulo titulo="Series de comprobantes" subtitulo="Una serie activa por tipo (Maestros → Tablas auxiliares → Comprobantes de venta) y la del recibo · correlativo único" />
+      <TarjetaTitulo titulo="Series de comprobantes" subtitulo="Nota de venta de pedidos y recibo de cobranza. Las series del punto de venta (boleta, factura, notas) están en Agencias → Cajas y series" />
       {cargaError ? <Vacio titulo="No se pudo cargar" detalle={cargaError} onReintentar={() => { setCargaError(null); setSeries(null); void cargar(); }} />
         : series === null ? <TablaEsqueleto filas={2} columnas={4} />
         : <div className="table-wrap"><table className="table table--compacta">
         <thead><tr><th>Tipo</th><th>Serie</th><th className="t-right">Último número</th><th>Estado</th></tr></thead>
-        <tbody>{series.map((s) => <tr key={s.tipo + s.serie}><td>{nombreTipo(s.tipo)}</td><td>{s.serie}</td><td className="t-right">{s.correlativoActual}</td>
+        <tbody>{series.filter((s) => !['BOLETA', 'FACTURA'].includes(s.tipo)).map((s) => <tr key={s.tipo + s.serie}><td>{nombreTipo(s.tipo)}</td><td>{s.serie}</td><td className="t-right">{s.correlativoActual}</td>
           <td><Insignia tono={s.activo ? 'ok' : 'neutral'} punto>{s.activo ? 'Activa' : 'Histórica'}</Insignia></td></tr>)}</tbody>
       </table></div>}
       <div className="form form--2col">

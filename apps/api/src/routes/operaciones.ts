@@ -609,7 +609,7 @@ export async function rutasOperaciones(app: FastifyInstance) {
           // Un solo contador por serie: boleta y factura salen del correlativo de la agencia (el mismo que usa el punto de venta);
           // dos contadores para la misma serie B001 emitirían dos veces el mismo número. La nota de venta (NV01) sigue en su serie.
           const serie = (await c.query<{ serie: string; correlativo: number }>(`UPDATE core.serie_agencia SET correlativo = correlativo + 1
-            WHERE tipo = $1 AND activo AND agencia_id = (SELECT id FROM core.agencia ORDER BY principal DESC, creado_en LIMIT 1)
+            WHERE tipo = $1 AND activo AND caja_id IS NULL AND agencia_id = (SELECT id FROM core.agencia ORDER BY principal DESC, creado_en LIMIT 1)
             RETURNING serie, correlativo`, [tipoComp])).rows[0]
             ?? (await c.query<{ serie: string; correlativo: number }>(`UPDATE core.serie_comprobante SET correlativo_actual = correlativo_actual + 1
             WHERE tipo = $1 AND activo RETURNING serie, correlativo_actual AS correlativo`, [tipoComp])).rows[0];

@@ -69,10 +69,10 @@ const SUNAT_DOC: Record<string, string> = { '-': '-', DNI: '1', CE: '4', RUC: '6
 const CODIGO_SUNAT: Record<string, string | null> = { NOTA_PEDIDO: null, CORTESIA: null, BOLETA: '03', FACTURA: '01', NC_BOLETA: '07', NC_FACTURA: '07' };
 
 async function turnoAbierto(c: Cliente | null, usuarioId: string, agenciaId: string) {
-  const sql = "SELECT id, codigo FROM core.turno_caja WHERE usuario_id = $1 AND agencia_id::text = $2 AND estado = 'ABIERTO'";
+  const sql = "SELECT id, codigo, caja_id FROM core.turno_caja WHERE usuario_id = $1 AND agencia_id::text = $2 AND estado = 'ABIERTO'";
   // Dentro de una transacción, candado compartido: el cierre del turno espera a las ventas en curso y una venta
   // que llega después ya no lo encuentra abierto (no queda dinero en un turno cerrado).
-  return c ? (await c.query<{ id: string; codigo: string }>(sql + ' FOR SHARE', [usuarioId, agenciaId])).rows[0] : await uno<{ id: string; codigo: string }>(sql, [usuarioId, agenciaId]);
+  return c ? (await c.query<{ id: string; codigo: string; caja_id: string }>(sql + ' FOR SHARE', [usuarioId, agenciaId])).rows[0] : await uno<{ id: string; codigo: string; caja_id: string }>(sql, [usuarioId, agenciaId]);
 }
 /** Plazo de SUNAT para comunicar la baja: 7 días calendario desde el siguiente a la emisión. Después, solo nota de crédito. */
 const EN_PLAZO_BAJA = '(core.hoy_lima() - c.fecha_emision) <= 7';
@@ -81,12 +81,18 @@ async function almacenProductos(c: Cliente, agenciaId: string) {
   if (!a) throw fallo(409, 'SIN_ALMACEN', 'Tu agencia no tiene un almacén de productos activo.');
   return a.id;
 }
-/** Siguiente correlativo de la serie de la agencia, con bloqueo: sin saltos ni duplicados aunque vendan dos cajas a la vez. */
-async function siguienteNumero(c: Cliente, agenciaId: string, tipo: string) {
+/** Serie con la que emite una caja: las suyas si tiene «series propias»; si no, las de su agencia. */
+const SERIE_DE_CAJA = 'caja_id IS NOT DISTINCT FROM (SELECT k.id FROM core.caja k WHERE k.id = $2 AND k.series_propias)';
+/** Siguiente correlativo de la serie de la caja, con bloqueo: sin saltos ni duplicados aunque vendan dos cajas a la vez. */
+async function siguienteNumero(c: Cliente, agenciaId: string, tipo: string, cajaId: string | null) {
   const s = (await c.query<{ serie: string; correlativo: number }>(
-    'UPDATE core.serie_agencia SET correlativo = correlativo + 1 WHERE agencia_id = $1 AND tipo = $2 AND activo RETURNING serie, correlativo', [agenciaId, tipo])).rows[0];
-  if (!s) throw fallo(409, 'SIN_SERIE', `La agencia no tiene serie activa para ${tipo.replace('_', ' ').toLowerCase()} (Agencias → Series).`);
+    `UPDATE core.serie_agencia SET correlativo = correlativo + 1 WHERE agencia_id = $1 AND ${SERIE_DE_CAJA} AND tipo = $3 AND activo RETURNING serie, correlativo`, [agenciaId, cajaId, tipo])).rows[0];
+  if (!s) throw fallo(409, 'SIN_SERIE', `La agencia no tiene serie activa para ${tipo.replace('_', ' ').toLowerCase()} (Agencias → Cajas y series).`);
   return { serie: s.serie, numero: s.correlativo };
+}
+/** Caja en la que se hizo la venta: su nota de crédito o su canje salen con la serie de esa misma caja. */
+async function cajaDeVenta(c: Cliente, ventaId: string) {
+  return (await c.query<{ caja_id: string }>('SELECT t.caja_id FROM core.venta v JOIN core.turno_caja t ON t.id = v.turno_id WHERE v.id = $1', [ventaId])).rows[0]?.caja_id ?? null;
 }
 /** Totales SUNAT de un conjunto de líneas (precio con IGV, descuento en monto). */
 function totales(lineas: Array<{ bruto: number; afectacion: string }>, gratuita: boolean, IGV: number) {
@@ -308,7 +314,7 @@ export async function rutasPos(app: FastifyInstance) {
         const neto = filas.reduce((s, f) => s + (f.afectacion === '10' ? f.bruto / (1 + IGV) : f.bruto), 0);
         const costo = filas.reduce((s, f) => s + f.costo * f.cantidad, 0);
         const codigo = (await c.query<{ n: string }>(`SELECT 'VTA-' || to_char(now(),'YYYY') || '-' || lpad(nextval('core.venta_correlativo_seq')::text, 6, '0') AS n`)).rows[0].n;
-        const numeracion = await siguienteNumero(c, u.agenciaId, d.comprobante);
+        const numeracion = await siguienteNumero(c, u.agenciaId, d.comprobante, turno.caja_id);
         const venta = (await c.query<{ id: string }>(
           `INSERT INTO core.venta (codigo, cliente_id, forma_pago, ventas_netas, costo_ventas, utilidad, margen, vendedor, vendedor_id, idempotency_key, canal,
                                    total_con_igv, comprobante_tipo, serie, correlativo, base, igv, agencia_id, paciente_id, medico_id, receta_id, turno_id)
@@ -429,7 +435,7 @@ export async function rutasPos(app: FastifyInstance) {
         let nc: string | null = null;
         if (electronico && !directa) {
           const tipoNc = comp.tipo === 'BOLETA' ? 'NC_BOLETA' : 'NC_FACTURA';
-          const n = await siguienteNumero(c, v.agencia_id, tipoNc);
+          const n = await siguienteNumero(c, v.agencia_id, tipoNc, await cajaDeVenta(c, id));
           nc = (await c.query<{ id: string }>(
             `INSERT INTO core.comprobante (venta_id, agencia_id, tipo, codigo_sunat, serie, numero, cliente_tipo_doc, cliente_nro_doc, cliente_nombre, cliente_direccion,
                op_gravada, op_exonerada, op_inafecta, op_gratuita, igv, total, referencia_id, motivo, estado_sunat, emitido_por, igv_tasa)
@@ -539,7 +545,7 @@ export async function rutasPos(app: FastifyInstance) {
         if (!nota) throw fallo(404, 'NO_ENCONTRADO', 'El comprobante no existe.');
         if (nota.tipo !== 'NOTA_PEDIDO' || nota.estado !== 'EMITIDO') throw fallo(409, 'NO_CONVERTIBLE', 'Solo se convierte una nota de pedido vigente.');
         if (nota.agencia_id !== u.agenciaId) throw fallo(403, 'SIN_ACCESO_AGENCIA', 'La nota de pedido es de otra agencia.');
-        const n = await siguienteNumero(c, nota.agencia_id, p.data.tipo);
+        const n = await siguienteNumero(c, nota.agencia_id, p.data.tipo, await cajaDeVenta(c, nota.venta_id));
         const nuevo = (await c.query<{ id: string }>(
           `INSERT INTO core.comprobante (venta_id, agencia_id, tipo, codigo_sunat, serie, numero, cliente_tipo_doc, cliente_nro_doc, cliente_nombre, cliente_direccion,
              op_gravada, op_exonerada, op_inafecta, igv, total, referencia_id, estado_sunat, emitido_por, igv_tasa)
@@ -571,9 +577,9 @@ export async function rutasPos(app: FastifyInstance) {
 
   /* ------------------------------------------------------------- caja por turno */
   async function resumenTurno(turnoId: string) {
-    const t = await uno<{ id: string; codigo: string; monto_inicial: string; abierto_en: string; estado: string; usuario: string; agencia: string }>(
-      `SELECT t.id, t.codigo, t.monto_inicial, t.abierto_en, t.estado, u.nombre AS usuario, a.nombre AS agencia FROM core.turno_caja t
-         JOIN core.usuario u ON u.id = t.usuario_id JOIN core.agencia a ON a.id = t.agencia_id WHERE t.id = $1`, [turnoId]);
+    const t = await uno<{ id: string; codigo: string; monto_inicial: string; abierto_en: string; estado: string; usuario: string; agencia: string; agencia_id: string; caja_id: string; caja: string }>(
+      `SELECT t.id, t.codigo, t.monto_inicial, t.abierto_en, t.estado, t.agencia_id, t.caja_id, k.nombre AS caja, u.nombre AS usuario, a.nombre AS agencia FROM core.turno_caja t
+         JOIN core.caja k ON k.id = t.caja_id JOIN core.usuario u ON u.id = t.usuario_id JOIN core.agencia a ON a.id = t.agencia_id WHERE t.id = $1`, [turnoId]);
     if (!t) return null;
     const porMedio = await q<{ medio: string; monto: string; ventas: string }>(
       'SELECT medio, sum(monto) monto, count(DISTINCT venta_id) ventas FROM core.venta_pago WHERE turno_id = $1 GROUP BY medio ORDER BY medio', [turnoId]);
@@ -583,7 +589,9 @@ export async function rutasPos(app: FastifyInstance) {
     const esperado: Record<string, number> = { EFECTIVO: r2(num(t.monto_inicial) + ingresos - egresos) };
     for (const m of porMedio) esperado[m.medio] = r2((esperado[m.medio] ?? 0) + num(m.monto));
     const ventas = Number((await uno<{ n: string }>("SELECT count(*) n FROM core.venta WHERE turno_id = $1 AND estado = 'CONFIRMADA'", [turnoId]))?.n ?? 0);
-    return { id: t.id, codigo: t.codigo, estado: t.estado, usuario: t.usuario, agencia: t.agencia, abiertoEn: t.abierto_en, montoInicial: num(t.monto_inicial),
+    // Número que saldrá en la próxima venta de cada tipo. Es referencial: el definitivo se toma al cobrar (otra caja puede compartir la serie).
+    const series = await q<{ tipo: string; proximo: string }>(`SELECT tipo, serie || '-' || (correlativo + 1) AS proximo FROM core.serie_agencia WHERE agencia_id = $1 AND ${SERIE_DE_CAJA} AND activo`, [t.agencia_id, t.caja_id]);
+    return { id: t.id, codigo: t.codigo, estado: t.estado, usuario: t.usuario, agencia: t.agencia, caja: t.caja, proximos: Object.fromEntries(series.map((s) => [s.tipo, s.proximo])), abiertoEn: t.abierto_en, montoInicial: num(t.monto_inicial),
       ventas, porMedio: porMedio.map((m) => ({ medio: m.medio, monto: num(m.monto) })), movimientos: movs.map((m) => ({ ...m, monto: num(m.monto) })), esperado };
   }
 
@@ -593,17 +601,36 @@ export async function rutasPos(app: FastifyInstance) {
     return t ? await resumenTurno(t.id) : null;
   });
 
+  // Cajas de la agencia para abrir turno: cuál está libre y quién tiene las demás.
+  app.get('/caja/cajas', { preHandler: autenticar }, async (req, reply) => {
+    if (!exigir(req, reply, 'caja.turno')) return;
+    return q(`SELECT k.id, k.nombre, u.nombre AS "ocupadaPor" FROM core.caja k
+                LEFT JOIN core.turno_caja t ON t.caja_id = k.id AND t.estado = 'ABIERTO' LEFT JOIN core.usuario u ON u.id = t.usuario_id
+               WHERE k.agencia_id::text = $1 AND k.estado = 'ACTIVA' ORDER BY k.creado_en, k.nombre`, [req.usuario!.agenciaId]);
+  });
+
   app.post('/caja/turno/abrir', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'caja.turno')) return;
-    const p = z.object({ montoInicial: z.number().min(0).max(100_000) }).safeParse(req.body);
+    const p = z.object({ montoInicial: z.number().min(0).max(100_000), cajaId: z.string().uuid().optional() }).safeParse(req.body);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Indica el monto inicial (sencillo).'));
     const u = req.usuario!;
     if (await turnoAbierto(null, u.id, u.agenciaId)) return reply.code(409).send(error(409, 'TURNO_ABIERTO', 'Ya tienes un turno abierto en esta agencia.'));
-    const t = await uno<{ id: string; codigo: string }>(
-      `INSERT INTO core.turno_caja (codigo, agencia_id, usuario_id, monto_inicial) VALUES ('TUR-' || lpad(nextval('core.turno_caja_correlativo_seq')::text, 6, '0'), $1, $2, $3) RETURNING id, codigo`,
-      [u.agenciaId, u.id, p.data.montoInicial.toFixed(2)]);
-    await auditar({ ...actor(req), accion: 'TURNO_ABIERTO', entidad: 'turno_caja', entidadId: t!.id, detalle: { codigo: t!.codigo, montoInicial: p.data.montoInicial }, ip: req.ip });
-    return reply.code(201).send(await resumenTurno(t!.id));
+    return responder(reply, async () => {
+      const t = await tx(async (c) => {
+        // Candado en la caja: dos personas no la abren a la vez.
+        const cajas = (await c.query<{ id: string; nombre: string }>("SELECT id, nombre FROM core.caja WHERE agencia_id::text = $1 AND estado = 'ACTIVA' AND ($2::uuid IS NULL OR id = $2) ORDER BY creado_en FOR UPDATE", [u.agenciaId, p.data.cajaId ?? null])).rows;
+        if (!cajas.length) throw fallo(422, 'CAJA_INVALIDA', 'Esa caja no está activa en tu agencia.');
+        if (cajas.length > 1) throw fallo(422, 'ELIGE_CAJA', 'Elige qué caja vas a abrir.');
+        const de = (await c.query<{ nombre: string }>("SELECT u.nombre FROM core.turno_caja t JOIN core.usuario u ON u.id = t.usuario_id WHERE t.caja_id = $1 AND t.estado = 'ABIERTO'", [cajas[0].id])).rows[0];
+        if (de) throw fallo(409, 'CAJA_OCUPADA', `${cajas[0].nombre} ya la tiene abierta ${de.nombre}. Elige otra caja o espera a que cierre su turno.`);
+        const n = (await c.query<{ id: string; codigo: string }>(
+          `INSERT INTO core.turno_caja (codigo, agencia_id, usuario_id, monto_inicial, caja_id) VALUES ('TUR-' || lpad(nextval('core.turno_caja_correlativo_seq')::text, 6, '0'), $1, $2, $3, $4) RETURNING id, codigo`,
+          [u.agenciaId, u.id, p.data.montoInicial.toFixed(2), cajas[0].id])).rows[0];
+        return { ...n, caja: cajas[0].nombre };
+      });
+      await auditar({ ...actor(req), accion: 'TURNO_ABIERTO', entidad: 'turno_caja', entidadId: t.id, detalle: { codigo: t.codigo, caja: t.caja, montoInicial: p.data.montoInicial }, ip: req.ip });
+      return reply.code(201).send(await resumenTurno(t.id));
+    });
   });
 
   app.post('/caja/turno/movimientos', { preHandler: autenticar }, async (req, reply) => {
@@ -649,10 +676,10 @@ export async function rutasPos(app: FastifyInstance) {
     if (!exigir(req, reply, 'caja.turnos.ver')) return;
     const u = req.usuario!;
     return q(`SELECT t.id, t.codigo, t.estado, t.abierto_en AS "abiertoEn", t.cerrado_en AS "cerradoEn", t.monto_inicial AS "montoInicial", t.diferencia, t.observacion,
-                     u.nombre AS cajero, a.nombre AS agencia,
+                     u.nombre AS cajero, a.nombre AS agencia, k.nombre AS caja,
                      (SELECT coalesce(sum(monto), 0) FROM core.venta_pago p WHERE p.turno_id = t.id) AS cobrado,
                      (SELECT count(*)::int FROM core.venta v WHERE v.turno_id = t.id AND v.estado = 'CONFIRMADA') AS ventas
-                FROM core.turno_caja t JOIN core.usuario u ON u.id = t.usuario_id JOIN core.agencia a ON a.id = t.agencia_id
+                FROM core.turno_caja t JOIN core.usuario u ON u.id = t.usuario_id JOIN core.agencia a ON a.id = t.agencia_id JOIN core.caja k ON k.id = t.caja_id
                WHERE $1 OR t.agencia_id::text = $2 ORDER BY t.abierto_en DESC LIMIT 200`, [u.permisos.has('agencias.consolidado'), u.agenciaId]);
   });
 }

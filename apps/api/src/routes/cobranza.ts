@@ -648,7 +648,7 @@ export async function rutasCobranza(app: FastifyInstance) {
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Serie inválida.'));
     // Boleta, factura y demás tipos con serie por agencia tienen un solo contador (Agencias → Series): aquí no se duplican.
     if (await uno('SELECT 1 FROM core.serie_agencia WHERE tipo = $1', [p.data.tipo])) {
-      return reply.code(422).send(error(422, 'SERIE_POR_AGENCIA', 'Ese comprobante se numera por agencia: su serie se administra en Agencias → Series.'));
+      return reply.code(422).send(error(422, 'SERIE_POR_AGENCIA', 'Ese comprobante se numera por agencia: su serie se administra en Agencias → Cajas y series.'));
     }
     try {
       await tx(async (c) => {

@@ -162,15 +162,15 @@ export const REPORTES_FARMACIA: Record<string, ReporteFarmacia> = {
   },
   'F-14': {
     titulo: 'Cierres de caja por turno', permiso: 'caja.turnos.ver',
-    columnas: [{ key: 'turno', label: 'Turno' }, { key: 'agencia', label: 'Agencia' }, { key: 'cajero', label: 'Cajero' }, { key: 'apertura', label: 'Apertura', tipo: 'fecha' },
+    columnas: [{ key: 'turno', label: 'Turno' }, { key: 'agencia', label: 'Agencia' }, { key: 'caja', label: 'Caja' }, { key: 'cajero', label: 'Cajero' }, { key: 'apertura', label: 'Apertura', tipo: 'fecha' },
       { key: 'cierre', label: 'Cierre', tipo: 'fecha' }, { key: 'esperado', label: 'Esperado', tipo: 'dinero' }, { key: 'contado', label: 'Contado', tipo: 'dinero' },
       { key: 'diferencia', label: 'Diferencia', tipo: 'dinero' }, { key: 'observacion', label: 'Observación' }],
     async calcular(f) {
       const filas = await q<Record<string, string | null>>(`
-        SELECT t.codigo turno, a.nombre agencia, u.nombre cajero, t.abierto_en::text apertura, t.cerrado_en::text cierre,
+        SELECT t.codigo turno, a.nombre agencia, k.nombre caja, u.nombre cajero, t.abierto_en::text apertura, t.cerrado_en::text cierre,
                (SELECT sum(value::numeric) FROM jsonb_each_text(coalesce(t.esperado, '{}'))) esperado, (SELECT sum(value::numeric) FROM jsonb_each_text(coalesce(t.contado, '{}'))) contado,
                t.diferencia, t.observacion
-          FROM core.turno_caja t JOIN core.agencia a ON a.id = t.agencia_id JOIN core.usuario u ON u.id = t.usuario_id
+          FROM core.turno_caja t JOIN core.agencia a ON a.id = t.agencia_id JOIN core.caja k ON k.id = t.caja_id JOIN core.usuario u ON u.id = t.usuario_id
          WHERE t.estado = 'CERRADO' AND t.cerrado_en >= $1::date AND t.cerrado_en < $2::date + 1 AND ($3::uuid IS NULL OR t.agencia_id = $3) ORDER BY t.cerrado_en DESC`, [f.desde, f.hasta, ag(f)]);
       const lista = filas.map((r) => ({ ...r, esperado: num(r.esperado), contado: num(r.contado), diferencia: num(r.diferencia) }));
       return { filas: lista, resumen: { turnos: lista.length, conDiferencia: lista.filter((x) => Math.abs(x.diferencia) > 0.005).length, diferencia: lista.reduce((s, x) => s + x.diferencia, 0) } };

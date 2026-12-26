@@ -41,7 +41,7 @@ const rucValido = () => {
   return b + String(r === 10 ? 0 : r === 11 ? 1 : r);
 };
 
-let ven, adm, crema, exonerado, conReceta;
+let ven, adm, crema, exonerado, conReceta, caja1, caja2; // cada persona abre su propia caja
 before(async () => {
   [ven, adm] = await Promise.all(['cmedina', 'lbermudez'].map(token));
   // Cierra turnos que hayan quedado de corridas anteriores.
@@ -49,9 +49,12 @@ before(async () => {
   crema = await producto(adm, 'Crema hidratante', 20, [{ lote: 'CR-VENCIDO', cantidad: 50, dias: -1 }, { lote: 'CR-CERCA', cantidad: 3, dias: 30 }, { lote: 'CR-LEJOS', cantidad: 20, dias: 300 }]);
   exonerado = await producto(adm, 'Producto exonerado', 10, [{ lote: 'EX-1', cantidad: 10, dias: 300 }], { afectacionIgv: '20' });
   conReceta = await producto(adm, 'Producto con receta', 15, [{ lote: 'RX-1', cantidad: 10, dias: 300 }], { requiereReceta: true });
+  const ag = sql('SELECT id FROM core.agencia WHERE principal');
+  caja1 = sql(`SELECT id FROM core.caja WHERE agencia_id = '${ag}' ORDER BY creado_en, nombre LIMIT 1`);
+  caja2 = (await pedir(adm, 'POST', `/agencias/${ag}/cajas`, { nombre: `POS ${suf}` })).b.id;
   sql(`UPDATE core.configuracion SET valor = valor || '{"proveedor":"SIMULADO"}' WHERE clave IN ('facturacion','consultas')`);
 });
-after(() => { sql(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now() WHERE estado = 'ABIERTO'`); });
+after(() => { sql(`UPDATE core.turno_caja SET estado = 'CERRADO', cerrado_en = now() WHERE estado = 'ABIERTO'`); sql(`UPDATE core.caja SET estado = 'INACTIVA' WHERE id = '${caja2}'`); });
 
 const boleta = (lineas, pagos, extra = {}) => ({ comprobante: 'BOLETA', lineas, pagos, ...extra });
 
@@ -59,8 +62,8 @@ test('sin turno abierto no se vende; un turno por cajero', async () => {
   const r = await pedir(ven, 'POST', '/pos/ventas', boleta([{ productoId: crema, cantidad: 1 }], [{ medio: 'EFECTIVO', monto: 20 }]));
   assert.equal(r.s, 409);
   assert.equal(r.b.codigo, 'SIN_TURNO');
-  assert.equal((await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 100 })).s, 201);
-  assert.equal((await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 100 })).s, 409);
+  assert.equal((await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 100, cajaId: caja1 })).s, 201);
+  assert.equal((await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 100, cajaId: caja1 })).s, 409);
 });
 
 test('boleta en efectivo: vuelto, stock FEFO vigente del almacén de la agencia y aceptación (simulada)', async () => {
@@ -125,7 +128,7 @@ test('factura: RUC válido, razón social y dirección; IGV por afectación (gra
 
 test('cortesía: con permiso, sin pagos ni ingreso en caja, operación gratuita y descuenta stock', async () => {
   assert.equal((await pedir(ven, 'POST', '/pos/ventas', { comprobante: 'CORTESIA', lineas: [{ productoId: crema, cantidad: 1 }] })).s, 403);
-  assert.equal((await pedir(adm, 'POST', '/caja/turno/abrir', { montoInicial: 0 })).s, 201);
+  assert.equal((await pedir(adm, 'POST', '/caja/turno/abrir', { montoInicial: 0, cajaId: caja2 })).s, 201);
   const antes = lote(crema, 'CR-LEJOS');
   const r = await pedir(adm, 'POST', '/pos/ventas', { comprobante: 'CORTESIA', lineas: [{ productoId: crema, cantidad: 1 }] });
   assert.equal(r.s, 201, JSON.stringify(r.b));
@@ -251,7 +254,7 @@ test('cierre de turno con arqueo por medio de pago; después del cierre se anula
   assert.equal((await pedir(ven, 'GET', '/caja/turno')).b, null);
   assert.ok((await pedir(adm, 'GET', '/caja/turnos')).b.some((x) => x.id === t.id));
   assert.equal((await pedir(adm, 'GET', `/facturacion/comprobantes/${v.b.comprobanteId}`)).b.anulaDirecto, false);
-  await pedir(adm, 'POST', '/caja/turno/abrir', { montoInicial: 0 }); // 409 si ya está abierto
+  await pedir(adm, 'POST', '/caja/turno/abrir', { montoInicial: 0, cajaId: caja2 }); // 409 si ya está abierto
   const a = await pedir(adm, 'POST', `/pos/ventas/${v.b.id}/anular`, { motivo: 'Devolución al día siguiente' });
   assert.equal(a.s, 200, JSON.stringify(a.b));
   assert.equal(sql(`SELECT tipo || '|' || codigo_sunat || '|' || estado_sunat FROM core.comprobante WHERE id = '${a.b.notaCreditoId}'`), 'NC_BOLETA|07|ACEPTADO');
@@ -260,7 +263,7 @@ test('cierre de turno con arqueo por medio de pago; después del cierre se anula
 });
 
 test('venta mixta: producto + preparación verificada de la receta; la preparación queda entregada y la receta atendida', async () => {
-  assert.equal((await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 0 })).s, 201);
+  assert.equal((await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 0, cajaId: caja1 })).s, 201);
   const pac = (await pedir(ven, 'POST', '/pacientes', { tipoDoc: 'DNI', nroDoc: String(randomInt(1e7, 1e8 - 1)), nombres: 'Ana', apellidos: 'Mixta ' + suf, consentimientoDatos: true })).b.id;
   const rec = (await pedir(ven, 'POST', '/recetas-medicas', { pacienteId: pac, fechaReceta: sql('SELECT core.hoy_lima()::text'),
     items: [{ tipo: 'FORMULA', descripcion: 'Crema urea 10% csp 50 g', cantidad: 50, unidad: 'G' }] })).b;
@@ -302,7 +305,7 @@ test('catálogo por páginas: total, sin repetidos y el código exacto primero',
 });
 
 test('IGV administrable: la venta usa la tasa vigente y el comprobante conserva la suya', async () => {
-  await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 0 }); // 409 si ya está abierto
+  await pedir(ven, 'POST', '/caja/turno/abrir', { montoInicial: 0, cajaId: caja1 }); // 409 si ya está abierto
   const previa = sql("SELECT valor FROM core.parametro WHERE clave = 'igv'");
   try {
     assert.equal((await pedir(adm, 'PATCH', '/parametros/igv', { valor: '0,10' })).s, 200);

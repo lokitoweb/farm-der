@@ -10,6 +10,7 @@ import { GaleriaProducto } from '@/modules/maestros/GaleriaProducto';
 import { money } from '@/core/format';
 import { alTeclear, RecetaPos, type PacientePos, type Prep } from './RecetaPos';
 import { edad } from '@/modules/atencion/comun';
+import { AbrirTurno } from './AbrirTurno';
 import { imprimirTicket, NOMBRE_TIPO, type DatosComprobante } from './Ticket';
 
 interface Prod { id: string; codigo: string; sku: string | null; nombre: string; marca: string; laboratorio: string; tipo: string; afectacionIgv: string; requiereReceta: boolean; precio: number; stock: number; imagenUrl: string | null; categoria: string | null }
@@ -17,7 +18,7 @@ interface Linea { clave: string; productoId?: string; preparacionId?: string; no
 interface CotLinea { productoId: string | null; productoCodigo: string | null; formulaId: string | null; descripcion: string; cantidad: number; precio: number; descuento: number }
 interface Cot { id: string; codigo: string; estado: string; clienteTipoDoc: string; clienteDoc: string; cliente: string; lineas: CotLinea[] }
 interface Pago { medio: string; monto: string; referencia: string }
-interface Turno { id: string; codigo: string; montoInicial: number; ventas: number; esperado: Record<string, number> }
+interface Turno { id: string; codigo: string; caja: string; proximos: Partial<Record<Comp, string>>; montoInicial: number; ventas: number; esperado: Record<string, number> }
 type Comp = 'BOLETA' | 'FACTURA' | 'NOTA_PEDIDO' | 'CORTESIA';
 
 const MEDIOS = [{ id: 'EFECTIVO', txt: 'Efectivo', ref: false }, { id: 'YAPE', txt: 'Yape', ref: true }, { id: 'PLIN', txt: 'Plin', ref: true },
@@ -33,7 +34,6 @@ export function PuntoVenta() {
   const { puede, agencia, dataset } = useApp();
   const tasaIgv = dataset.negocio.igv;
   const [turno, setTurno] = useState<Turno | null | undefined>(undefined);
-  const [inicial, setInicial] = useState('0');
   const [q, setQ] = useState('');
   const [vista, setVista] = useState<'productos' | 'receta'>('productos');
   // Lista o cuadros con imagen: preferencia de cada computadora.
@@ -63,7 +63,8 @@ export function PuntoVenta() {
   const cuerpo = useRef<HTMLDivElement>(null);
 
   const cargarTurno = () => api<Turno | null>('/caja/turno').then(setTurno).catch(() => setTurno(null));
-  useEffect(() => { void cargarTurno(); }, []);
+  // También al empezar una venta o cambiar de comprobante: otra caja puede compartir la serie y haber avanzado el número.
+  useEffect(() => { void cargarTurno(); }, [comp, lineas.length > 0]);
   useEffect(() => {
     // Cada página trae lo que entra en la pantalla, para no tener que desplazarse.
     const medir = () => {
@@ -269,11 +270,8 @@ export function PuntoVenta() {
       <div className="pos-sin-turno">
         <span className="pos-sin-turno__icono"><Icon name="wallet" size={30} /></span>
         <h2>Abre tu turno de caja</h2>
-        <p>Cada venta queda en tu turno de {agencia?.nombre}. Indica el sencillo con el que empiezas.</p>
-        <div className="acciones-fila" style={{ justifyContent: 'center' }}>
-          <input className="field__input" style={{ width: 140, textAlign: 'right' }} type="number" min="0" step="0.1" value={inicial} onChange={(e) => setInicial(e.target.value)} aria-label="Monto inicial" />
-          <Boton variant="primary" icono="check" disabled={!puede('caja.turno')} onClick={() => void api('/caja/turno/abrir', { method: 'POST', body: { montoInicial: Number(inicial) || 0 } }).then(cargarTurno).catch((e: Error) => setError(e.message))}>Abrir turno</Boton>
-        </div>
+        <p>Cada venta queda en tu turno de {agencia?.nombre}. Elige tu caja e indica el sencillo con el que empiezas.</p>
+        <AbrirTurno disabled={!puede('caja.turno')} onAbierto={cargarTurno} />
         {error && <p className="form__error">{error}</p>}
       </div>
     );
@@ -350,7 +348,7 @@ export function PuntoVenta() {
       </section>
 
       <aside className="pos__carrito">
-        <header className="pos__turno"><Icon name="clock" size={14} /><span><b>{turno.codigo}</b> · {turno.ventas} {turno.ventas === 1 ? 'venta' : 'ventas'} · {agencia?.nombre}</span>
+        <header className="pos__turno"><Icon name="clock" size={14} /><span><b>{turno.caja}</b> · {turno.codigo} · {turno.ventas} {turno.ventas === 1 ? 'venta' : 'ventas'} · {agencia?.nombre}</span>
           <button type="button" className="pos__sonido" aria-pressed={sonido} aria-label="Sonido al cobrar" title={sonido ? 'Sonido al cobrar: activado' : 'Sonido al cobrar: silenciado'}
             onClick={() => { guardarSonido(!sonido); setSonido(!sonido); if (!sonido) sonarCaja(); }}><Icon name={sonido ? 'sonido' : 'silencio'} size={16} /></button>
           {lineas.length > 0 && <button type="button" onClick={() => { setLineas([]); setDescDe(null); }}>Vaciar</button>}</header>
@@ -387,6 +385,8 @@ export function PuntoVenta() {
                 onClick={() => { setComp(t); if (t === 'FACTURA') setCli((c) => ({ ...c, tipoDoc: 'RUC' })); }}>
                 {t === 'NOTA_PEDIDO' ? 'Nota de pedido' : t === 'CORTESIA' ? 'Cortesía' : t === 'BOLETA' ? 'Boleta' : 'Factura'}</button>))}
           </div>
+          <div className="pos__numero" title="Serie y número que saldrá al cobrar. Si otra caja con la misma serie cobra antes, toma el siguiente.">
+            <span>Serie y número</span><b>{turno.proximos[comp] ?? 'Sin serie'}</b></div>
           <span className="pos__rotulo">Cliente{cli.tipoDoc === '-' ? ' · clientes varios' : ''}</span>
           {paciente && (paciente.nroDoc || paciente.apoderadoDoc) && (
             <div className="pos__copiar">
