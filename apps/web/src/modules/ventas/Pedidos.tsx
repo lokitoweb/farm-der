@@ -1,3 +1,4 @@
+import { aNumero } from '@/core/format';
 import { InputNumero } from '@/ui/InputNumero';
 import { ComprobanteInput } from '@/modules/almacen/Deudas';
 import { Paginador, usePaginado } from '@/ui/Paginador';
@@ -15,7 +16,6 @@ import { FacturaPedido, type Factura } from '@/ui/FacturaPedido';
 import { LineasPago, useMediosCobro, type LineaPago } from './LineasPago';
 import { CampoFecha } from '@/ui/CampoFecha';
 
-const aNumero = (x: string): number | '' => (x === '' ? '' : Number(x));
 
 interface Item { productoId: string; producto: string; cantidad: number; precio: number; presentacion?: string | null; cantidadPresentacion?: number | null; promocionId?: string | null; precioLista?: number | null }
 /** «2 Paquete x 6 (12 unid)» o «5 unid». */

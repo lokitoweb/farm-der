@@ -28,7 +28,7 @@ export function PuntoEquilibrio() {
         <Tarjeta padding="none">
           <div className="card__head card__head--padded"><TarjetaTitulo titulo="Gastos por mes" subtitulo="Pagos de costos y gastos registrados; los costos de producción ya están en el costo del producto" /></div>
           <div className="table-wrap"><table className="table table--compacta">
-            <thead><tr><th>Mes</th><th>Detalle</th><th className="t-right">Punto de equilibrio</th></tr></thead>
+            <thead><tr><th>Mes</th><th>Detalle</th><th className="t-right">Gasto del mes</th></tr></thead>
             <tbody>{d.meses.map((m) => <tr key={m.mes}><td><strong>{corto(m.mes)}</strong></td><td className="t-muted">{m.porTipo.map((t) => `${t.tipo} ${money(t.monto)}`).join(' · ') || 'Sin gastos registrados'}</td><td className="t-right"><strong>{money(m.gastos)}</strong></td></tr>)}</tbody>
           </table></div>
         </Tarjeta>

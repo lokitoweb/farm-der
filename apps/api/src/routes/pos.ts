@@ -10,6 +10,7 @@ import { boletasAlCierre, comunicarBaja, enviarComprobante, enviarSinEsperar, es
 import { montoEnLetras } from '../efactura.js';
 import { leerConfig } from './sistema.js';
 import { consultarDocumento, estadoRuc } from '../consultas.js';
+import { listaDeDocumento } from '../precios.js';
 import { ingresarCierre, retirarCierre } from './cajaGrande.js';
 import { libroExcel } from '../xlsx.js';
 
@@ -147,6 +148,14 @@ export async function rutasPos(app: FastifyInstance) {
     return { filas: lista, total: num((await uno<{ n: string }>(`SELECT count(*) AS n FROM core.producto p WHERE ${donde}`, [t]))?.n ?? '0') };
   });
 
+  // Precios de la lista del cliente (Maestros → Listas de precios), para mostrar lo mismo que cobra el servidor.
+  app.get('/pos/precios', { preHandler: autenticar }, async (req, reply) => {
+    if (!req.usuario!.permisos.has('cotizaciones.gestionar') && !exigir(req, reply, 'pos.vender')) return;
+    const { tipoDoc = '-', numero = '' } = req.query as { tipoDoc?: string; numero?: string };
+    const l = await listaDeDocumento(String(tipoDoc), String(numero));
+    return { lista: l.precios.size ? l.lista : '', precios: Object.fromEntries(l.precios) };
+  });
+
   // Recetas registradas y sin cobrar en la agencia (de un paciente, si se indica).
   app.get('/pos/preparaciones', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'pos.vender')) return;
@@ -205,6 +214,7 @@ export async function rutasPos(app: FastifyInstance) {
     }
     if (cli.tipoDoc === 'DNI' && !/^\d{8}$/.test(cli.numero)) return reply.code(422).send(error(422, 'DNI_INVALIDO', 'El DNI tiene 8 dígitos.'));
     if (cli.tipoDoc !== '-' && !cli.nombre) return reply.code(422).send(error(422, 'DATOS_CLIENTE', 'Escribe el nombre del cliente.'));
+    const { precios: deLista } = await listaDeDocumento(cli.tipoDoc, cli.numero);
 
     return responder(reply, async () => {
       const r = await tx(async (c) => {
@@ -254,7 +264,7 @@ export async function rutasPos(app: FastifyInstance) {
             const usados: Array<{ lote: string; venceEn: string | null; cantidad: number }> = [];
             let resto = l.cantidad;
             for (const x of lotes) { if (resto <= 1e-6) break; const toma = r6(Math.min(num(x.saldo), resto)); usados.push({ lote: x.lote, venceEn: x.vence_en, cantidad: toma }); resto = r6(resto - toma); }
-            const precio = num(pr.precio), bruto = r2(precio * l.cantidad - l.descuento);
+            const precio = deLista.get(l.productoId) ?? num(pr.precio), bruto = r2(precio * l.cantidad - l.descuento);
             filas.push({ productoId: l.productoId, preparacionId: null, nombre: pr.nombre, cantidad: l.cantidad, precio, descuento: l.descuento, bruto, afectacion: pr.afectacion, costo: num(pr.costo), lotes: usados });
           } else {
             const o = (await c.query<{ codigo: string; estado: string; tipo: string; agencia_id: string; paciente_id: string | null; costo_total: string; formula: string; precio: string | null; precio_orden: string | null; afectacion: string | null; producto_id: string | null }>(

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { q, uno, tx, num } from '../db.js';
 import { autenticar, exigir, error } from '../seguridad.js';
 import { auditar } from '../auditoria.js';
+import { listaDeDocumento } from '../precios.js';
 import { docValido } from './auth.js';
 
 /**
@@ -87,8 +88,9 @@ export async function rutasCotizaciones(app: FastifyInstance) {
     const lineas = await q<Record<string, string>>(`SELECT d.producto_id AS "productoId", d.formula_id AS "formulaId", d.descripcion, d.cantidad, d.precio, d.descuento,
                                    p.precio_con_igv AS "precioActual", p.codigo AS "productoCodigo"
                               FROM core.cotizacion_detalle d LEFT JOIN core.producto p ON p.id = d.producto_id WHERE d.cotizacion_id = $1 ORDER BY d.orden`, [id]);
+    const { precios: deLista } = await listaDeDocumento(c.clienteTipoDoc as string, c.clienteDoc as string);
     return { ...c, total: num(c.total as string), lineas: lineas.map((l) => ({ ...l, cantidad: num(l.cantidad), precio: num(l.precio), descuento: num(l.descuento),
-      precioActual: l.precioActual === null ? null : num(l.precioActual) })) };
+      precioActual: l.precioActual === null ? null : deLista.get(l.productoId) ?? num(l.precioActual) })) };
   });
 
   app.post('/cotizaciones', { preHandler: autenticar }, async (req, reply) => {
@@ -103,6 +105,7 @@ export async function rutasCotizaciones(app: FastifyInstance) {
     const params = Object.fromEntries((await q<{ clave: string; valor: string }>(
       "SELECT clave, valor FROM core.parametro WHERE clave IN ('descuento_maximo','cotizacion_dias_vigencia')")).map((x) => [x.clave, x.valor]));
     const descMax = num(params.descuento_maximo ?? '0.10');
+    const { precios: deLista } = await listaDeDocumento(doc.tipoDoc, doc.numero);
     try {
       const r = await tx(async (c) => {
         const filas: Array<{ productoId: string | null; formulaId: string | null; descripcion: string; cantidad: number; precio: number; descuento: number }> = [];
@@ -111,7 +114,7 @@ export async function rutasCotizaciones(app: FastifyInstance) {
             const pr = (await c.query<{ nombre: string; estado: string; precio: string; insumo_id: string | null }>(
               'SELECT nombre, estado, precio_con_igv AS precio, insumo_id FROM core.producto WHERE id = $1', [l.productoId])).rows[0];
             if (!pr || pr.estado !== 'ACTIVO' || pr.insumo_id) throw Object.assign(new Error('Un producto no existe o no se vende.'), { status: 422 });
-            filas.push({ productoId: l.productoId, formulaId: null, descripcion: pr.nombre, cantidad: l.cantidad, precio: num(pr.precio), descuento: l.descuento });
+            filas.push({ productoId: l.productoId, formulaId: null, descripcion: pr.nombre, cantidad: l.cantidad, precio: deLista.get(l.productoId) ?? num(pr.precio), descuento: l.descuento });
           } else {
             const f = (await c.query<{ nombre: string; estado: string }>('SELECT nombre, estado FROM core.formula_maestra WHERE id = $1', [l.formulaId])).rows[0];
             if (!f || f.estado !== 'VIGENTE') throw Object.assign(new Error('La fórmula no existe o no está vigente.'), { status: 422 });

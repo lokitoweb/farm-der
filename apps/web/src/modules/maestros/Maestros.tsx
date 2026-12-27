@@ -7,7 +7,7 @@ import { money, moneyUnit, num, pct } from '@/core/format';
 import { exportarExcel } from '@/core/exportar';
 import { Crud, type Campo } from '@/ui/Crud';
 import { Dialogo } from '@/ui/Dialogo';
-import { Boton, Encabezado, Insignia, Kpi, PilaEsqueleto, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
+import { Boton, Insignia, Kpi, PilaEsqueleto, TablaEsqueleto, Vacio } from '@/ui/primitives';
 import { Importar } from '@/ui/Importar';
 import type { AccionFila, ColRep } from '@/ui/TablaReporte';
 import { GaleriaProducto } from './GaleriaProducto';
@@ -50,7 +50,7 @@ const consultaDoc = (texto: string, k: { tipo: (f: Record<string, unknown>) => s
 export function Clientes() {
   const { puede } = useApp();
   const vendedores = useOpciones('/vendedores', (r) => String(r.nombre));
-  // Listas administrables (Comercial → Listas de precios): cada una con sus precios por producto.
+  // Listas administrables (Maestros → Listas de precios): cada una con sus precios por producto.
   const listas = useOpciones('/listas-precio', (r) => String(r.nombre) + (r.activa ? '' : ' (inactiva)'), (r) => String(r.codigo));
   const [dirs, setDirs] = useState<{ id: string; nombre: string } | null>(null);
   return (
@@ -77,7 +77,7 @@ export function Clientes() {
           alClic: (f) => setDirs({ id: String(f.id), nombre: String(f.nombre) }),
           // La ficha se cierra al abrirlas: así no se guarda encima una dirección principal vieja.
           ayuda: 'Alias, teléfono, editar y elegir la principal. El cliente elige entre ellas al pedir. Guarda antes los cambios de la ficha (se cierra al abrirlas)' },
-        { key: 'listaPrecio', label: 'Lista de precios', tipo: 'select', opciones: listas, ayuda: 'Se crean y ponen sus precios en Comercial → Listas de precios' },
+        { key: 'listaPrecio', label: 'Lista de precios', tipo: 'select', opciones: listas, ayuda: 'Se crean y ponen sus precios en Maestros → Listas de precios. Punto de venta y Cotizaciones cobran con ella' },
         { key: 'condicionPago', label: 'Condición de pago', tipo: 'select', opciones: [{ valor: 'CONTADO', texto: 'Contado' }, { valor: 'CREDITO', texto: 'Crédito (puede comprar a plazo)' }] },
         { key: 'diasCredito', label: 'Días de crédito', tipo: 'numero' }, { key: 'limiteCredito', label: 'Límite de crédito (S/)', tipo: 'numero' },
         { key: 'vendedorId', label: 'Vendedor asignado', tipo: 'select', opciones: [{ valor: '', texto: 'Sin asignar' }, ...vendedores] },
@@ -89,45 +89,36 @@ export function Clientes() {
 }
 
 /* ------------------------------------------------------- Costos indirectos */
-interface ResumenCif { items: Reg[]; baseProrrateo: string; cifPromedioPorUnidad: number; tarifas: Record<string, number | null> | null }
-
-const BASES = [{ valor: 'HORAS_HORNO', texto: 'Horas de equipo' }, { valor: 'KG_MASA', texto: 'Kg preparados' }, { valor: 'UNIDADES', texto: 'Unidades producidas' }];
-const CLASIFICACIONES = [{ valor: 'PRODUCCION', texto: 'Costo de producción (entra al costo del producto)' }, { valor: 'OPERATIVO', texto: 'Costo operativo' }, { valor: 'VENTAS', texto: 'Costo de ventas' }];
+const CLASIFICACIONES = [{ valor: 'OPERATIVO', texto: 'Operativo' }, { valor: 'VENTAS', texto: 'De ventas' }, { valor: 'PRODUCCION', texto: 'De laboratorio' }];
 
 export function CostosIndirectos() {
-  const [r, setR] = useState<ResumenCif | null>(null);
+  const [items, setItems] = useState<Reg[]>([]);
   const cargar = async () => {
-    const x = await api<ResumenCif>('/costos-indirectos'); setR(x);
-    return x.items.map((i) => ({ ...i, clasificacionTxt: CLASIFICACIONES.find((c) => c.valor === i.clasificacion)?.texto.replace(/ \(.*\)/, '') ?? i.clasificacion,
-      baseTxt: i.clasificacion === 'PRODUCCION' ? BASES.find((b) => b.valor === i.baseReparto)?.texto ?? i.baseReparto : '—' }));
+    const x = (await api<{ items: Reg[] }>('/costos-indirectos')).items; setItems(x);
+    return x.map((i) => ({ ...i, clasificacionTxt: CLASIFICACIONES.find((c) => c.valor === i.clasificacion)?.texto ?? i.clasificacion }));
   };
-  const activos = (r?.items ?? []).filter((i) => i.activo);
-  const total = activos.reduce((s, i) => s + Number(i.montoMensual), 0);
-  const produccion = activos.filter((i) => i.clasificacion === 'PRODUCCION').reduce((s, i) => s + Number(i.montoMensual), 0);
+  const suma = (tipo: string) => items.filter((i) => i.activo && i.tipo === tipo).reduce((s, i) => s + Number(i.montoMensual), 0);
   return (
-    <Crud titulo="Costos indirectos" nombreExport="costos-indirectos"
-      descripcion="Alquiler, luz, gas, planilla indirecta… Solo los costos de producción entran al costo del producto; al guardar, el costo de cada producto se recalcula."
-      cargar={cargar} nuevo={{ codigo: '', concepto: '', tipo: 'FIJO', montoMensual: 0, activo: true, clasificacion: 'PRODUCCION', baseReparto: 'UNIDADES' }}
+    <Crud titulo="Costos fijos" nombreExport="costos-fijos"
+      descripcion="Alquiler, luz, planilla… lo que cuesta tener abierto el negocio cada mes. Con esto el Dashboard calcula cuánto hay que vender para cubrirlo. Los pagos se registran en Gastos."
+      cargar={cargar} nuevo={{ codigo: '', concepto: '', tipo: 'FIJO', montoMensual: 0, activo: true, clasificacion: 'OPERATIVO', baseReparto: 'UNIDADES' }}
       crear={guardar('POST', '/costos-indirectos')} editar={(id, d) => api(`/costos-indirectos/${id}`, { method: 'PATCH', body: d })}
-      extra={r && (
+      extra={(
         <div className="grid grid--auto">
-          <Kpi label="Total mensual" valor={money(total)} nota="conceptos activos" icono="wallet" />
-          <Kpi label="Costos de producción" valor={money(produccion)} nota={`operativos y de ventas ${money(total - produccion)}`} icono="ledger" />
-          <Kpi label="Tarifa por hora de equipo" valor={r.tarifas?.tarifaHoraHorno ? money(r.tarifas.tarifaHoraHorno) : '—'} nota={`${num(r.tarifas?.horasHornoMes ?? 0)} h de equipo en 30 días`} icono="oven" />
-          <Kpi label="Tarifa por kg preparado" valor={r.tarifas?.tarifaKgMasa ? money(r.tarifas.tarifaKgMasa) : '—'} nota={`${num(r.tarifas?.kgMasaMes ?? 0)} kg preparados en 30 días`} icono="sack" />
-          <Kpi label="Hora hombre" valor={r.tarifas?.costoHoraHombre ? money(r.tarifas.costoHoraHombre) : '—'} nota="sueldo × (1 + beneficios) ÷ horas (Parámetros)" icono="user" />
+          <Kpi label="Total al mes" valor={money(suma('FIJO') + suma('VARIABLE'))} nota="conceptos activos" icono="wallet" />
+          <Kpi label="Fijos" valor={money(suma('FIJO'))} nota="se pagan aunque no se venda" icono="ledger" />
+          <Kpi label="Variables" valor={money(suma('VARIABLE'))} nota="cambian con el movimiento del mes" icono="chart" />
         </div>
       )}
       columnas={[{ key: 'codigo', label: 'Código' }, { key: 'concepto', label: 'Concepto' }, { key: 'tipo', label: 'Tipo' }, { key: 'montoMensual', label: 'Monto mensual', tipo: 'dinero' },
-        { key: 'clasificacionTxt', label: 'Clasificación' }, { key: 'baseTxt', label: 'Base de reparto' }, { key: 'activo', label: 'Activo' }]}
+        { key: 'clasificacionTxt', label: 'Clasificación' }, { key: 'activo', label: 'Activo' }]}
       campos={[
         campoCodigo('CIF-01'),
         { key: 'concepto', label: 'Concepto', requerido: true, max: 80 },
         { key: 'tipo', label: 'Tipo', tipo: 'select', opciones: [{ valor: 'FIJO', texto: 'Fijo' }, { valor: 'VARIABLE', texto: 'Variable' }] },
-        { key: 'montoMensual', label: 'Monto mensual con IGV (S/)', tipo: 'numero', requerido: true, ayuda: 'Fijo: lo que se paga cada mes · variable: el promedio del mes' },
+        { key: 'montoMensual', label: 'Monto mensual (S/)', tipo: 'numero', requerido: true, ayuda: 'Fijo: lo que se paga cada mes · variable: el promedio del mes' },
         { key: 'clasificacion', label: 'Clasificación', tipo: 'select', opciones: CLASIFICACIONES },
-        { key: 'baseReparto', label: 'Base de reparto (solo costos de producción)', tipo: 'select', opciones: BASES, ayuda: 'Cómo se reparte entre los productos: energía de los equipos → horas de equipo; lo que depende del volumen → kg preparados' },
-        { key: 'activo', label: 'Activo (se incluye en el costo)', tipo: 'bool' },
+        { key: 'activo', label: 'Activo (se incluye en el cálculo)', tipo: 'bool' },
       ]} />
   );
 }
@@ -639,57 +630,5 @@ export function Almacenes() {
             ? 'Aquí entran los productos al cerrar cada producción y de aquí salen al vender. Solo uno por tipo: marcar otro le quita el rol a este.'
             : 'Aquí entran los insumos al verificar cada compra y de aquí salen para producir. Solo uno por tipo: marcar otro le quita el rol a este.') },
       ]} />
-  );
-}
-
-/* ------------------------------------------------- Gerencia: análisis de precios */
-/**
- * Análisis de costo y precio (fuera del registro): cómo se forma el costo de un producto y qué precio haría
- * falta para un margen o markup objetivo (COS-10 / RN-16 / RN-17).
- */
-export function AnalisisPrecio({ productos, recetas, igv }: {
-  productos: Producto[]; recetas: Array<Record<string, unknown>>; igv: number;
-}) {
-  const [id, setId] = useState(productos[0]?.id ?? '');
-  const [modo, setModo] = useState<'margen' | 'markup'>('margen');
-  const [valor, setValor] = useState(40);
-  const p = productos.find((x) => x.id === id);
-  if (!p) return null;
-  const r = recetas.find((x) => x.productoId === id);
-  const v = (k: string) => Number(r?.[k] ?? 0);
-  const costo = r ? v('costoConMerma') + v('moUnit') + v('cifUnit') : p.costoUnitario;
-  const f = valor / 100;
-  const netoSugerido = modo === 'margen' ? (f < 1 ? costo / (1 - f) : 0) : costo * (1 + f);
-  return (
-    <Tarjeta>
-      <div className="form form--2col">
-        <label className="field"><span className="field__label">Producto</span>
-          <select className="field__input" value={id} onChange={(e) => setId(e.target.value)}>{productos.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.nombre}</option>)}</select></label>
-        <label className="field"><span className="field__label">Precio sugerido según</span>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <select className="field__input" style={{ maxWidth: 120 }} value={modo} onChange={(e) => setModo(e.target.value as 'margen' | 'markup')}><option value="margen">Margen</option><option value="markup">Markup</option></select>
-            <InputNumero className="field__input" min={0} max={modo === 'margen' ? 95 : 1000} step="0.5" valor={valor} aria-label={modo === 'margen' ? 'Margen objetivo (%)' : 'Markup (%)'} onValor={(n) => setValor(n === '' ? 0 : n)} />
-          </div></label>
-      </div>
-      <div style={{ marginTop: 12 }}><FichaCosto producto={p} receta={r} igv={igv} /></div>
-      <div className="grid grid--auto" style={{ marginTop: 12 }}>
-        <Kpi label="Precio sugerido con IGV" valor={money(netoSugerido * (1 + igv))} nota={'sin IGV ' + money(netoSugerido)} icono="spark" />
-        {(p.presentaciones ?? []).map((x) => (
-          <Kpi key={x.presentacion} label={`Sugerido · ${x.nombre}`} valor={money(netoSugerido * x.equivalencia * (1 + igv))} nota={`hoy ${money(x.precioConIgv)}`} icono="tag" />
-        ))}
-      </div>
-    </Tarjeta>
-  );
-}
-
-export function AnalisisPrecios() {
-  const { dataset } = useApp();
-  const productos = dataset.productos.filter((p) => !p.insumoId && p.estado === 'ACTIVO');
-  return (
-    <>
-      <Encabezado titulo="Análisis de precios" descripcion="Cómo se forma el costo de cada producto y qué precio conviene. Se actualiza solo cuando cambian los costos de los insumos o los costos indirectos." />
-      {productos.length ? <AnalisisPrecio igv={dataset.negocio.igv} productos={productos} recetas={dataset.recetas as unknown as Array<Record<string, unknown>>} />
-        : <Vacio titulo="Sin productos activos" detalle="Registra productos en Maestros → Productos." />}
-    </>
   );
 }

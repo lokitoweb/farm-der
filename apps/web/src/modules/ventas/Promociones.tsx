@@ -1,9 +1,9 @@
+import { hoyLima as hoy } from '@/core/fecha';
 import { api } from '@/core/api';
 import { useApp } from '@/core/app-state';
 import { Crud } from '@/ui/Crud';
 
 type Reg = Record<string, unknown> & { id?: string };
-const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 
 const cuerpo = (d: Reg) => ({ productoId: d.productoId, titulo: d.titulo, precioConIgv: Number(d.precioConIgv), desde: d.desde, hasta: d.hasta, activa: d.activa !== false, avisar: d.avisar === true,
   cantidad: d.cantidad === '' || d.cantidad == null || Number(d.cantidad) <= 0 ? null : Math.floor(Number(d.cantidad)) });

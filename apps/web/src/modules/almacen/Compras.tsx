@@ -1,3 +1,4 @@
+import { hoyLima as hoy } from '@/core/fecha';
 import { useEffect, useMemo, useState } from 'react';
 import { InputNumero } from '@/ui/InputNumero';
 import { api } from '@/core/api';
@@ -35,7 +36,6 @@ const ESTADO: Record<Estado, { texto: string; tono: 'warn' | 'ok' | 'danger' | '
   REGISTRADA: { texto: 'Por verificar', tono: 'warn' }, VERIFICADA: { texto: 'Verificada', tono: 'ok' }, OBSERVADA: { texto: 'Observada', tono: 'danger' },
   EN_CORRECCION: { texto: 'En corrección', tono: 'info' }, ANULADA: { texto: 'Anulada', tono: 'neutral' },
 };
-const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 const n4 = (x: number) => (Math.round(x * 10_000) / 10_000).toLocaleString('es-PE', { maximumFractionDigits: 4 });
 const u = (x: string) => x.toLowerCase();
 

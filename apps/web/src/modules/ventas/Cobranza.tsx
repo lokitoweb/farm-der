@@ -1,3 +1,4 @@
+import { hoyLima as hoy } from '@/core/fecha';
 import { useEffect, useState } from 'react';
 import { api } from '@/core/api';
 import { exportarExcel, exportarPdf } from '@/core/exportar';
@@ -24,7 +25,6 @@ interface Cierre { fecha: string; total: number; porMedio: Array<{ medio: string
     detalleGastos: Array<{ codigo: string; concepto: string; tipo: string; medio: string; monto: number }> };
   vendedores: CajaVendedor[]; pendientes: Array<{ fecha: string; vendedor: string; total: number; estado: string }> }
 interface Cxc { id: string; clienteId: string; documento: string; saldo: number; pagado: number; venceEn: string; diasVencido: number; vencida: boolean }
-const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 
 export function Cobranza() {
   const { dataset, puede, refrescarDatos, sesion } = useApp();

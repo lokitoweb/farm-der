@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { api, urlApi } from '@/core/api';
+import { usePreciosCliente } from './preciosCliente';
 import { useApp } from '@/core/app-state';
 import { Boton, Esqueleto, Insignia, PilaEsqueleto, Segmentado } from '@/ui/primitives';
 import { Paginador } from '@/ui/Paginador';
@@ -50,9 +51,15 @@ export function PuntoVenta() {
   const [sonido, setSonido] = useState(sonidoActivo);
   const [descDe, setDescDe] = useState<string | null>(null);
   const [preps, setPreps] = useState<Prep[]>([]);
-  const [lineas, setLineas] = useState<Linea[]>([]);
+  const [carrito, setLineas] = useState<Linea[]>([]);
   const [comp, setComp] = useState<Comp>('BOLETA');
   const [cli, setCli] = useState({ tipoDoc: '-', numero: '', nombre: '', direccion: '' });
+  // La lista del cliente manda sobre el precio del catálogo; al cambiar de cliente, la venta se vuelve a preciar sola.
+  const { lista: listaCliente, precios: deLista } = usePreciosCliente(cli.tipoDoc, cli.numero);
+  const lineas = useMemo(() => carrito.map((l) => {
+    const precio = l.productoId && !l.preparacionId ? deLista[l.productoId] ?? l.precio : l.precio;
+    return precio === l.precio ? l : { ...l, precio, descuento: Math.min(l.descuento, r2(precio * l.cantidad)) };
+  }), [carrito, deLista]);
   const [consultando, setConsultando] = useState(false);
   const [pagos, setPagos] = useState<Pago[]>([{ medio: 'EFECTIVO', monto: '', referencia: '' }]);
   const [error, setError] = useState<string | null>(null);
@@ -318,7 +325,7 @@ export function PuntoVenta() {
                   <span className="pos-cuadro__img">{p.imagenUrl ? <img src={urlApi(p.imagenUrl)} alt="" loading="lazy" /> : <Icon name={p.tipo === 'ELABORADO' ? 'flask' : 'capsule'} size={34} />}
                     {p.requiereReceta && <span className="pos-fila__rx" title="Requiere receta">Rx</span>}{enVenta.has(p.id) && <span className="pos-elegido"><Icon name="check" size={12} />{enVenta.get(p.id)}</span>}</span>
                   <b title={p.nombre}>{p.nombre}</b>
-                  <span className="pos-cuadro__pie"><small>{p.stock > 0 ? `Stock ${p.stock}` : <span className="t-neg">Agotado</span>}</small><strong>{money(p.precio)}</strong></span>
+                  <span className="pos-cuadro__pie"><small>{p.stock > 0 ? `Stock ${p.stock}` : <span className="t-neg">Agotado</span>}</small><strong>{money(deLista[p.id] ?? p.precio)}</strong></span>
                 </button>
                 {puede('maestros.editar') && <button type="button" className="pos-cuadro__foto" title="Subir o cambiar la foto" aria-label={`Foto de ${p.nombre}`} onClick={() => setFotosDe(p)}><Icon name="camera" size={15} /></button>}
                 </div>))}
@@ -338,7 +345,7 @@ export function PuntoVenta() {
                     {enVenta.has(p.id) && <span className="pos-elegido" title="Está en la venta"><Icon name="check" size={12} />{enVenta.get(p.id)}</span>}</span></td>
                   <td>{p.marca || <span className="t-muted">—</span>}</td>
                   <td className="t-right t-nowrap">{p.stock > 0 ? p.stock : <span className="t-neg">Agotado</span>}</td>
-                  <td className="t-right t-nowrap"><b>{money(p.precio)}</b></td>
+                  <td className="t-right t-nowrap"><b>{money(deLista[p.id] ?? p.precio)}</b></td>
                 </tr>
               ))}
               {filas.length === 0 && <tr><td colSpan={4} className="t-muted">Sin productos para esa búsqueda.</td></tr>}
@@ -395,7 +402,7 @@ export function PuntoVenta() {
           </div>
           <div className="pos__numero" title="Serie y número que saldrá al cobrar. Si otra caja con la misma serie cobra antes, toma el siguiente.">
             <span>Serie y número</span><b>{turno.proximos[comp] ?? 'Sin serie'}</b></div>
-          <span className="pos__rotulo">Cliente{cli.tipoDoc === '-' ? ' · clientes varios' : ''}</span>
+          <span className="pos__rotulo">Cliente{cli.tipoDoc === '-' ? ' · clientes varios' : listaCliente ? ` · precios ${listaCliente}` : ''}</span>
           {paciente && (paciente.nroDoc || paciente.apoderadoDoc) && (
             <div className="pos__copiar">
               {menor && paciente.apoderadoDoc && paciente.apoderadoNombre && <button type="button" className="chipfilter" onClick={() => usarDatos({ doc: paciente.apoderadoDoc, nombre: paciente.apoderadoNombre })}>Usar datos del apoderado</button>}

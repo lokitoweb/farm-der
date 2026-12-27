@@ -1,3 +1,4 @@
+import { hoyLima as hoy } from '@/core/fecha';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/core/api';
 import { useCatalogos } from '@/core/catalogos';
@@ -6,7 +7,6 @@ import { Boton } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
 import { CampoFecha } from '@/ui/CampoFecha';
 
-const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 interface Disponible { id: string; codigo: string; nombre: string; precio: number; stock: number; apartado: number; vencido: number; libre: number; venceHoy: number;
   proximoVence: string | null; promocion: { id: string; titulo: string; precio: number } | null }
 interface Aprobacion { id: string; porcentaje: number; estado: string; vigente: boolean; cliente: string | null }

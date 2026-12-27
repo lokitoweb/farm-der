@@ -1,3 +1,5 @@
+import { hoyLima as hoy } from '@/core/fecha';
+import { aNumero } from '@/core/format';
 import { VerComprobante } from '@/ui/VerComprobante';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -11,14 +13,12 @@ import { InputNumero } from '@/ui/InputNumero';
 import { Boton, Encabezado, Insignia, PilaEsqueleto, Tarjeta, Vacio } from '@/ui/primitives';
 import { CampoFecha } from '@/ui/CampoFecha';
 
-const aNumero = (x: string): number | '' => (x === '' ? '' : Number(x));
 
 interface Gasto { codigo: string; concepto: string; fecha: string; monto: number; medio: string; estado: string; usuario: string; comprobanteUrl: string | null;
   tipoGastoNombre: string | null; docTipo: string | null; docSerie: string | null; docNumero: string | null; autorizadoPor: string | null; caja: string; apertura: string | null }
 type Caja = 'TURNO' | 'CHICA' | 'GRANDE';
 interface Origen { id: Caja; nombre: string; efectivo?: number }
 
-const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 const nuevo = (caja: Caja | '') => ({ caja, fecha: hoy(), docTipo: '', serie: '', numero: '', tipo: '', glosa: '', monto: '', autorizado: '', medio: '', operacion: '', imagen: null as string | null });
 
 /** Gastos (menú, movilidad, útiles…): salen del turno abierto y entran a su arqueo; Administración también paga desde Cuentas y bancos. */

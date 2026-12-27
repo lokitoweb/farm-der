@@ -205,9 +205,6 @@ export async function verificarCompra(c: PoolClient, codigo: string, lineas: Arr
 
 export async function rutasCompras(app: FastifyInstance) {
   // UNIDAD_MEDIDA para los formularios de insumos y compras.
-  app.get('/unidades', { preHandler: autenticar }, async () =>
-    q('SELECT codigo, descripcion, familia, factor_a_patron::float factor FROM core.unidad_medida ORDER BY familia, factor_a_patron DESC'));
-
   // Excel «P. ANTERIOR» con icono sube/baja: último precio por presentación de cada insumo o producto (compras no anuladas).
   app.get('/compras/precios-anteriores', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'compras.registrar')) return;

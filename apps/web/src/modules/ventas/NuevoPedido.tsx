@@ -1,3 +1,4 @@
+import { hoyLima as hoy } from '@/core/fecha';
 import { useEffect, useState } from 'react';
 import { api } from '@/core/api';
 import { useApp } from '@/core/app-state';
@@ -9,7 +10,6 @@ import { SelectorDireccion, type Direccion } from './VentaStock';
 import { CampoFecha } from '@/ui/CampoFecha';
 
 export interface ItemPedido { productoId: string; cantidad: number; presentacion?: string; promocionId?: string; nombre?: string; precio?: number }
-const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 
 /**
  * Registrar un pedido: cliente, productos y observaciones. La entrega la calcula el servidor con la hora de corte

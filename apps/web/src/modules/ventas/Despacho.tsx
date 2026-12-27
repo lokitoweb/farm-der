@@ -1,3 +1,4 @@
+import { aNumero } from '@/core/format';
 import { useEffect, useState } from 'react';
 import { api } from '@/core/api';
 import { useApp } from '@/core/app-state';
@@ -6,7 +7,6 @@ import { Dialogo } from '@/ui/Dialogo';
 import { InputNumero } from '@/ui/InputNumero';
 import { Boton, Encabezado, Insignia, PilaEsqueleto, Tarjeta, TarjetaTitulo, Vacio } from '@/ui/primitives';
 
-const aNumero = (x: string): number | '' => (x === '' ? '' : Number(x));
 
 interface Item { productoId: string; producto: string; cantidad: number; presentacion: string | null; cantidadPresentacion: number | null }
 interface Pedido { id: string; codigo: string; esStock?: boolean; cliente: string; estado: 'LISTO' | 'DESPACHADO'; total: number; direccion: string; fecha: string; turnoEntrega?: string | null; observaciones: string; vehiculo: string | null; items: Item[]; empaques: Array<{ insumo: string; cantidad: number }> }

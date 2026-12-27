@@ -495,7 +495,7 @@ const REPORTES: Record<string, Reporte> = {
     columnas: [{ key: 'indicador', label: 'Indicador' }, { key: 'valor', label: 'Valor', tipo: 'dinero' }],
     async calcular(f) {
       const r = await uno<Record<string, string>>(`${LINEAS}
-        SELECT coalesce(sum(l.neto),0) netas, coalesce(sum(l.cantidad * (re.costo_con_merma + re.mo_unitario)),0) variables
+        SELECT coalesce(sum(l.neto),0) netas, coalesce(sum(coalesce(l.cantidad * (re.costo_con_merma + re.mo_unitario), l.costo)),0) variables -- sin receta: el costo real de lo vendido
         FROM l LEFT JOIN core.receta re ON re.producto_id = l.producto_id AND re.estado = 'VIGENTE'`, params(f));
       const cif = await uno<Record<string, string>>(`SELECT coalesce(sum(monto_mensual) FILTER (WHERE tipo='FIJO'),0) fijos, coalesce(sum(monto_mensual) FILTER (WHERE tipo='VARIABLE'),0) varcif FROM core.costo_indirecto WHERE activo`);
       const dias = Math.max(1, Math.round((Date.parse(f.hasta) - Date.parse(f.desde)) / 86_400_000) + 1);
@@ -907,7 +907,8 @@ export async function rutasReportes(app: FastifyInstance) {
     const ultimosDias = Array.from({ length: 3 }, (_, i) => new Date(Date.parse(hoy) - (2 - i) * 86_400_000).toISOString().slice(0, 10));
     return {
       anio, meses, dias: ultimosDias,
-      productos: productos.map((p) => {
+      // Solo lo que se vendió en el año: con todo el catálogo la tabla son miles de filas en cero.
+      productos: productos.filter((p) => ventas.some((v) => v.producto_id === p.id)).map((p) => {
         const ganancia = Number((num(p.precio_con_igv) / (1 + igv) - num(p.costo_unitario)).toFixed(4));
         return {
           id: p.id, nombre: p.nombre, ganancia,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/core/api';
+import { usePreciosCliente } from './preciosCliente';
 import { useApp } from '@/core/app-state';
 import { Boton, Buscador, Encabezado, Insignia, Segmentado, Tarjeta, TablaEsqueleto, Vacio } from '@/ui/primitives';
 import { Dialogo } from '@/ui/Dialogo';
@@ -71,7 +72,9 @@ function NuevaCotizacion({ onCerrar, onCreada }: { onCerrar: () => void; onCread
   const [whatsapp, setWhatsapp] = useState('');
   const [dias, setDias] = useState('');
   const [obs, setObs] = useState('');
-  const [lineas, setLineas] = useState<Nueva[]>([]);
+  const [puestas, setLineas] = useState<Nueva[]>([]);
+  const { lista: listaCliente, precios: deLista } = usePreciosCliente(cli.tipoDoc, cli.numero);
+  const lineas = puestas.map((l) => (l.productoId ? { ...l, precio: deLista[l.productoId] ?? l.precio } : l));
   const [busca, setBusca] = useState('');
   const [cat, setCat] = useState<Catalogo>({ productos: [], formulas: [] });
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +93,7 @@ function NuevaCotizacion({ onCerrar, onCreada }: { onCerrar: () => void; onCread
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar.'); } finally { setGuardando(false); }
   };
   return (
-    <Dialogo abierto titulo="Nueva cotización" descripcion="Los productos van a precio de lista; las preparaciones, al precio que indiques." onCerrar={onCerrar}
+    <Dialogo abierto titulo="Nueva cotización" descripcion={`Los productos van ${listaCliente ? `con los precios de ${listaCliente}` : 'a precio de catálogo'}; las preparaciones, al precio que indiques.`} onCerrar={onCerrar}
       acciones={<><Boton onClick={onCerrar}>Cancelar</Boton><Boton variant="primary" disabled={guardando || !lineas.length || lineas.some((l) => !(l.cantidad > 0) || (l.precioLibre && !(l.precio > 0)))}
         onClick={() => void guardar()}>Guardar · {money(total)}</Boton></>}>
       <div className="form form--compacto">
@@ -115,7 +118,7 @@ function NuevaCotizacion({ onCerrar, onCreada }: { onCerrar: () => void; onCread
         {busca.trim() && (
           <ul className="receta-items">
             {cat.productos.slice(0, 6).map((p) => <li key={p.id} className="is-clickable" onClick={() => { setLineas((l) => [...l, { productoId: p.id, descripcion: p.nombre, cantidad: 1, precio: p.precio, precioLibre: false, descuento: 0 }]); setBusca(''); }}>
-              <div><b>{p.nombre}</b><small>{p.marca || p.codigo}</small></div><b>{money(p.precio)}</b></li>)}
+              <div><b>{p.nombre}</b><small>{p.marca || p.codigo}</small></div><b>{money(deLista[p.id] ?? p.precio)}</b></li>)}
             {cat.formulas.slice(0, 6).map((f) => <li key={f.id} className="is-clickable" onClick={() => { setLineas((l) => [...l, { formulaId: f.id, descripcion: f.nombre, cantidad: 1, precio: f.precio ?? 0, precioLibre: true, descuento: 0 }]); setBusca(''); }}>
               <div><b>{f.nombre}</b><small>Preparación magistral · {f.forma}</small></div>{f.precio !== null ? <b>{money(f.precio)}</b> : <small className="t-muted">precio libre</small>}</li>)}
           </ul>

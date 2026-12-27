@@ -72,34 +72,6 @@ export function cantidad(valor: number, unidad: string): string {
   return `${valor.toLocaleString('es-PE', { maximumFractionDigits: 4 })} ${unidad.toLowerCase()}`;
 }
 
-/**
- * Reparte un total en partes de modo que, al redondear cada parte a 2 decimales,
- * la suma siga siendo exactamente el total (método del mayor residuo).
- * Sin esto, la ficha de costo muestra 0.56 + 0.02 + 0.33 = 0.91 cuando el costo es 0.90.
- */
-export function partesQueSuman(partes: number[], total: number): number[] {
-  const objetivo = Math.round(total * 100);
-  const crudos = partes.map((p) => p * 100);
-  const base = crudos.map((c) => Math.floor(c));
-  let resto = objetivo - base.reduce((s, b) => s + b, 0);
-  const orden = crudos
-    .map((c, i) => ({ i, frac: c - Math.floor(c) }))
-    .sort((a, b) => b.frac - a.frac);
-  const salida = [...base];
-  let k = 0;
-  while (resto > 0 && orden.length > 0) {
-    salida[orden[k % orden.length].i] += 1;
-    resto -= 1;
-    k += 1;
-  }
-  while (resto < 0 && orden.length > 0) {
-    salida[orden[orden.length - 1 - (k % orden.length)].i] -= 1;
-    resto += 1;
-    k += 1;
-  }
-  return salida.map((c) => c / 100);
-}
-
 // Kárdex (formato del Excel de CPP): cantidades y costo unitario con 3 decimales.
 const PEN3 = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const NUM4F = new Intl.NumberFormat('es-PE', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
@@ -109,3 +81,6 @@ export const moneyUnit = (n: number) => (Number.isFinite(n) && n !== 0 && Math.a
 export const money3 = (n: number) => (Number.isFinite(n) ? PEN3.format(Math.abs(n) < 0.0005 ? 0 : n) : '—');
 /** Cantidades de insumo en el kárdex: 4 decimales fijos. */
 export const num4 = (n: number) => NUM4F.format(n ?? 0);
+
+/** Texto de un campo numérico: vacío sigue vacío. */
+export const aNumero = (x: string): number | '' => (x === '' ? '' : Number(x));

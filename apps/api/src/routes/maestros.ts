@@ -928,10 +928,4 @@ export async function rutasMaestros(app: FastifyInstance) {
     return resumenCif();
   });
 
-  app.post('/costos/recalcular', { preHandler: autenticar }, async (req, reply) => {
-    if (!exigir(req, reply, 'maestros.editar')) return;
-    const n = await uno<{ n: number }>('SELECT core.recalcular_costos() AS n');
-    await auditar({ ...actor(req), accion: 'COSTOS_RECALCULADOS', entidad: 'producto', detalle: { productos: n?.n }, ip: req.ip });
-    return { productos: n?.n ?? 0 };
-  });
 }

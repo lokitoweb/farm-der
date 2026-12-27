@@ -1,3 +1,4 @@
+import { hoyLima as hoy } from '@/core/fecha';
 import { useEffect, useState } from 'react';
 import { api, apiArchivo, ApiError } from '@/core/api';
 import { useApp } from '@/core/app-state';
@@ -20,7 +21,6 @@ const TXT_BAJA: Record<string, string> = { ACEPTADO: 'Baja aceptada', PENDIENTE:
 const sunatDe = (x: { estado: string; estadoSunat: string; bajaEstado: string; retenido: boolean }) => (x.estado === 'CONVERTIDO' ? { estado: 'CANJEADO', txt: 'Canjeado', tono: 'neutral' as const } : x.retenido && x.estado === 'EMITIDO' ? { estado: 'AL_CIERRE', txt: 'Al cerrar caja', tono: 'info' as const }
   : (x.estadoSunat === 'ACEPTADO' || x.retenido) && TXT_BAJA[x.bajaEstado]
   ? { estado: x.bajaEstado, txt: TXT_BAJA[x.bajaEstado], tono: x.bajaEstado === 'ACEPTADO' ? 'neutral' as const : TONO_SUNAT[x.bajaEstado] } : { estado: x.estadoSunat, txt: TXT_SUNAT[x.estadoSunat], tono: TONO_SUNAT[x.estadoSunat] });
-const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 const hace = (d: number) => new Date(Date.now() - 5 * 3_600_000 - d * 86_400_000).toISOString().slice(0, 10);
 
 /** Comprobantes emitidos (RF-26): estado SUNAT, reenvío, conversión de notas de pedido, anulación (directa con la caja abierta, con nota de crédito si ya cerró) y reimpresión. */

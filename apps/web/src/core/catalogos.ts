@@ -37,9 +37,3 @@ export function useCatalogos(): Catalogos {
   }, []);
   return c;
 }
-
-/** Unidades de la misma familia que `unidad` (para escribir una receta en g si el insumo va en kg). */
-export const mismaFamilia = (unidades: Unidad[], unidad: string) => {
-  const f = unidades.find((u) => u.codigo === unidad)?.familia;
-  return f ? unidades.filter((u) => u.familia === f) : unidades.filter((u) => u.codigo === unidad);
-};
