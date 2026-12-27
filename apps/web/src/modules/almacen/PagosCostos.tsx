@@ -12,13 +12,14 @@ import { ComprobanteInput } from './Deudas';
 import { CampoFecha } from '@/ui/CampoFecha';
 
 interface PagoCosto {
-  codigo: string; concepto: string; cif: string | null; fecha: string; periodoMes: number; periodoAnio: number; monto: number; caja: 'CHICA' | 'GRANDE';
+  codigo: string; concepto: string; cif: string | null; fecha: string; periodoMes: number; periodoAnio: number; monto: number; caja: 'CHICA' | 'GRANDE' | 'TURNO';
   apertura: string | null; medio: string; nroOperacion: string | null; estado: 'VIGENTE' | 'ANULADO'; motivoAnulacion: string | null; usuario: string; comprobanteUrl: string | null;
 }
 interface Cif { id: string; codigo: string; concepto: string; montoMensual: number; activo: boolean }
 interface Form { costoIndirectoId: string; concepto: string; fechaOperacion: string; periodoMes: number; periodoAnio: number; monto: string; caja: 'CHICA' | 'GRANDE'; aperturaCodigo: string; cuentaCaja: string; medio: string; nroOperacion: string; comprobante: string | null }
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const origenDe = (p: PagoCosto) => p.caja === 'GRANDE' ? 'Caja grande' : `${p.caja === 'TURNO' ? 'Turno' : 'Caja chica'} ${p.apertura ?? ''}`;
 const hoy = () => new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
 
 /**
@@ -88,7 +89,7 @@ export function PagosCostos() {
       <Encabezado titulo="Pagos de costos" descripcion="Alquiler, luz, gas y demás costos del mes: de qué caja salió, con qué medio y su comprobante"
         acciones={<>
           <Boton icono="download" disabled={!lista?.length} onClick={() => exportarExcel(`pagos-costos-${anio}-${mes}`, (lista ?? []).map((p) => ({ Código: p.codigo, Concepto: p.concepto, CIF: p.cif ?? '',
-            Período: `${MESES[p.periodoMes - 1]} ${p.periodoAnio}`, Fecha: p.fecha, Monto: p.monto, Origen: p.caja === 'CHICA' ? `Caja chica ${p.apertura ?? ''}` : 'Caja grande',
+            Período: `${MESES[p.periodoMes - 1]} ${p.periodoAnio}`, Fecha: p.fecha, Monto: p.monto, Origen: origenDe(p),
             Usuario: p.usuario, 'Medio de pago': p.medio, Operación: p.nroOperacion ?? '', Estado: p.estado })))}>Excel</Boton>
           {paga && <Boton variant="primary" icono="plus" onClick={nuevo}>Registrar pago</Boton>}
         </>} />
@@ -158,7 +159,7 @@ export function PagosCostos() {
                 <td><strong>{p.codigo}</strong></td>
                 <td>{p.concepto}{p.cif && <><br /><small className="t-muted">{p.cif}</small></>}</td>
                 <td>{p.fecha}</td>
-                <td>{p.caja === 'CHICA' ? `Caja chica ${p.apertura ?? ''}` : 'Caja grande'}</td>
+                <td>{origenDe(p)}</td>
                 <td>{p.medio.toLowerCase()}{p.nroOperacion ? ` · ${p.nroOperacion}` : ''}{p.comprobanteUrl && <> · <VerComprobante url={p.comprobanteUrl} texto="comprobante" /></>}</td>
                 <td className="t-right">{money(p.monto)}</td><td>{p.usuario}</td>
                 <td>{p.estado === 'VIGENTE' ? <Insignia tono="ok">Vigente</Insignia> : <Insignia tono="neutral">Anulado</Insignia>}</td>

@@ -50,6 +50,18 @@ async function aperturaPara(c: PoolClient, usuario: { id: string; permisos: Set<
   return a;
 }
 
+/** Turno abierto de quien registra el gasto, bloqueado para que dos gastos no dejen la caja en negativo. */
+async function turnoPara(c: PoolClient, usuario: { id: string; agenciaId: string }) {
+  const t = (await c.query<{ id: string; codigo: string }>("SELECT id, codigo FROM core.turno_caja WHERE usuario_id = $1 AND agencia_id::text = $2 AND estado = 'ABIERTO' FOR UPDATE", [usuario.id, usuario.agenciaId])).rows[0];
+  if (!t) throw fallo(409, 'No tienes un turno abierto en esta agencia: ábrelo en Caja por turno.');
+  return t;
+}
+/** Efectivo que debe haber en el turno: el mismo cálculo que su arqueo. */
+const efectivoTurno = async (c: PoolClient, turnoId: string) => num((await c.query<{ s: string }>(`SELECT t.monto_inicial
+    + coalesce((SELECT sum(CASE m.tipo WHEN 'INGRESO' THEN m.monto ELSE -m.monto END) FROM core.turno_movimiento m WHERE m.turno_id = t.id), 0)
+    + coalesce((SELECT sum(p.monto) FROM core.venta_pago p WHERE p.turno_id = t.id AND p.medio = 'EFECTIVO'), 0) s
+  FROM core.turno_caja t WHERE t.id = $1`, [turnoId])).rows[0].s);
+
 /** Caja grande: cuenta de la que sale el pago (la elegida o la asignada al medio). */
 function cuentaDeSalida(d: { cuentaCaja: string | null }, medio: { cuenta_caja: string | null; nombre: string }) {
   const cuenta = d.cuentaCaja ?? medio.cuenta_caja;
@@ -273,7 +285,7 @@ export async function rutasPagosCostos(app: FastifyInstance) {
     periodoMes: z.number().int().min(1).max(12),
     periodoAnio: z.number().int().min(2000).max(2100),
     monto: z.number().positive().max(10_000_000),
-    caja: z.enum(['CHICA', 'GRANDE']),
+    caja: z.enum(['CHICA', 'GRANDE', 'TURNO']),
     medio: z.string().trim().toUpperCase().max(20),
     nroOperacion: z.string().trim().toUpperCase().max(30).default(''),
     comprobante: z.string().max(1_500_000).startsWith('data:').nullable().default(null),
@@ -295,12 +307,12 @@ export async function rutasPagosCostos(app: FastifyInstance) {
     const p = z.object({ anio: z.coerce.number().int().min(2000).max(2100).optional(), mes: z.coerce.number().int().min(1).max(12).optional() }).safeParse(req.query);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Período inválido.'));
     const filas = await q<Record<string, unknown>>(`
-      SELECT g.codigo, g.concepto, k.codigo cif, g.fecha_operacion::text fecha, g.periodo_mes, g.periodo_anio, g.monto, g.caja, a.codigo apertura,
+      SELECT g.codigo, g.concepto, k.codigo cif, g.fecha_operacion::text fecha, g.periodo_mes, g.periodo_anio, g.monto, g.caja, coalesce(a.codigo, tc.codigo) apertura,
              g.medio_pago, g.nro_operacion, g.estado, g.motivo_anulacion, u.nombre usuario, g.creado_en::text creado_en,
              g.tipo_gasto, t.nombre tipo_gasto_nombre, g.doc_tipo, g.doc_serie, g.doc_numero, g.autorizado_por,
              CASE WHEN g.comprobante_id IS NULL THEN NULL ELSE '/comprobantes/' || g.comprobante_id END comprobante_url
       FROM core.pago_costo g JOIN core.usuario u ON u.id = g.usuario_id LEFT JOIN core.costo_indirecto k ON k.id = g.costo_indirecto_id
-      LEFT JOIN core.caja_apertura a ON a.id = g.apertura_id LEFT JOIN core.tipo_gasto t ON t.codigo = g.tipo_gasto
+      LEFT JOIN core.caja_apertura a ON a.id = g.apertura_id LEFT JOIN core.turno_caja tc ON tc.id = g.turno_id LEFT JOIN core.tipo_gasto t ON t.codigo = g.tipo_gasto
       WHERE ($1::int IS NULL OR g.periodo_anio = $1) AND ($2::int IS NULL OR g.periodo_mes = $2) AND ($3::uuid IS NULL OR g.usuario_id = $3)
       ORDER BY g.fecha_operacion DESC, g.creado_en DESC LIMIT 500`, [p.data.anio ?? null, p.data.mes ?? null, soloPropios]);
     return filas.map((f) => ({ codigo: f.codigo, concepto: f.concepto, cif: f.cif, fecha: f.fecha, periodoMes: f.periodo_mes, periodoAnio: f.periodo_anio,
@@ -310,13 +322,13 @@ export async function rutasPagosCostos(app: FastifyInstance) {
   });
 
   app.post('/pagos-costos', { preHandler: autenticar, bodyLimit: 2_000_000 }, async (req, reply) => {
-    // Quien solo registra gastos paga desde caja chica y debe indicar tipo, glosa y autorización.
+    // Quien solo registra gastos paga desde su caja y debe indicar tipo, glosa y autorización.
     const soloGastos = !req.usuario!.permisos.has('compras.pagar') && req.usuario!.permisos.has('gastos.registrar');
     if (!soloGastos && !exigir(req, reply, 'compras.pagar')) return;
     const p = PagoCosto.safeParse(req.body);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Pago inválido.'));
     const d = p.data;
-    if (soloGastos && d.caja !== 'CHICA') return reply.code(403).send(error(403, 'SIN_PERMISO', 'Los gastos se registran desde caja chica.'));
+    if (soloGastos && d.caja === 'GRANDE') return reply.code(403).send(error(403, 'SIN_PERMISO', 'Tus gastos salen de tu caja, no de Cuentas y bancos.'));
     if (soloGastos && (!d.tipoGasto || d.autorizadoPor.length < 2)) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Indica el tipo de gasto y quién lo autorizó.'));
     const clave = (req.headers['idempotency-key'] as string | undefined) ?? null;
     if (clave) {
@@ -329,17 +341,24 @@ export async function rutasPagosCostos(app: FastifyInstance) {
         const medio = await medioPago(c, d.medio, 'compras');
         if (d.tipoGasto && !(await c.query('SELECT 1 FROM core.tipo_gasto WHERE codigo = $1 AND activo', [d.tipoGasto])).rowCount) throw fallo(422, 'El tipo de gasto no existe o está inactivo.');
         exigirOperacion(medio, d.nroOperacion);
-        // Informe QA #02, caso 01: desde la caja chica se paga en efectivo o con un medio con n.° de operación (Yape, Plin, transferencia).
-        if (d.caja === 'CHICA' && !medio.caja_chica && !medio.requiere_operacion) throw fallo(422, `La caja chica no paga con ${medio.nombre.toLowerCase()}.`);
+        // Informe QA #02, caso 01: desde la caja se paga en efectivo o con un medio con n.° de operación (Yape, Plin, transferencia).
+        if (d.caja !== 'GRANDE' && !medio.caja_chica && !medio.requiere_operacion) throw fallo(422, `La caja no paga con ${medio.nombre.toLowerCase()}.`);
         let concepto = d.concepto;
         if (d.costoIndirectoId) {
           const k = (await c.query<{ concepto: string }>('SELECT concepto FROM core.costo_indirecto WHERE id = $1', [d.costoIndirectoId])).rows[0];
           if (!k) throw fallo(422, 'El costo indirecto no existe.');
           concepto = concepto || k.concepto;
         }
-        let aperturaId: string | null = null;
+        let aperturaId: string | null = null, turnoId: string | null = null;
         let cuenta: string | null = null;
-        if (d.caja === 'CHICA') {
+        if (d.caja === 'TURNO') {
+          const t = await turnoPara(c, req.usuario!);
+          turnoId = t.id;
+          if (medio.caja_chica) {
+            const hay = await efectivoTurno(c, t.id);
+            if (d.monto > hay + 0.005) throw fallo(422, `Tu caja (${t.codigo}) solo tiene S/ ${hay.toFixed(2)} en efectivo.`);
+          } else cuenta = cuentaDeSalida(d, medio);
+        } else if (d.caja === 'CHICA') {
           const a = await aperturaPara(c, req.usuario!, d.aperturaCodigo);
           aperturaId = a.id;
           if (medio.caja_chica) {
@@ -349,10 +368,12 @@ export async function rutasPagosCostos(app: FastifyInstance) {
         } else cuenta = cuentaDeSalida(d, medio);
         const cod = `PGC-${String(num((await c.query<{ n: string }>(`SELECT coalesce(max(substring(codigo from 5)::int), 0) + 1 n FROM core.pago_costo WHERE codigo ~ '^PGC-[0-9]+$'`)).rows[0].n)).padStart(6, '0')}`;
         const pago = (await c.query<{ id: string }>(`INSERT INTO core.pago_costo (codigo, costo_indirecto_id, concepto, fecha_operacion, periodo_mes, periodo_anio, monto, caja, apertura_id,
-            medio_pago, nro_operacion, comprobante_id, usuario_id, idempotency_key, tipo_gasto, doc_tipo, doc_serie, doc_numero, autorizado_por, cuenta_caja)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),$12,$13,$14,$15,$16,NULLIF($17,''),NULLIF($18,''),NULLIF($19,''),$20) RETURNING id`,
+            medio_pago, nro_operacion, comprobante_id, usuario_id, idempotency_key, tipo_gasto, doc_tipo, doc_serie, doc_numero, autorizado_por, cuenta_caja, turno_id)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),$12,$13,$14,$15,$16,NULLIF($17,''),NULLIF($18,''),NULLIF($19,''),$20,$21) RETURNING id`,
           [cod, d.costoIndirectoId, concepto, d.fechaOperacion, d.periodoMes, d.periodoAnio, d.monto.toFixed(2), d.caja, aperturaId, d.medio, d.nroOperacion,
-            comprobanteId, req.usuario!.id, clave, d.tipoGasto, d.docTipo, d.docSerie, d.docNumero, d.autorizadoPor, cuenta])).rows[0];
+            comprobanteId, req.usuario!.id, clave, d.tipoGasto, d.docTipo, d.docSerie, d.docNumero, d.autorizadoPor, cuenta, turnoId])).rows[0];
+        // En efectivo sale del cajón: egreso del turno, así entra a su arqueo y a su liquidación.
+        if (turnoId && !cuenta) await c.query("INSERT INTO core.turno_movimiento (turno_id, tipo, monto, concepto, usuario_id) VALUES ($1,'EGRESO',$2,$3,$4)", [turnoId, d.monto.toFixed(2), `Gasto ${cod} · ${concepto}`, req.usuario!.id]);
         if (cuenta) await moverCaja(c, { cuenta, monto: -d.monto, tipo: 'PAGO_COSTO', concepto: `Pago ${cod} · ${concepto}`, referencia: cod, origenId: pago.id, usuarioId: req.usuario!.id });
         return { codigo: cod, concepto };
       });
@@ -367,15 +388,23 @@ export async function rutasPagosCostos(app: FastifyInstance) {
     const { codigo } = req.params as { codigo: string };
     const p = z.object({ motivo: z.string().trim().min(5).max(300) }).safeParse(req.body);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Indica el motivo (mínimo 5 caracteres).'));
+    return responder(reply, 'PAGO_INVALIDO', async () => {
     const r = await tx(async (c) => {
-      const g = (await c.query<{ id: string }>(`UPDATE core.pago_costo SET estado = 'ANULADO', anulado_por = $2, anulado_en = now(), motivo_anulacion = $3
-        WHERE codigo = $1 AND estado = 'VIGENTE' RETURNING id`, [codigo, req.usuario!.id, p.data.motivo])).rows[0];
+      const g = (await c.query<{ id: string; turno_id: string | null; cuenta_caja: string | null; monto: string }>(`UPDATE core.pago_costo SET estado = 'ANULADO', anulado_por = $2, anulado_en = now(), motivo_anulacion = $3
+        WHERE codigo = $1 AND estado = 'VIGENTE' RETURNING id, turno_id, cuenta_caja, monto`, [codigo, req.usuario!.id, p.data.motivo])).rows[0];
       if (g) await anularMovimientos(c, g.id, req.usuario!.id, `Pago ${codigo} anulado: ${p.data.motivo}`);
+      // Gasto en efectivo de un turno: vuelve al cajón. Con el turno cerrado su arqueo ya se contó y se firmó.
+      if (g?.turno_id && !g.cuenta_caja) {
+        const t = (await c.query<{ codigo: string; estado: string }>('SELECT codigo, estado FROM core.turno_caja WHERE id = $1 FOR SHARE', [g.turno_id])).rows[0];
+        if (t.estado !== 'ABIERTO') throw fallo(409, `El turno ${t.codigo} ya se cerró con este gasto: reábrelo en Caja por turno para anularlo.`);
+        await c.query("INSERT INTO core.turno_movimiento (turno_id, tipo, monto, concepto, usuario_id) VALUES ($1,'INGRESO',$2,$3,$4)", [g.turno_id, g.monto, `Gasto ${codigo} anulado`, req.usuario!.id]);
+      }
       return g;
     });
     if (!r) return reply.code(409).send(error(409, 'PAGO_INVALIDO', 'El pago no existe o ya está anulado.'));
     await auditar({ ...actor(req), accion: 'PAGO_COSTO_ANULADO', entidad: 'pago_costo', entidadId: codigo, detalle: { motivo: p.data.motivo } });
     return { codigo, estado: 'ANULADO' };
+    });
   });
 }
 

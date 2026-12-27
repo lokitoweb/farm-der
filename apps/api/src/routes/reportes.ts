@@ -27,7 +27,7 @@ const Filtros = z.object({
   medida: z.enum(['soles', 'margen', 'unidades', 'utilidad', 'comparar']).optional(),
   top: z.coerce.number().int().min(1).max(100).optional(),
   // Flujo por medio de pago (informe del ing, 01/12/2026).
-  caja: z.enum(['CHICA', 'GRANDE']).optional(),
+  caja: z.enum(['CHICA', 'GRANDE', 'TURNO']).optional(),
   usuario: z.string().max(120).optional(),
   // Movimiento de cuenta (C-02): cuenta de caja grande.
   cuenta: z.string().trim().toUpperCase().max(20).optional(),
@@ -703,7 +703,7 @@ const REPORTES: Record<string, Reporte> = {
         WHERE (m.ts AT TIME ZONE 'America/Lima')::date BETWEEN $1::date AND $2::date
           AND ($3::text IS NULL OR m.caja = $3) AND ($4::text IS NULL OR m.usuario = $4)
         GROUP BY 1, 2, 3, 4, 5, 6, 7 ORDER BY 2, 1 LIMIT 3000`, [f.desde, f.hasta, f.caja ?? null, f.usuario ?? null]);
-      const lista = filas.map((r) => ({ fecha: r.fecha, medio: r.medio, caja: r.caja === 'CHICA' ? 'Caja chica' : 'Caja grande', tipo: r.tipo, documento: r.documento,
+      const lista = filas.map((r) => ({ fecha: r.fecha, medio: r.medio, caja: r.caja === 'CHICA' ? 'Caja chica' : r.caja === 'TURNO' ? 'Caja por turno' : 'Caja grande', tipo: r.tipo, documento: r.documento,
         detalle: r.detalle, usuario: r.usuario, ingreso: num(r.ingreso), egreso: num(r.egreso) }));
       // Totales por medio de pago: lo que entró, lo que salió y el saldo del periodo.
       const porMedio = [...lista.reduce((a, x) => { const t = a.get(x.medio) ?? { medio: x.medio, ingresos: 0, egresos: 0, movimientos: 0 };

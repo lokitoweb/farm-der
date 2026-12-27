@@ -61,7 +61,7 @@ export function SelectorOrigen({ valor, onChange, cajas, medios, medio, onMedio 
       <label className="field"><span className="field__label">Caja</span>
         <select className="field__input" value={valor.caja} onChange={(e) => cambiarCaja(e.target.value as 'CHICA' | 'GRANDE')}>
           <option value="GRANDE">Caja grande</option>
-          <option value="CHICA" disabled={!cajas.abiertas.length}>Caja chica{cajas.abiertas.length ? '' : ' (ninguna abierta)'}</option>
+          {cajas.abiertas.length > 0 && <option value="CHICA">Caja chica</option>}
         </select></label>
       {valor.caja === 'GRANDE' ? (<>
         <label className="field field--ancho"><span className="field__label">Paga con</span>

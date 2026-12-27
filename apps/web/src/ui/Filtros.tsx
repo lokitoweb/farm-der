@@ -64,7 +64,7 @@ export function BarraFiltros({ valor, onChange, campos = ['categoria', 'producto
         </label>)}
       {campos.includes('caja') && (
         <label className="filtros__campo"><span>Caja</span>
-          <select value={valor.caja ?? ''} onChange={(e) => set('caja', e.target.value)}><option value="">Todas</option><option value="CHICA">Caja chica</option><option value="GRANDE">Caja grande</option></select>
+          <select value={valor.caja ?? ''} onChange={(e) => set('caja', e.target.value)}><option value="">Todas</option><option value="TURNO">Caja por turno</option><option value="GRANDE">Caja grande</option><option value="CHICA">Caja chica</option></select>
         </label>)}
       {campos.includes('usuario') && (
         <label className="filtros__campo"><span>Usuario</span>
