@@ -3,6 +3,7 @@
 // Corre en una base propia y vacía: la de pruebas guarda eventos firmados con el fallo anterior, que no se reescriben.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { sql, sqlScript } from './_sql.mjs';
 
@@ -51,6 +52,21 @@ test('un evento modificado se detecta', async () => {
   manipular(`UPDATE audit.evento SET detalle = '{"x":1}' WHERE id = ${id}`);
   assert.deepEqual(await verificarCadena(), { ok: false, total: 11, roto: id });
   manipular(`UPDATE audit.evento SET detalle = '{}' WHERE id = ${id}`);
+});
+
+test('un evento firmado con el fallo anterior (fecha como {}) se muestra aparte y se sigue revisando lo demás', async () => {
+  const previo = sql('SELECT hash_actual FROM audit.cadena_estado'), t = '2026-12-22T18:48:23.758Z';
+  const hash = createHash('sha256').update(previo + JSON.stringify({ a: 'ANTIGUO', e: 'prueba', i: null, d: { creado: {}, nombre: 'Sede' }, t })).digest('hex');
+  manipular(`INSERT INTO audit.evento (accion, entidad, detalle, hash_anterior, hash_actual, ocurrido_en) VALUES ('ANTIGUO', 'prueba', '{"creado":"${t}","nombre":"Sede"}', '${previo}', '${hash}', '${t}'); UPDATE audit.cadena_estado SET hash_actual = '${hash}'`);
+  const id = Number(sql('SELECT max(id) FROM audit.evento'));
+  await evento('DESPUES', { a: 1 });
+  assert.deepEqual(await verificarCadena(), { ok: true, total: 13, antiguos: [id] });
+  manipular(`UPDATE audit.evento SET detalle = jsonb_set(detalle, '{nombre}', '"Otra"') WHERE id = ${id}`);
+  assert.deepEqual(await verificarCadena(), { ok: false, total: 13, roto: id }, 'cambiarle otro dato sí se detecta');
+  manipular(`UPDATE audit.evento SET detalle = jsonb_set(detalle, '{nombre}', '"Sede"') WHERE id = ${id}; UPDATE audit.evento SET detalle = '{"a":2}' WHERE accion = 'PRUEBA_DESPUES'`);
+  const r = await verificarCadena();
+  assert.ok(!r.ok && r.roto > id, 'una alteración posterior se detecta');
+  manipular(`DELETE FROM audit.evento WHERE id >= ${id}; UPDATE audit.cadena_estado SET hash_actual = '${previo}'`);
 });
 
 test('borrar los eventos finales, o todos, se detecta', async () => {

@@ -78,8 +78,18 @@ export async function auditar(ev: {
   }
 }
 
-/** Verifica la cadena completa. Devuelve el primer eslabón roto, si hay; `borrados`: faltan los eventos que seguían a `roto`. */
-export async function verificarCadena(): Promise<{ ok: boolean; total: number; roto?: number; borrados?: true }> {
+/** El detalle como lo firmaba el código anterior al 28/12/2026: cada fecha entraba al hash como un objeto vacío. */
+function fechasVacias(v: unknown): unknown {
+  if (typeof v === 'string') return /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(v) ? {} : v;
+  if (Array.isArray(v)) return v.map(fechasVacias);
+  return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fechasVacias(x)])) : v;
+}
+
+/**
+ * Verifica la cadena completa. Devuelve el primer eslabón roto, si hay; `borrados`: faltan los eventos que seguían a `roto`.
+ * `antiguos`: eventos que cuadran exacto con la firma anterior; están íntegros salvo las fechas de su detalle, que esa firma no cubría.
+ */
+export async function verificarCadena(): Promise<{ ok: boolean; total: number; roto?: number; borrados?: true; antiguos?: number[] }> {
   // Una sola consulta: un evento que entrara entre dos lecturas parecería una manipulación.
   // Parte de cadena_estado para notar también que borraron todos los eventos.
   const leidas = await q<{
@@ -91,22 +101,26 @@ export async function verificarCadena(): Promise<{ ok: boolean; total: number; r
   );
   const filas = leidas.filter((f) => f.id !== null);
 
+  const antiguos: number[] = [];
   let anterior = '';
   for (const [i, f] of filas.entries()) {
     // La marca de la migración 005 no lleva hash calculado: la cadena arranca en ella, y solo vale como primer evento.
     if (i === 0 && f.accion === 'CADENA_REINICIADA' && f.hash_anterior === '' && /^CORTE-\d+$/.test(f.hash_actual)) { anterior = f.hash_actual; continue; }
     if (f.hash_anterior !== anterior) return { ok: false, total: filas.length, roto: Number(f.id) };
-    const esperado = createHash('sha256')
-      .update(anterior + canonico({
-        accion: f.accion, entidad: f.entidad, entidadId: f.entidad_id,
-        detalle: JSON.parse(f.detalle), ocurridoEn: new Date(f.ocurrido_en).toISOString(),
+    const detalle = JSON.parse(f.detalle) as unknown;
+    const firma = (d: unknown) => createHash('sha256')
+      .update(f.hash_anterior + canonico({
+        accion: f.accion, entidad: f.entidad, entidadId: f.entidad_id, detalle: d, ocurridoEn: new Date(f.ocurrido_en).toISOString(),
       }))
       .digest('hex');
-    if (esperado !== f.hash_actual) return { ok: false, total: filas.length, roto: Number(f.id) };
+    if (firma(detalle) !== f.hash_actual) {
+      if (firma(fechasVacias(detalle)) !== f.hash_actual) return { ok: false, total: filas.length, roto: Number(f.id) };
+      antiguos.push(Number(f.id));
+    }
     anterior = f.hash_actual;
   }
   if ((leidas[0]?.final ?? '') !== anterior) return { ok: false, total: filas.length, roto: Number(filas.at(-1)?.id ?? 0), borrados: true };
-  return { ok: true, total: filas.length };
+  return { ok: true, total: filas.length, ...(antiguos.length ? { antiguos } : {}) };
 }
 
 export async function ultimoEvento(): Promise<{ accion: string; ocurridoEn: string } | null> {
