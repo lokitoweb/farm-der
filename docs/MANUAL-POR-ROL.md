@@ -47,8 +47,13 @@ Comprobantes y su estado SUNAT (reenvío de pendientes o rechazados), libro de v
 (F-14) y **conciliación bancaria** (Finanzas → Conciliación): importa el extracto, revisa lo pendiente y concilia a mano.
 
 ## Administrador
-Empresas y agencias, usuarios y su rol por agencia, roles y permisos, parámetros (umbral de boleta, descuento
-máximo, vigencias), Configuración (marca, correo, SUNAT, RENIEC/SUNAT, plantillas de WhatsApp) y migración de datos.
+Agencias con sus cajas y series, usuarios y su rol por agencia, parámetros (IGV, umbral de boleta, descuento máximo,
+vigencias), maestros, migración de datos, auditoría y toda la operación.
+
+## Superadministrador
+Todo lo anterior y, solo él, lo técnico: Empresas, Roles y permisos, Configuración (marca, correo, SUNAT, RENIEC,
+plantillas de WhatsApp, app móvil) y cuántas cajas puede tener cada agencia. Su usuario se crea o se recupera en el servidor
+con `dist/db/superadmin.js` (docs/17-DESPLIEGUE.md).
 
 ## Modo de pruebas
 Para capacitar sin tocar la operación real, crea una **empresa de pruebas** (Configuración → Empresas): tiene su

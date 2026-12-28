@@ -611,8 +611,8 @@ async function main() {
       ('agencias.consolidado', 'Gerencia', 'Reportes consolidados de todas las agencias')
       ON CONFLICT (id) DO NOTHING`);
     await c.query(`INSERT INTO core.rol_permiso (rol_id, permiso_id)
-      SELECT r, p FROM unnest(ARRAY['SUPERADMIN','ADMINISTRADOR']) r, unnest(ARRAY['empresas.gestionar','agencias.gestionar','agencias.consolidado']) p
-      UNION SELECT 'SUPERADMIN', 'cajas.limite'
+      SELECT r, p FROM unnest(ARRAY['SUPERADMIN','ADMINISTRADOR']) r, unnest(ARRAY['agencias.gestionar','agencias.consolidado']) p
+      UNION SELECT 'SUPERADMIN', unnest(ARRAY['empresas.gestionar','cajas.limite'])
       ON CONFLICT DO NOTHING`);
     // Maestros de farmacia (migración 091).
     await c.query(`INSERT INTO core.permiso (id, grupo, descripcion) VALUES
