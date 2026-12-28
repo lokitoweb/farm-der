@@ -5,6 +5,7 @@ import { Encabezado, Insignia, Tarjeta, TarjetaTitulo, Boton } from '@/ui/primit
 import { Tabla, type Columna } from '@/ui/Tabla';
 import { Icon } from '@/ui/icons';
 import { fechaHora } from '@/core/format';
+import { confirmar } from '@/ui/Confirmar';
 import { Dialogo } from '@/ui/Dialogo';
 import type { Usuario } from '@/core/types';
 import { AgenciasUsuario } from './AgenciasUsuario';
@@ -73,6 +74,7 @@ export function Usuarios() {
 
   const cambiarEstado = async (u: Usuario) => {
     const nuevoEstado = u.estado === 'ACTIVO' ? 'BLOQUEADO' : 'ACTIVO';
+    if (nuevoEstado === 'BLOQUEADO' && !(await confirmar(`¿Bloquear a ${u.nombre}? Se cierran sus sesiones y no podrá entrar hasta que lo reactives.`, { titulo: 'Bloquear usuario', aceptar: 'Bloquear', peligro: true }))) return;
     setError(null);
     try {
       await api(`/usuarios/${u.id}/estado`, { method: 'PATCH', body: { estado: nuevoEstado } });

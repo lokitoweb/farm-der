@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { VerComprobante } from '@/ui/VerComprobante';
 import { useApp } from '@/core/app-state';
+import { imprimirSolo } from '@/core/exportar';
 import { fechaLarga, money } from '@/core/format';
 import { Dialogo } from '@/ui/Dialogo';
 import { Boton, Insignia } from '@/ui/primitives';
@@ -17,14 +18,6 @@ export interface PagoEstado { id: string; estado: 'VIGENTE' | 'ANULADO'; motivoA
 /** 2026-11-05 → 05/11/2026 (las fechas llegan como texto de Postgres, sin hora: no pasan por Date para no correr el día). */
 const dma = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
 const suma = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
-
-/** Imprime solo el estado de cuenta (el resto de la pantalla se oculta con html.imprime-dialogo). */
-function imprimir() {
-  const html = document.documentElement;
-  html.classList.add('imprime-dialogo');
-  window.addEventListener('afterprint', () => html.classList.remove('imprime-dialogo'), { once: true });
-  window.print();
-}
 
 /** onAnular: solo para quien tiene cobranza.anular; anula el recibo completo (o el cobro suelto) con motivo. */
 export function DialogoEstadoCuenta({ estado, onCerrar, onAnular }: { estado: EstadoCuenta | null; onCerrar: () => void; onAnular?: (p: PagoEstado, motivo: string) => Promise<void> }) {
@@ -47,8 +40,8 @@ export function DialogoEstadoCuenta({ estado, onCerrar, onAnular }: { estado: Es
 
   return (
     <Dialogo abierto titulo="Estado de cuenta" descripcion={`${c.nombre} · ${c.documento}`} onCerrar={onCerrar}
-      acciones={<><Boton icono="report" onClick={imprimir}>Imprimir / PDF</Boton><Boton variant="primary" onClick={onCerrar}>Cerrar</Boton></>}>
-      <div className="edc">
+      acciones={<><Boton icono="report" onClick={() => imprimirSolo('estado-cuenta', `Estado-de-cuenta-${c.documento}`)}>Imprimir / PDF</Boton><Boton variant="primary" onClick={onCerrar}>Cerrar</Boton></>}>
+      <div id="estado-cuenta" className="edc">
         <header className="edc__membrete">
           <div>
             <strong className="edc__empresa">{n.nombre}</strong>

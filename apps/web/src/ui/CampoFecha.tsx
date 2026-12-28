@@ -4,6 +4,9 @@ import { Icon } from './icons';
 import { deIso, dmy, iso, Mes } from './Calendario';
 import { useFlotante } from './useFlotante';
 
+/** Alto del panel: si no entra ni debajo ni encima del campo, se corre lo justo para verse completo. */
+const ALTO = 330;
+
 /** "16122026", "16/12/2026" o "16-12-26" → "2026-12-16"; null si no es una fecha real. */
 function leer(t: string): string | null {
   const m = t.trim().match(/^(\d{1,2})\D?(\d{1,2})\D?(\d{2}|\d{4})$/);
@@ -23,7 +26,7 @@ export function CampoFecha({ value, onChange, min, max, required, 'aria-label': 
   const [texto, setTexto] = useState<string | null>(null); // null = mostrar el valor
   const [abierto, setAbierto] = useState(false);
   const [mes, setMes] = useState(() => { const d = value ? deIso(value) : new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
-  const { caja, capa, pos } = useFlotante(abierto, () => setAbierto(false), 330);
+  const { caja, capa, pos } = useFlotante(abierto, () => setAbierto(false), ALTO);
 
   const abrir = () => { const d = value ? deIso(value) : new Date(); setMes(new Date(d.getFullYear(), d.getMonth(), 1)); setAbierto(true); };
   const elegir = (s: string) => { onChange(s); setTexto(null); setAbierto(false); caja.current?.querySelector('input')?.focus(); };
@@ -53,7 +56,7 @@ export function CampoFecha({ value, onChange, min, max, required, 'aria-label': 
       <button type="button" className="campofecha__boton" tabIndex={-1} aria-label="Abrir calendario" title="Calendario (F4)"
         onClick={() => (abierto ? setAbierto(false) : abrir())}><Icon name="calendar" size={15} /></button>
       {abierto && pos && createPortal(
-        <div ref={capa} className={`campofecha__panel ${pos.arriba ? 'campofecha__panel--arriba' : ''}`} style={{ left: Math.min(pos.left, window.innerWidth - 290), top: pos.top }} role="dialog" aria-label="Calendario">
+        <div ref={capa} className={`campofecha__panel ${pos.arriba ? 'campofecha__panel--arriba' : ''}`} style={{ left: Math.min(pos.left, window.innerWidth - 290), top: pos.arriba ? Math.max(pos.top, ALTO + 8) : Math.max(8, Math.min(pos.top, window.innerHeight - ALTO - 8)) }} role="dialog" aria-label="Calendario">
           <Mes mes={mes} onMes={setMes} onElegir={elegir} min={min} max={max} clase={(s) => (s === value ? 'is-borde' : '')} />
           <div className="campofecha__pie">
             <button type="button" onClick={() => elegir(iso(new Date()))} disabled={(!!min && iso(new Date()) < min) || (!!max && iso(new Date()) > max)}>Hoy</button>

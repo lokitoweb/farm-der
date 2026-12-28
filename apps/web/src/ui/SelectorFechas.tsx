@@ -21,6 +21,9 @@ function atajos(): Array<[string, Rango]> {
   ];
 }
 
+/** Al abrir, la página se desplaza lo justo para que el panel se vea completo, con su botón «Aplicar». */
+const aLaVista = (e: HTMLDivElement | null) => e?.scrollIntoView({ block: 'nearest' });
+
 export function etiquetaRango(r: Rango): string {
   return atajos().find(([, x]) => x.desde === r.desde && x.hasta === r.hasta)?.[0] ?? 'Personalizado';
 }
@@ -56,7 +59,7 @@ export function SelectorFechas({ valor, onChange }: { valor: Rango; onChange: (r
       </button>
       {abierto && (
         <>
-          <div className="fechas__panel" role="dialog" aria-label="Elegir rango de fechas">
+          <div className="fechas__panel" ref={aLaVista} role="dialog" aria-label="Elegir rango de fechas">
             <div className="fechas__atajos">
               <p>Accesos rápidos</p>
               {atajos().map(([t, r]) => (

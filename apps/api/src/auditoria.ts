@@ -44,6 +44,8 @@ export async function auditar(ev: {
   const ocurridoEn = new Date().toISOString();
 
   try {
+    // Se firma lo mismo que se guarda: en la base una fecha queda como texto; firmada como objeto, el hash no cuadraba.
+    const detalle = JSON.parse(JSON.stringify(ev.detalle ?? {})) as unknown;
     await tx(async (c) => {
       await c.query('SELECT pg_advisory_xact_lock($1)', [LLAVE_CADENA]);
 
@@ -54,7 +56,7 @@ export async function auditar(ev: {
       const hashActual = createHash('sha256')
         .update(previo + canonico({
           accion: ev.accion, entidad: ev.entidad, entidadId: ev.entidadId ?? null,
-          detalle: ev.detalle ?? {}, ocurridoEn,
+          detalle, ocurridoEn,
         }))
         .digest('hex');
 
@@ -64,7 +66,7 @@ export async function auditar(ev: {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)`,
         [
           ev.actorId ?? null, ev.actor ?? '', ev.rol ?? '', ev.accion, ev.entidad,
-          ev.entidadId ?? null, JSON.stringify(ev.detalle ?? {}), ev.ip ?? null,
+          ev.entidadId ?? null, JSON.stringify(detalle), ev.ip ?? null,
           previo, hashActual, ocurridoEn,
         ],
       );
@@ -76,18 +78,23 @@ export async function auditar(ev: {
   }
 }
 
-/** Verifica la cadena completa. Devuelve el primer eslabón roto, si hay. */
-export async function verificarCadena(): Promise<{ ok: boolean; total: number; roto?: number }> {
-  const filas = await q<{
+/** Verifica la cadena completa. Devuelve el primer eslabón roto, si hay; `borrados`: faltan los eventos que seguían a `roto`. */
+export async function verificarCadena(): Promise<{ ok: boolean; total: number; roto?: number; borrados?: true }> {
+  // Una sola consulta: un evento que entrara entre dos lecturas parecería una manipulación.
+  // Parte de cadena_estado para notar también que borraron todos los eventos.
+  const leidas = await q<{
     id: string; hash_anterior: string; hash_actual: string;
-    detalle: string; accion: string; entidad: string; entidad_id: string | null; ocurrido_en: string;
+    detalle: string; accion: string; entidad: string; entidad_id: string | null; ocurrido_en: string; final: string;
   }>(
-    `SELECT id, hash_anterior, hash_actual, detalle::text, accion, entidad, entidad_id, ocurrido_en
-     FROM audit.evento ORDER BY id`,
+    `SELECT e.id, e.hash_anterior, e.hash_actual, e.detalle::text, e.accion, e.entidad, e.entidad_id, e.ocurrido_en, s.hash_actual AS final
+     FROM audit.cadena_estado s LEFT JOIN audit.evento e ON true WHERE s.id = 1 ORDER BY e.id`,
   );
+  const filas = leidas.filter((f) => f.id !== null);
 
   let anterior = '';
-  for (const f of filas) {
+  for (const [i, f] of filas.entries()) {
+    // La marca de la migración 005 no lleva hash calculado: la cadena arranca en ella, y solo vale como primer evento.
+    if (i === 0 && f.accion === 'CADENA_REINICIADA' && f.hash_anterior === '' && /^CORTE-\d+$/.test(f.hash_actual)) { anterior = f.hash_actual; continue; }
     if (f.hash_anterior !== anterior) return { ok: false, total: filas.length, roto: Number(f.id) };
     const esperado = createHash('sha256')
       .update(anterior + canonico({
@@ -98,6 +105,7 @@ export async function verificarCadena(): Promise<{ ok: boolean; total: number; r
     if (esperado !== f.hash_actual) return { ok: false, total: filas.length, roto: Number(f.id) };
     anterior = f.hash_actual;
   }
+  if ((leidas[0]?.final ?? '') !== anterior) return { ok: false, total: filas.length, roto: Number(filas.at(-1)?.id ?? 0), borrados: true };
   return { ok: true, total: filas.length };
 }
 

@@ -390,6 +390,6 @@ export async function rutasAdmin(app: FastifyInstance) {
     if (!exigir(req, reply, 'auditoria.ver')) return;
     const r = await verificarCadena();
     const ultimo = await ultimoEvento();
-    return reply.code(r.ok ? 200 : 409).send({ ...r, ultimo });
+    return reply.send({ ...r, ultimo }); // 200 también si está alterada: con 409 la pantalla solo mostraba «Error 409»
   });
 }

@@ -495,33 +495,31 @@ export async function rutasAuth(app: FastifyInstance) {
     }
   });
 
-  app.post('/auth/recuperar', { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (req, reply) => {
-    const p = z.object({ identificador: z.string().trim().min(3).max(160) }).safeParse(req.body);
-    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Escribe tu usuario o correo.'));
-    const id = p.data.identificador.toLowerCase();
+  async function enviarCodigo(id: string, ip: string): Promise<void> {
     const u = await uno<{ id: string; nombre: string; email: string }>(
       `SELECT id, nombre, email FROM core.usuario
        WHERE (lower(usuario) = $1 OR lower(email) = $1) AND estado = 'ACTIVO' AND email <> '' AND eliminado_en IS NULL LIMIT 1`, [id]);
-    if (u) {
-      // Máximo 3 códigos por hora por cuenta: evita usar el sistema para inundar un correo.
-      const recientes = await uno<{ n: string }>("SELECT count(*) n FROM core.recuperacion WHERE usuario_id = $1 AND creado_en > now() - interval '1 hour'", [u.id]);
-      if (Number(recientes?.n ?? 0) < 3) {
-        const codigo = String(randomInt(0, 1_000_000)).padStart(6, '0');
-        await tx(async (c) => {
-          await c.query('UPDATE core.recuperacion SET usado_en = now() WHERE usuario_id = $1 AND usado_en IS NULL', [u.id]);
-          await c.query("INSERT INTO core.recuperacion (usuario_id, codigo_hash, expira_en) VALUES ($1, $2, now() + interval '15 minutes')", [u.id, sha256(codigo)]);
-        });
-        try {
-          await enviarCorreo(u.email, 'Código para restablecer tu contraseña',
-            [`Hola ${u.nombre.split(' ')[0]}:`, 'Usa este código para crear una contraseña nueva. Vence en 15 minutos y sirve una sola vez.'], codigo);
-          await auditar({ actorId: u.id, actor: u.nombre, rol: '', accion: 'RECUPERACION_SOLICITADA', entidad: 'usuario', entidadId: u.id, ip: req.ip });
-        } catch (e) {
-          req.log.error({ err: e }, 'no se pudo enviar el correo de recuperación');
-          // Sin correo configurado sí se avisa: es un problema del sistema, no revela la cuenta.
-          if (!(await correoDisponible())) return reply.code(503).send(error(503, 'CORREO_NO_CONFIGURADO', 'La recuperación por correo no está disponible. Contacta al administrador.'));
-        }
-      }
-    }
+    if (!u) return;
+    // Máximo 3 códigos por hora por cuenta: evita usar el sistema para inundar un correo.
+    const recientes = await uno<{ n: string }>("SELECT count(*) n FROM core.recuperacion WHERE usuario_id = $1 AND creado_en > now() - interval '1 hour'", [u.id]);
+    if (Number(recientes?.n ?? 0) >= 3) return;
+    const codigo = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await tx(async (c) => {
+      await c.query('UPDATE core.recuperacion SET usado_en = now() WHERE usuario_id = $1 AND usado_en IS NULL', [u.id]);
+      await c.query("INSERT INTO core.recuperacion (usuario_id, codigo_hash, expira_en) VALUES ($1, $2, now() + interval '15 minutes')", [u.id, sha256(codigo)]);
+    });
+    await enviarCorreo(u.email, 'Código para restablecer tu contraseña',
+      [`Hola ${u.nombre.split(' ')[0]}:`, 'Usa este código para crear una contraseña nueva. Vence en 15 minutos y sirve una sola vez.'], codigo);
+    await auditar({ actorId: u.id, actor: u.nombre, rol: '', accion: 'RECUPERACION_SOLICITADA', entidad: 'usuario', entidadId: u.id, ip });
+  }
+
+  app.post('/auth/recuperar', { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (req, reply) => {
+    const p = z.object({ identificador: z.string().trim().min(3).max(160) }).safeParse(req.body);
+    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Escribe tu usuario o correo.'));
+    // Igual para todos: es un problema del sistema, no dice si la cuenta existe.
+    if (!(await correoDisponible())) return reply.code(503).send(error(503, 'CORREO_NO_CONFIGURADO', 'La recuperación por correo no está disponible. Contacta al administrador.'));
+    // Buscar la cuenta y enviar el correo van en segundo plano: si la respuesta tardara más cuando existe, se podría averiguar qué cuentas hay.
+    void enviarCodigo(p.data.identificador.toLowerCase(), req.ip).catch((e) => req.log.error({ err: e }, 'no se pudo enviar el correo de recuperación'));
     return { ok: true, mensaje: MSG_RECUPERAR };
   });
 

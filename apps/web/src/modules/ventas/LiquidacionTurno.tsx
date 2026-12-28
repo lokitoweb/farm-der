@@ -46,7 +46,7 @@ export function LiquidacionTurno({ id, onCerrar, onReabierto }: { id: string; on
     const r = await api<{ numero: number; copia: boolean; usuario: string }>(`/caja/turnos/${id}/imprimir`, { method: 'POST', body: {} });
     flushSync(() => setPapel({ ...r, ancho }));
     const hoja = document.createElement('style');
-    hoja.textContent = ancho === 'A4' ? '@page{size:A4;margin:12mm}' : '@page{size:80mm auto;margin:3mm}';
+    hoja.textContent = ancho === 'A4' ? '@page{size:A4;margin:12mm}' : '@page{size:80mm 297mm;margin:3mm}';
     document.head.append(hoja);
     window.addEventListener('afterprint', () => hoja.remove(), { once: true });
     imprimirSolo('liquidacion-turno', `Liquidacion-${d!.codigo}${r.copia ? '-COPIA' : ''}`);

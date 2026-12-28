@@ -5,7 +5,7 @@ import rateLimit from '@fastify/rate-limit';
 import cookie from '@fastify/cookie';
 import { AsyncResource } from 'node:async_hooks';
 import { gzip } from 'node:zlib';
-import { pool, q, abrirContexto, enBase, cerrarPools } from './db.js';
+import { pool, q, abrirContexto, enBase, cerrarPools, baseNoDisponible } from './db.js';
 import { listarEmpresas, entrarEmpresa, idEmpresaValido, COOKIE_EMPRESA } from './empresas.js';
 import { rutasEmpresas } from './routes/empresas.js';
 import { rutasClinica } from './routes/clinica.js';
@@ -144,11 +144,12 @@ export async function construir() {
       req.log.error({ err }, 'error no controlado');
       detalle = 'Ocurrió un error inesperado. Intenta nuevamente.';
       codigo = 'ERROR_INTERNO';
+      if (baseNoDisponible(err)) { status = 503; codigo = 'OCUPADO'; detalle = 'El sistema está ocupado en este momento. Espera unos segundos y vuelve a intentar.'; }
     }
 
     reply.code(status).send({
       type: 'about:blank',
-      title: status >= 500 ? 'Error interno' : detalle,
+      title: status === 503 ? 'Sistema ocupado' : status >= 500 ? 'Error interno' : detalle,
       status,
       codigo,
       detail: detalle,

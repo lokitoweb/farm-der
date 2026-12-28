@@ -1,5 +1,9 @@
 # Base de datos de desarrollo para Dermofarm.
 # Uso:  docker compose -f infra/compose/docker-compose.dev.yml up -d
+# Nombre propio: sin él Docker usa el de la carpeta ("compose") y otro proyecto puede reemplazar este contenedor.
+# No es "dermofarm": ese lo usa docker-compose.prod.yml.
+name: dermofarm-dev
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -33,4 +37,8 @@ services:
       - log_min_duration_statement=200
 
 volumes:
+  # El volumen con los datos de siempre (nació con el nombre de proyecto "compose"). external: Docker nunca crea uno vacío
+  # en su lugar ni lo borra con `down -v`. En una computadora nueva: docker volume create compose_dermofarm_pgdata
   dermofarm_pgdata:
+    name: compose_dermofarm_pgdata
+    external: true

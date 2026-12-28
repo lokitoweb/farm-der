@@ -120,6 +120,12 @@ export async function tx<T>(fn: (c: Cliente) => Promise<T>): Promise<T> {
   }
 }
 
+/** La base no atendió (caída, reiniciando, llena o sin responder): el pedido está bien y reintentar sirve. */
+export function baseNoDisponible(e: { code?: string; message?: string }): boolean {
+  return /^(ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE|53300|57P0[1-3]|08\w{3})$/.test(e.code ?? '')
+    || /timeout exceeded when trying to connect|Connection terminated|connection error and is not queryable/.test(e.message ?? '');
+}
+
 /** numeric de PostgreSQL llega como string: se convierte solo en la frontera de la API. */
 export function num(v: unknown): number {
   if (v === null || v === undefined) return 0;

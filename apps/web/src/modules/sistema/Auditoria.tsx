@@ -5,7 +5,7 @@ import { Dialogo } from '@/ui/Dialogo';
 import { CampoFecha } from '@/ui/CampoFecha';
 
 interface Evento { id: number; actor: string; rol: string; accion: string; entidad: string; entidadId: string | null; detalle: unknown; creadoEn: string }
-interface Verificacion { ok: boolean; total: number; roto?: number }
+interface Verificacion { ok: boolean; total: number; roto?: number; borrados?: true }
 
 const tono = (a: string) => /ELIMIN|BLOQUE|REUSO|FALL|ANUL/.test(a) ? 'danger' : /CLAVE|MFA|ROL|CONFIG|PARAMETRO|PRECIO/.test(a) ? 'warn' : 'neutral';
 
@@ -43,7 +43,7 @@ export function Auditoria() {
         <div className={`aviso aviso--${verif.ok ? 'ok' : 'danger'}`} role="status">
           <span className="aviso__icono">{verif.ok ? '✓' : '!'}</span>
           <div><strong>{verif.ok ? 'Cadena íntegra' : 'Cadena alterada'}</strong>
-            <p>{verif.ok ? `${verif.total} eventos verificados: ninguno fue modificado.` : `El evento ${verif.roto} no coincide con su hash.`}</p></div>
+            <p>{verif.ok ? `${verif.total} eventos verificados: ninguno fue modificado.` : verif.borrados ? `Faltan los eventos que seguían al ${verif.roto}: fueron borrados.` : `El evento ${verif.roto} no coincide con su hash.`}</p></div>
         </div>
       )}
       <Tarjeta padding="none">

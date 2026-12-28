@@ -9,7 +9,7 @@
     "setup": "pnpm tokens && pnpm --filter @dermofarm/api build && pnpm db:up && pnpm db:migrate && pnpm db:seed",
     "tokens": "pnpm --filter @dermofarm/tokens build",
 
-    "db:up": "docker compose --env-file .env -f infra/compose/docker-compose.dev.yml up -d --wait",
+    "db:up": "docker volume create compose_dermofarm_pgdata && docker compose --env-file .env -f infra/compose/docker-compose.dev.yml up -d --wait",
     "db:down": "docker compose --env-file .env -f infra/compose/docker-compose.dev.yml down",
     "db:reset": "pnpm db:seed",
     "db:migrate": "pnpm --filter @dermofarm/api migrate",
