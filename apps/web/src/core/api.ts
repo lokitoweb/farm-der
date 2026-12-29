@@ -43,6 +43,8 @@ export const urlApi = (ruta: string) => BASE + ruta;
 
 export interface ConfigPublica {
   marca: { nombreApp: string; colorPrimario: string; colorAcento: string; colorTarjeta?: string; logoId: string | null; iconoId: string | null; fondosIngreso?: string[]; fondoSegundos?: number };
+  ingreso?: { titulo?: string; bienvenida?: string; subtitulo?: string; mascota?: boolean; pasos?: string[]; beneficios?: Array<{ titulo: string; texto: string }> };
+  desarrollador?: { etiqueta: string; nombre: string; url: string; logoId: string | null; enIngreso: boolean; enMenu: boolean } | null;
   movil: { versionActual: string; versionMinima: string };
   legal: { urlPrivacidad: string; urlTerminos: string; correoSoporte: string };
   negocio: { nombre: string; ruc: string; direccion: string; telefono: string; whatsapp: string; email: string; representante: string; claim: string };

@@ -37,6 +37,17 @@ test('configuración: pública sin secretos, admin enmascarado, validación', as
   assert.equal((await api(sa, 'PUT', '/sistema/config/marca', { ...marca, fondosIngreso: Array(9).fill(fondo) })).s, 422);
   assert.equal((await api(sa, 'PUT', '/sistema/config/marca', marca)).s, 200);
 
+  // Textos del ingreso y crédito del desarrollador: editables; el crédito apagado no sale y su enlace solo puede ser https.
+  const { ingreso, desarrollador } = (await api(sa, 'GET', '/sistema/config')).b;
+  const credito = { ...desarrollador, mostrar: true, nombre: 'Prueba SAC', url: 'https://example.com' };
+  assert.equal((await api(sa, 'PUT', '/sistema/config/ingreso', { ...ingreso, titulo: 'Otro mensaje' })).s, 200);
+  assert.equal((await api(sa, 'PUT', '/sistema/config/desarrollador', credito)).s, 200);
+  const editada = (await api(null, 'GET', '/config/publica')).b;
+  assert.deepEqual([editada.ingreso.titulo, editada.desarrollador.nombre, editada.desarrollador.url], ['Otro mensaje', 'Prueba SAC', 'https://example.com']);
+  assert.equal((await api(sa, 'PUT', '/sistema/config/desarrollador', { ...credito, url: 'javascript:alert(1)' })).s, 422);
+  assert.equal((await api(sa, 'PUT', '/sistema/config/desarrollador', { ...credito, mostrar: false })).s, 200);
+  assert.equal((await api(null, 'GET', '/config/publica')).b.desarrollador, null);
+
   const wh = await api(sa, 'PUT', '/sistema/config/webhook', { habilitado: false, url: 'https://example.com/hook', secreto: 'abc123', eventos: ['venta.creada'] });
   assert.equal(wh.s, 200);
   assert.equal(wh.b.secreto, '••••••••', 'el secreto nunca vuelve al navegador');

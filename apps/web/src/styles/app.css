@@ -1759,8 +1759,8 @@ html[data-menu="claro"] .navitem.is-active { background: color-mix(in srgb, var(
 .ingreso {
   --ing-fondo: color-mix(in srgb, var(--dm-primario) 30%, #030B14);
   position: relative; isolation: isolate; height: 100dvh; overflow-y: auto; /* si no entra, se desplaza dentro: la página nunca */
-  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, 440px); align-items: center;
-  gap: clamp(28px, 5vw, 96px); padding: clamp(24px, 4vh, 48px) clamp(20px, 6vw, 112px);
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, 440px); grid-template-rows: auto auto; align-items: stretch; align-content: safe center;
+  gap: clamp(20px, 3.4vh, 32px) clamp(28px, 5vw, 96px); padding: clamp(24px, 4vh, 48px) clamp(20px, 6vw, 112px);
   color: #EAF3FB; background: var(--ing-fondo);
 }
 /* Aurora: tres luces de la marca que se desplazan despacio. */
@@ -1781,33 +1781,19 @@ html[data-menu="claro"] .navitem.is-active { background: color-mix(in srgb, var(
 @keyframes ingreso-aurora { from { transform: translate3d(0, 0, 0) rotate(0deg); } to { transform: translate3d(4%, -3%, 0) rotate(8deg); } }
 
 /* ---- Lado de la marca ---- */
-.ingreso__marca { --px: 0; --py: 0; position: relative; display: flex; flex-direction: column; gap: 28px; min-height: min(640px, calc(100dvh - 96px)); justify-content: space-between; }
+.ingreso__marca { --px: 0; --py: 0; position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; min-width: 0; }
 .ingreso__marca .fondos-ingreso { position: fixed; inset: 0; z-index: -3; opacity: .28; }
 .ingreso__moleculas { position: fixed; inset: -10%; width: 120%; height: 120%; z-index: -1; color: rgba(255, 255, 255, .045); pointer-events: none;
   transform: translate(calc(var(--px) * -18px), calc(var(--py) * -18px)); transition: transform .4s ease-out; }
-.ingreso__halo { display: none; }
-.ingreso__flota { position: absolute; z-index: 0; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 8px; pointer-events: none;
-  color: #DDEEFB; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .14); backdrop-filter: blur(8px);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, .25);
-  transform: translate(calc(var(--px) * var(--prof, 30px)), calc(var(--py) * var(--prof, 30px))); transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
-.ingreso__flota svg { width: 24px; height: 24px; animation: ingreso-flotar 7s ease-in-out infinite; }
-.ingreso__flota--f1 { top: 2%; right: 4%; --prof: 40px; }
-.ingreso__flota--f2 { top: 44%; right: -2%; --prof: 24px; }
-.ingreso__flota--f3 { bottom: 6%; right: 18%; --prof: 34px; width: 46px; height: 46px; }
-.ingreso__flota--f4, .ingreso__flota--f5, .ingreso__flota--f6 { display: none; }
-.ingreso__flota--f2 svg { animation-delay: -2s; } .ingreso__flota--f3 svg { animation-delay: -4s; }
-
-.ingreso__eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 999px; font-size: .6875rem; font-weight: 600;
-  letter-spacing: .16em; text-transform: uppercase; color: #CFE6F8; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); backdrop-filter: blur(6px); }
-.ingreso__eyebrow::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #3EE0B0; box-shadow: 0 0 0 4px rgba(62, 224, 176, .2); }
-
-.ingreso__hero { max-width: 600px; display: flex; flex-direction: column; gap: 22px; animation: ingreso-subir .8s cubic-bezier(.2, .8, .2, 1) both; }
-.ingreso__wordmark { display: flex; flex-direction: column; gap: 10px; }
-.ingreso__wordmark span { font-size: clamp(2.8rem, 5.2vw, 4.4rem); font-weight: 800; letter-spacing: -.045em; line-height: .95;
-  background: linear-gradient(100deg, #FFFFFF 10%, #CFE6F8 45%, color-mix(in srgb, var(--dm-acento) 70%, #fff) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.ingreso__wordmark small { font-size: .75rem; letter-spacing: .32em; text-transform: uppercase; color: #A9D3F2; font-weight: 600; }
-.ingreso__logo { max-width: 280px; max-height: 100px; object-fit: contain; filter: drop-shadow(0 8px 24px rgba(0, 0, 0, .3)); }
-.ingreso__hero h2 { font-size: clamp(1.2rem, 1.9vw, 1.6rem); font-weight: 500; line-height: 1.4; color: #E3EFF9; letter-spacing: -.015em; max-width: 30ch; }
+/* Mensaje arriba, a la altura de la tarjeta; la mascota a su lado, sobre un halo. */
+.ingreso__escena { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; min-height: 0; }
+.ingreso__hero { display: flex; flex-direction: column; gap: 24px; animation: ingreso-subir .8s cubic-bezier(.2, .8, .2, 1) both; }
+.ingreso__hero h2 { margin: 0; font-size: clamp(1.7rem, 2.75vw, 2.75rem); font-weight: 700; line-height: 1.14; letter-spacing: -.035em; text-wrap: balance; color: #FFFFFF; }
+.ingreso__mascota { align-self: center; width: clamp(190px, 20vw, 300px); animation: ingreso-subir .9s .15s cubic-bezier(.2, .8, .2, 1) both; }
+.ingreso__mascota .arranque__masc { display: block; width: 100%; }
+.ingreso__mascota .m-ojos { translate: calc(var(--px) * 9px) calc(var(--py) * 7px); transition: translate .2s ease-out; }
+.ingreso__mascota .m-parpado { transition: opacity .15s; }
+.ingreso__mascota.is-dormida .m-parpado { opacity: 1; animation: none; }
 
 .ingreso__flujo { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
 .ingreso__flujo li { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 6px; border-radius: 999px; font-size: .78rem; font-weight: 600;
@@ -1825,12 +1811,19 @@ html[data-menu="claro"] .navitem.is-active { background: color-mix(in srgb, var(
   background: linear-gradient(140deg, var(--dm-primario), color-mix(in srgb, var(--dm-acento) 80%, #fff)); box-shadow: 0 8px 18px color-mix(in srgb, var(--dm-primario) 40%, transparent); }
 .ingreso__beneficios b { font-size: .875rem; font-weight: 650; color: #FFFFFF; }
 .ingreso__beneficios small { font-size: .75rem; line-height: 1.4; color: #B8D3EA; }
-.ingreso__pie { font-size: .72rem; color: #8FB6D9; display: grid; gap: 2px; }
+.ingreso__pie { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 24px; font-size: .75rem; color: #A9CBE6; }
+.ingreso__pie .powered, .ingreso__pie .powered b { color: #fff; }
+/* «Powered by …» */
+.powered { display: inline-flex; align-items: center; gap: 5px; font-size: .75rem; color: var(--dm-text-muted); white-space: nowrap; }
+.powered b { font-weight: 650; } .powered img { height: 18px; width: auto; }
+a.powered:hover b { text-decoration: underline; }
+.sidebar .powered { justify-content: center; width: 100%; margin-top: 8px; overflow: hidden; font-size: .6875rem; color: var(--dm-text-menu-muted); }
+.shell:not(.shell--fijo) .sidebar:not(:hover, :focus-within) .powered { visibility: hidden; }
 
 /* ---- Tarjeta de ingreso (vidrio esmerilado) ---- */
 .ingreso__lado { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
 .ingreso__caja {
-  position: relative; width: 100%; padding: 30px 30px 26px; border-radius: 8px; color: var(--dm-text-primary);
+  position: relative; flex: 1; width: 100%; padding: 30px 30px 26px; border-radius: 8px; color: var(--dm-text-primary);
   background: color-mix(in srgb, var(--dm-surface-card) 93%, transparent); backdrop-filter: blur(18px) saturate(1.3);
   border: 1px solid rgba(255, 255, 255, .55);
   box-shadow: 0 40px 90px rgba(2, 10, 20, .45), 0 0 0 1px rgba(255, 255, 255, .06), inset 0 1px 0 rgba(255, 255, 255, .7);
@@ -1839,10 +1832,10 @@ html[data-menu="claro"] .navitem.is-active { background: color-mix(in srgb, var(
 /* Franja de luz de la marca en el borde superior */
 .ingreso__caja::before { content: ''; position: absolute; left: 24px; right: 24px; top: -1px; height: 3px; border-radius: 0 0 3px 3px;
   background: linear-gradient(90deg, transparent, var(--dm-primario), var(--dm-acento), transparent); }
-.ingreso__sello { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto; border-radius: 8px; color: #fff;
-  background: linear-gradient(140deg, var(--dm-primario), color-mix(in srgb, var(--dm-acento) 85%, #fff));
-  box-shadow: 0 12px 26px color-mix(in srgb, var(--dm-primario) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, .35); }
-.ingreso__cabeza { text-align: center; margin: 14px 0 22px; }
+/* El logo de la farmacia (Configuración → Marca) encabeza la tarjeta. */
+.ingreso__logo { display: grid; place-items: center; }
+.ingreso__logo .brandmark-img { width: auto; height: auto; max-width: min(260px, 100%); max-height: 84px; }
+.ingreso__cabeza { text-align: center; margin: 18px 0 22px; }
 .ingreso__cabeza h1 { font-size: 1.625rem; font-weight: 750; letter-spacing: -.03em; color: var(--dm-text-primary); }
 .ingreso__cabeza p { margin-top: 5px; font-size: .84rem; color: var(--dm-text-muted); }
 .ingreso__caja .form { margin-top: 0; }
@@ -1856,42 +1849,31 @@ html[data-menu="claro"] .navitem.is-active { background: color-mix(in srgb, var(
 .ingreso__caja .btn--primary:hover:not(:disabled) { transform: translateY(-1px); filter: saturate(1.1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 16px 32px color-mix(in srgb, var(--dm-primario) 42%, transparent); }
 .ingreso__caja .btn--primary:hover:not(:disabled)::after { translate: 120% 0; }
 .ingreso__caja .btn--primary:disabled { filter: grayscale(.35); opacity: .6; box-shadow: none; }
-.ingreso__seguro { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: .72rem; color: #B8D3EA; }
+.ingreso__seguro { display: flex; align-items: center; justify-content: center; gap: 6px; color: inherit; }
 .ingreso__nota { display: flex; align-items: center; gap: 7px; font-size: .75rem; color: var(--dm-text-muted); justify-content: center; }
 .ingreso__empresas { border: 0; padding: 0; margin: 0 0 2px; }
 .ingreso__empresas-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 7px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ingreso::before, .ingreso__flota, .ingreso__flota svg, .ingreso__flujo li, .ingreso__hero, .ingreso__caja, .ingreso__moleculas { animation: none !important; transition: none !important; }
+  .ingreso::before, .ingreso__flujo li, .ingreso__hero, .ingreso__mascota, .ingreso__caja, .ingreso__moleculas { animation: none !important; transition: none !important; }
 }
 @media (max-width: 1180px) { .ingreso__beneficios { grid-template-columns: 1fr; } .ingreso__beneficios small { display: none; } .ingreso__beneficios li { flex-direction: row; align-items: center; gap: 10px; padding: 10px 12px; } .ingreso__beneficios span { margin: 0; width: 30px; height: 30px; } }
 /* Tablet y celular: una columna; la marca queda arriba, compacta, y la tarjeta ocupa el ancho. */
 @media (max-width: 960px) {
   /* max-content: la fila de la marca no se encoge, así la tarjeta nunca se monta sobre el texto. */
-  .ingreso { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: safe center; gap: 22px; padding: 24px 16px; }
-  .ingreso__marca { min-height: 0; gap: 14px; }
-  .ingreso__flota, .ingreso__beneficios, .ingreso__flujo, .ingreso__pie, .ingreso__moleculas { display: none; }
-  .ingreso__hero { gap: 10px; }
-  .ingreso__eyebrow { white-space: nowrap; letter-spacing: .08em; font-size: .625rem; }
-  .ingreso__wordmark span { font-size: 2.4rem; }
-  .ingreso__hero h2 { font-size: 1.05rem; }
+  .ingreso { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: max-content; align-content: safe center; gap: 18px; padding: 20px 16px; }
+  .ingreso__beneficios, .ingreso__flujo, .ingreso__moleculas { display: none; }
+  .ingreso__escena { display: flex; align-items: center; justify-content: center; gap: 14px; width: min(460px, 100%); margin: 0 auto; }
+  .ingreso__mascota { order: -1; flex: none; width: 92px; }
+  .ingreso__hero h2 { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; letter-spacing: -.015em; text-wrap: pretty; }
   .ingreso__lado { width: min(460px, 100%); justify-self: center; }
   .ingreso__caja { padding: 24px 20px 20px; }
-}
-/* Tablet y celular: marca centrada y breve; el ingreso entra completo sin deslizar. */
-@media (max-width: 960px) {
-  .ingreso { gap: 20px; }
-  .ingreso__marca-top, .ingreso__sello { display: none; }
-  .ingreso__hero { align-items: center; text-align: center; max-width: none; }
-  .ingreso__wordmark { align-items: center; gap: 8px; }
-  .ingreso__wordmark small { font-size: .6875rem; letter-spacing: .2em; margin-right: -.2em; }
-  .ingreso__logo { max-width: 220px; max-height: 72px; }
+  .ingreso__logo .brandmark-img { max-height: 64px; max-width: 210px; }
+  .ingreso__cabeza { margin: 12px 0 18px; }
+  .ingreso__pie { flex-direction: column; text-align: center; font-size: .6875rem; }
   .empresa-chip svg { display: none; } /* el borde ya marca la elegida; así el nombre entra completo */
-  .ingreso__hero h2 { font-size: .9375rem; text-wrap: balance; }
-  .ingreso__cabeza { margin: 0 0 18px; }
-  .ingreso__seguro { font-size: .6875rem; text-align: center; }
 }
-@media (max-width: 960px) and (max-height: 700px) { .ingreso__hero h2 { display: none; } }
+@media (max-width: 960px) and (max-height: 700px) { .ingreso__marca { display: none; } }
 .empresa-chip { --empresa-color: #185991; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 6px; text-align: left;
   border: 1px solid var(--dm-border-default); background: var(--dm-surface-card); transition: border-color .15s, box-shadow .15s, transform .15s; }
 .empresa-chip:hover { border-color: var(--empresa-color); transform: translateY(-1px); }

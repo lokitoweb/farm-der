@@ -7,7 +7,7 @@ import { InputNumero } from '@/ui/InputNumero';
 import { Boton, Encabezado, Insignia, PilaEsqueleto, Segmentado, Tarjeta, TablaEsqueleto, TarjetaTitulo, Vacio } from '@/ui/primitives';
 import { ActivacionApp, leerArchivoFirebase, type ArchivoFirebase } from './Vinculos';
 
-type Seccion = 'marca' | 'movil' | 'legal' | 'correo' | 'facturacion' | 'integraciones';
+type Seccion = 'marca' | 'ingreso' | 'desarrollador' | 'movil' | 'legal' | 'correo' | 'facturacion' | 'integraciones';
 type Datos = Record<string, Record<string, unknown>>;
 /** Paleta por defecto (tokens: terracota-500 y miel-500). */
 const PALETA = { primario: '#B84A26', acento: '#E9A23B', tarjeta: '#FFFFFF' };
@@ -79,7 +79,10 @@ export function Configuracion() {
     setGuardando(true);
     setAviso(null);
     try {
-      for (const s of secciones) await api(`/sistema/config/${s}`, { method: 'PUT', body: cfg![s] });
+      const limpio = (s: string) => s !== 'ingreso' ? cfg![s] : { ...cfg!.ingreso,
+        pasos: ((cfg!.ingreso.pasos ?? []) as string[]).map((p) => p.trim()).filter(Boolean),
+        beneficios: ((cfg!.ingreso.beneficios ?? []) as Array<{ titulo: string; texto: string }>).filter((b) => b.titulo.trim() || b.texto.trim()) };
+      for (const s of secciones) await api(`/sistema/config/${s}`, { method: 'PUT', body: limpio(s) });
       await cargar();
       await leerConfigPublica(true);
       setAviso({ tono: 'ok', texto: 'Guardado. La web y las apps toman el cambio sin reinstalar ni desplegar.' });
@@ -136,6 +139,9 @@ export function Configuracion() {
       setAvisoFirebase({ tono: 'ok', texto: `Cuenta de servicio guardada y cifrada (${JSON.parse(datos.cuentaServicio).client_email}). Ya puedes enviar un push de prueba.` });
     } catch (e) { setAvisoFirebase({ tono: 'danger', texto: e instanceof Error ? e.message : 'Archivo no válido.' }); }
   };
+  const ingreso = ((cfg as Record<string, unknown>).ingreso ?? {}) as { titulo?: string; bienvenida?: string; subtitulo?: string; mascota?: boolean; pasos?: string[]; beneficios?: Array<{ titulo: string; texto: string }> };
+  const dev = ((cfg as Record<string, unknown>).desarrollador ?? {}) as { mostrar?: boolean; etiqueta?: string; nombre?: string; url?: string; logoId?: string | null; enIngreso?: boolean; enMenu?: boolean };
+  const beneficios = Array.from({ length: 3 }, (_, i) => ingreso.beneficios?.[i] ?? { titulo: '', texto: '' });
   const desactualizados = dispositivos.filter((d) => d.desactualizada).length;
 
   return (
@@ -144,7 +150,7 @@ export function Configuracion() {
         descripcion="Solo el Superadministrador. Cada cambio queda auditado; los secretos nunca se muestran después de guardarlos." />
 
       <Segmentado<Seccion> valor={tab} onChange={(v) => { setTab(v); setAviso(null); }} opciones={[
-        { id: 'marca', etiqueta: 'Marca' }, { id: 'movil', etiqueta: 'App móvil' },
+        { id: 'marca', etiqueta: 'Marca' }, { id: 'ingreso', etiqueta: 'Ingreso' }, { id: 'desarrollador', etiqueta: 'Desarrollador' }, { id: 'movil', etiqueta: 'App móvil' },
         { id: 'legal', etiqueta: 'Legal y soporte' }, { id: 'correo', etiqueta: 'Correo (SMTP)' }, { id: 'facturacion', etiqueta: 'SUNAT, RENIEC y WhatsApp' }, { id: 'integraciones', etiqueta: 'Integraciones' },
       ]} />
 
@@ -203,7 +209,7 @@ export function Configuracion() {
 
       {tab === 'marca' && (
         <Tarjeta>
-          <TarjetaTitulo titulo="Fondos de la pantalla de ingreso" subtitulo="Fotos que rotan detrás de la tarjeta, en este orden. Sin fotos propias se usan los 3 fondos incluidos."
+          <TarjetaTitulo titulo="Fondos de la pantalla de ingreso" subtitulo="Fotos que rotan detrás de la tarjeta, en este orden. Sin fotos se ve el fondo con los colores de la marca."
             accion={<Insignia tono="info">{(marca.fondosIngreso as string[] | undefined)?.length ?? 0} / {MAX_FONDOS}</Insignia>} />
           <EditorFondos ids={(marca.fondosIngreso as string[] | undefined) ?? []} onIds={(ids) => campo('marca', 'fondosIngreso', ids)} onError={(t) => setAviso({ tono: 'danger', texto: t })} />
           <div className="form form--2col">
@@ -213,6 +219,44 @@ export function Configuracion() {
           </div>
           <p className="dialogo__nota">Elige fotos con el centro despejado: ahí va la tarjeta (el recuadro claro de cada foto muestra lo que queda tapado). Se reducen solas antes de subirlas.</p>
           <div className="form__acciones"><Boton variant="primary" onClick={() => void guardar('marca')} disabled={guardando}>Guardar fondos</Boton></div>
+        </Tarjeta>
+      )}
+
+      {tab === 'ingreso' && (
+        <Tarjeta>
+          <TarjetaTitulo titulo="Pantalla de ingreso" subtitulo="Textos y mascota. El logo, los colores y las fotos de fondo se cambian en «Marca»." />
+          <div className="form form--2col">
+            <Campo etiqueta="Saludo (sobre el formulario)"><input className="field__input" maxLength={40} value={ingreso.bienvenida ?? ''} onChange={(e) => campo('ingreso', 'bienvenida', e.target.value)} /></Campo>
+            <Campo etiqueta="Texto debajo del saludo"><input className="field__input" maxLength={120} value={ingreso.subtitulo ?? ''} onChange={(e) => campo('ingreso', 'subtitulo', e.target.value)} /></Campo>
+            <Campo etiqueta="Mensaje principal" ancho><input className="field__input" maxLength={140} value={ingreso.titulo ?? ''} onChange={(e) => campo('ingreso', 'titulo', e.target.value)} /></Campo>
+            <Campo etiqueta="Pasos, separados por comas (hasta 5; vacío = no se muestran)" ancho>
+              <input className="field__input" value={(ingreso.pasos ?? []).join(',')} onChange={(e) => campo('ingreso', 'pasos', e.target.value ? e.target.value.split(',').slice(0, 5) : [])} />
+            </Campo>
+            {beneficios.flatMap((b, i) => (['titulo', 'texto'] as const).map((k) => (
+              <Campo key={i + k} etiqueta={k === 'titulo' ? `Beneficio ${i + 1}` : 'Detalle'}>
+                <input className="field__input" maxLength={k === 'titulo' ? 40 : 70} value={b[k]} onChange={(e) => campo('ingreso', 'beneficios', beneficios.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)))} />
+              </Campo>)))}
+            <label className="check field--ancho"><input type="checkbox" checked={ingreso.mascota !== false} onChange={(e) => campo('ingreso', 'mascota', e.target.checked)} /> Mostrar la mascota</label>
+          </div>
+          <div className="form__acciones"><Boton variant="primary" onClick={() => void guardar('ingreso')} disabled={guardando}>Guardar ingreso</Boton></div>
+        </Tarjeta>
+      )}
+
+      {tab === 'desarrollador' && (
+        <Tarjeta>
+          <TarjetaTitulo titulo="Crédito del desarrollador" subtitulo="Quién hizo el sistema. Al tocarlo se abre su página web en otra pestaña." />
+          <div className="form form--2col">
+            <label className="check field--ancho"><input type="checkbox" checked={!!dev.mostrar} onChange={(e) => campo('desarrollador', 'mostrar', e.target.checked)} /> Mostrar el crédito</label>
+            <Campo etiqueta="Texto previo"><input className="field__input" maxLength={40} value={dev.etiqueta ?? ''} onChange={(e) => campo('desarrollador', 'etiqueta', e.target.value)} /></Campo>
+            <Campo etiqueta="Nombre"><input className="field__input" maxLength={60} value={dev.nombre ?? ''} onChange={(e) => campo('desarrollador', 'nombre', e.target.value)} /></Campo>
+            <Campo etiqueta="Página web" ancho><input className="field__input" type="url" placeholder="https://…" value={dev.url ?? ''} onChange={(e) => campo('desarrollador', 'url', e.target.value.trim())} /></Campo>
+            <SubirImagen etiqueta="Logo (opcional; reemplaza al nombre)" id={dev.logoId ?? null} onId={(id) => campo('desarrollador', 'logoId', id)} onError={(t) => setAviso({ tono: 'danger', texto: t })} />
+            <div className="field"><span className="field__label">Dónde aparece</span>
+              <label className="check"><input type="checkbox" checked={!!dev.enIngreso} onChange={(e) => campo('desarrollador', 'enIngreso', e.target.checked)} /> Pantalla de ingreso</label>
+              <label className="check"><input type="checkbox" checked={!!dev.enMenu} onChange={(e) => campo('desarrollador', 'enMenu', e.target.checked)} /> Menú lateral, dentro del sistema</label>
+            </div>
+          </div>
+          <div className="form__acciones"><Boton variant="primary" onClick={() => void guardar('desarrollador')} disabled={guardando}>Guardar crédito</Boton></div>
         </Tarjeta>
       )}
 

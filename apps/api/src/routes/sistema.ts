@@ -19,7 +19,7 @@ import { probarEfactura } from '../efactura.js';
  */
 
 type Config = Record<string, unknown>;
-const SECCIONES = ['marca', 'movil', 'legal', 'firebase', 'webhook', 'correo', 'facturacion', 'consultas', 'whatsapp'] as const;
+const SECCIONES = ['marca', 'movil', 'legal', 'firebase', 'webhook', 'correo', 'facturacion', 'consultas', 'whatsapp', 'ingreso', 'desarrollador'] as const;
 type Seccion = (typeof SECCIONES)[number];
 // Campos que nunca salen del servidor: se devuelven como "••••" si tienen valor.
 export const SECRETOS: Partial<Record<Seccion, string[]>> = { firebase: ['cuentaServicio'], webhook: ['secreto'], correo: ['clave'], movil: ['tokenGithub'], facturacion: ['token', 'claveSol'], consultas: ['token', 'token2', 'token3'] };
@@ -78,6 +78,11 @@ const ESQUEMAS: Record<Seccion, z.ZodTypeAny> = {
     logoId: z.string().uuid().nullable(), iconoId: z.string().uuid().nullable(),
     // Fondos rotativos del ingreso, en orden. Vacío = los que trae el sistema.
     fondosIngreso: z.array(z.string().uuid()).max(8).default([]), fondoSegundos: z.number().int().min(3).max(30).default(7) }),
+  // Textos de la pantalla de ingreso.
+  ingreso: z.object({ titulo: z.string().trim().max(140), bienvenida: z.string().trim().min(2).max(40), subtitulo: z.string().trim().max(120), mascota: z.boolean(),
+    pasos: z.array(z.string().trim().min(1).max(24)).max(5), beneficios: z.array(z.object({ titulo: z.string().trim().min(2).max(40), texto: z.string().trim().max(70) })).max(3) }),
+  // Crédito de quien desarrolla el sistema («Powered by …») y dónde aparece.
+  desarrollador: z.object({ mostrar: z.boolean(), etiqueta: z.string().trim().max(40), nombre: z.string().trim().min(2).max(60), url: urlHttps, logoId: z.string().uuid().nullable(), enIngreso: z.boolean(), enMenu: z.boolean() }),
   movil: z.object({ versionActual: semver, versionMinima: semver, urlAndroid: urlHttps, urlIos: urlHttps,
     mensajeActualizacion: z.string().trim().min(5).max(200),
     // Servidor que deben usar las apps instaladas: si cambia, se mudan solas al abrir.
@@ -369,7 +374,7 @@ export async function rutasSistema(app: FastifyInstance) {
     await sincronizarRelease();
     // Host real, no X-Forwarded-Host: esa cabecera la pone cualquiera y movería las apps a otro servidor.
     await seguirDominio(req.headers.host);
-    const [marca, movil, legal, fb, negocio] = await Promise.all([leerConfig('marca'), leerConfig('movil'), leerConfig('legal'), leerConfig('firebase'), leerNegocio()]);
+    const [ingreso, desarrollador, marca, movil, legal, fb, negocio] = await Promise.all([leerConfig('ingreso'), leerConfig('desarrollador'), leerConfig('marca'), leerConfig('movil'), leerConfig('legal'), leerConfig('firebase'), leerNegocio()]);
     // El token de GitHub es un secreto: jamás en la configuración pública.
     const { tokenGithub: _token, ...movilPublico } = movil as Record<string, unknown>;
     const f = fb as Record<string, unknown>;
@@ -387,7 +392,7 @@ export async function rutasSistema(app: FastifyInstance) {
     const p = Object.fromEntries((await q<{ clave: string; valor: string }>("SELECT clave, valor FROM core.parametro WHERE clave IN ('clave_longitud_minima', 'comprobante_leyenda')")).map((x) => [x.clave, x.valor]));
     const claveMin = Math.max(5, Number(p.clave_longitud_minima) || 5);
     return {
-      marca, legal: legalPublico, negocio, seguridad: { claveMinima: claveMin }, comprobantes: { leyenda: p.comprobante_leyenda ?? '' },
+      marca, ingreso, desarrollador: (desarrollador as { mostrar?: boolean }).mostrar ? desarrollador : null, legal: legalPublico, negocio, seguridad: { claveMinima: claveMin }, comprobantes: { leyenda: p.comprobante_leyenda ?? '' },
       movil: { ...movilPublico, urlApi: dominio && !dominio.endsWith('/api/v1') ? `${dominio}/api/v1` : dominio },
       // Identifica esta instalación: la app solo se muda sola a un servidor que sea el mismo sistema (y conserva la sesión).
       instalacion: await idInstalacion(),

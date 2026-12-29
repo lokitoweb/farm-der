@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import demo from '@/config/demo.json';
 import {
-  ApiError, activarMfa, enrolarMfa, login, verificarMfa, api, leerConfigPublica, listarEmpresasPublicas, empresaRecordada,
-  cambiarAgencia, urlApi, type ConfigPublica, type EmpresaPublica, type SesionOk, type AgenciaSesion,
+  ApiError, activarMfa, enrolarMfa, login, verificarMfa, api, listarEmpresasPublicas, empresaRecordada,
+  cambiarAgencia, type EmpresaPublica, type SesionOk, type AgenciaSesion,
 } from '@/core/api';
-import { Boton } from '@/ui/primitives';
+import { Boton, BrandMark, Credito, useConfigPublica } from '@/ui/primitives';
 import { Icon, type NombreIcono } from '@/ui/icons';
 import { FondosIngreso } from './FondosIngreso';
 import { Recuperar } from './Recuperar';
@@ -47,6 +47,8 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
   const [avisoOk, setAvisoOk] = useState<string | null>(null);
   // El enlace solo aparece si el administrador configuró el correo (si no, no serviría).
   const [puedeRecuperar, setPuedeRecuperar] = useState(false);
+  const cfg = useConfigPublica();
+  const [enClave, setEnClave] = useState(false);
 
   useEffect(() => {
     listarEmpresasPublicas().then((lista) => {
@@ -134,13 +136,13 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
   };
 
   const titulo = recuperando ? 'Recuperar contraseña'
-    : paso.tipo === 'credenciales' ? 'Bienvenido'
+    : paso.tipo === 'credenciales' ? cfg?.ingreso?.bienvenida || 'Bienvenido'
       : paso.tipo === 'codigo' ? 'Verificación en dos pasos'
         : paso.tipo === 'enrolar' ? 'Protege tu cuenta'
           : paso.tipo === 'codigos' ? 'Códigos de respaldo'
             : `Hola, ${paso.sesion.usuario.nombre.split(' ')[0]}`;
   const subtitulo = recuperando ? 'Te enviaremos un código a tu correo registrado.'
-    : paso.tipo === 'credenciales' ? 'Ingresa a tu sistema de gestión farmacéutica.'
+    : paso.tipo === 'credenciales' ? cfg?.ingreso?.subtitulo ?? 'Ingresa a tu sistema de gestión farmacéutica.'
       : paso.tipo === 'codigo' ? `Escribe el código de tu app autenticadora, ${paso.nombre}.`
         : paso.tipo === 'enrolar' ? 'Tu perfil maneja dinero, stock o usuarios: activa un segundo factor.'
           : paso.tipo === 'codigos' ? 'Guárdalos en un lugar seguro: cada uno sirve una sola vez.'
@@ -148,11 +150,11 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
 
   return (
     <div className="ingreso">
-      <PanelMarca />
+      <PanelMarca duerme={enClave && !verClave} />
 
       <main className="ingreso__lado">
         <div className="ingreso__caja">
-          <div className="ingreso__sello" aria-hidden><Icon name="mortar" size={22} /></div>
+          <div className="ingreso__logo"><BrandMark size="xl" /></div>
           <header className="ingreso__cabeza">
             <h1>{titulo}</h1>
             <p>{subtitulo}</p>
@@ -200,7 +202,7 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
                   <Icon name="shield" size={17} />
                   <input id="clave" placeholder="Tu contraseña" className="field__input" type={verClave ? 'text' : 'password'}
                     value={clave} onChange={(e) => setClave(e.target.value)} autoComplete="current-password" required maxLength={128}
-                    autoFocus={esDev} onKeyUp={detectarMayus} onKeyDown={detectarMayus} />
+                    autoFocus={esDev} onFocus={() => setEnClave(true)} onBlur={() => setEnClave(false)} onKeyUp={detectarMayus} onKeyDown={detectarMayus} />
                   <button type="button" className="field__ojo" onClick={() => setVerClave((v) => !v)}
                     aria-label={verClave ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={verClave}>
                     <Icon name="eye" size={17} />
@@ -318,53 +320,53 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
             </div>
           )}
         </div>
-        <p className="ingreso__seguro"><Icon name="shield" size={13} /> Conexión cifrada · Accesos auditados · Ley N.° 29733</p>
       </main>
+      <footer className="ingreso__pie">
+        <span>© {new Date().getFullYear()} {cfg?.negocio?.nombre || 'Dermofarm'}{cfg?.negocio?.ruc ? ` · RUC ${cfg.negocio.ruc}` : ''}</span>
+        <span className="ingreso__seguro"><Icon name="shield" size={13} /> Conexión cifrada · Accesos auditados · Ley N.° 29733</span>
+        <Credito donde="enIngreso" />
+      </footer>
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/*  Panel de marca: identidad de farmacia, animado y sin fotos de stock */
+/*  Panel de marca: mensaje, mascota y beneficios (Configuración → Ingreso) */
 /* ------------------------------------------------------------------ */
 
-const FLUJO: Array<{ icono: NombreIcono; texto: string }> = [
-  { icono: 'recipe', texto: 'Receta' },
-  { icono: 'mortar', texto: 'Preparación' },
-  { icono: 'shield', texto: 'Q.F.' },
-  { icono: 'tag', texto: 'Etiqueta' },
-  { icono: 'wallet', texto: 'Venta' },
-];
+const ICONOS_PASO: NombreIcono[] = ['recipe', 'mortar', 'shield', 'tag', 'wallet'];
+const ICONOS_BENEFICIO: NombreIcono[] = ['flask', 'store', 'shield'];
 
-const FLOTANTES: Array<{ icono: NombreIcono; clase: string }> = [
-  { icono: 'capsule', clase: 'f1' }, { icono: 'flask', clase: 'f2' }, { icono: 'drop', clase: 'f3' },
-  { icono: 'mortar', clase: 'f4' }, { icono: 'capsule', clase: 'f5' }, { icono: 'drop', clase: 'f6' },
-];
+/** La gotita de la pantalla de carga: se copia de index.html para dibujarla una sola vez. Cierra los ojos mientras se escribe la contraseña. */
+function Mascota({ duerme }: { duerme: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const dibujo = document.querySelector('#arranque .arranque__masc');
+    if (dibujo) ref.current?.replaceChildren(dibujo.cloneNode(true));
+  }, []);
+  return <div ref={ref} className={`ingreso__mascota ${duerme ? 'is-dormida' : ''}`} aria-hidden />;
+}
 
-function PanelMarca() {
+function PanelMarca({ duerme }: { duerme: boolean }) {
   const ref = useRef<HTMLElement>(null);
-  const [cfg, setCfg] = useState<ConfigPublica | null>(null);
-  useEffect(() => { leerConfigPublica().then(setCfg).catch(() => {}); }, []);
+  const ing = useConfigPublica()?.ingreso;
 
-  // Paralaje suave: los elementos flotantes siguen al puntero. Quieto con «reducir movimiento».
+  // La mascota sigue el puntero con la mirada en toda la pantalla. Quieta con «reducir movimiento».
   useEffect(() => {
     const el = ref.current;
     if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let marco = 0;
     const mover = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
       cancelAnimationFrame(marco);
       marco = requestAnimationFrame(() => {
-        el.style.setProperty('--px', String((e.clientX - r.left) / r.width - 0.5));
-        el.style.setProperty('--py', String((e.clientY - r.top) / r.height - 0.5));
+        el.style.setProperty('--px', String(e.clientX / window.innerWidth - 0.5));
+        el.style.setProperty('--py', String(e.clientY / window.innerHeight - 0.5));
       });
     };
-    el.addEventListener('pointermove', mover);
-    return () => { el.removeEventListener('pointermove', mover); cancelAnimationFrame(marco); };
+    window.addEventListener('pointermove', mover);
+    return () => { window.removeEventListener('pointermove', mover); cancelAnimationFrame(marco); };
   }, []);
 
-  const n = cfg?.negocio;
-  const nombre = cfg?.marca.nombreApp ?? n?.nombre ?? 'Dermofarm';
   return (
     <aside className="ingreso__marca" ref={ref}>
       <FondosIngreso />
@@ -376,39 +378,27 @@ function PanelMarca() {
         </defs>
         <rect width="600" height="600" fill="url(#hex)" />
       </svg>
-      <div className="ingreso__halo" aria-hidden />
-      {FLOTANTES.map((f, i) => (
-        <span key={i} className={`ingreso__flota ingreso__flota--${f.clase}`} aria-hidden><Icon name={f.icono} size={30} /></span>
-      ))}
-
-      <div className="ingreso__marca-top">
-        <span className="ingreso__eyebrow">Dermofarmacia · Fórmulas magistrales</span>
+      <div className="ingreso__escena">
+        <div className="ingreso__hero">
+          <h2>{ing?.titulo ?? 'De la receta médica a la piel del paciente, con trazabilidad total.'}</h2>
+          {!!ing?.pasos?.length && (
+            <ol className="ingreso__flujo" aria-label="Flujo de una preparación">
+              {ing.pasos.map((p, i) => (
+                <li key={i} style={{ '--i': i } as React.CSSProperties}>
+                  <span className="ingreso__flujo-icono"><Icon name={ICONOS_PASO[i] ?? 'check'} size={16} /></span>
+                  <span>{p}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+        {ing?.mascota !== false && <Mascota duerme={duerme} />}
       </div>
-
-      <div className="ingreso__hero">
-        {cfg?.marca.logoId
-          ? <img className="ingreso__logo" src={urlApi(`/archivos/${cfg.marca.logoId}`)} alt={nombre} />
-          : <div className="ingreso__wordmark"><span>{nombre}</span><small>{n?.claim || 'Soluciones en Dermatología'}</small></div>}
-        <h2>De la receta médica a la piel del paciente, con trazabilidad total.</h2>
-        <ol className="ingreso__flujo" aria-label="Flujo de una preparación">
-          {FLUJO.map((p, i) => (
-            <li key={p.texto} style={{ '--i': i } as React.CSSProperties}>
-              <span className="ingreso__flujo-icono"><Icon name={p.icono} size={16} /></span>
-              <span>{p.texto}</span>
-            </li>
-          ))}
-        </ol>
+      {!!ing?.beneficios?.length && (
         <ul className="ingreso__beneficios">
-          <li><span><Icon name="flask" size={18} /></span><b>Fórmulas magistrales</b><small>Lotes, vencimientos y etiqueta</small></li>
-          <li><span><Icon name="store" size={18} /></span><b>Multiempresa</b><small>Varias agencias, una plataforma</small></li>
-          <li><span><Icon name="shield" size={18} /></span><b>Seguro y auditado</b><small>Permisos por rol, bitácora inmutable</small></li>
+          {ing.beneficios.map((b, i) => <li key={i}><span><Icon name={ICONOS_BENEFICIO[i] ?? 'check'} size={18} /></span><b>{b.titulo}</b><small>{b.texto}</small></li>)}
         </ul>
-      </div>
-
-      <div className="ingreso__pie">
-        {n?.direccion && <p>{n.direccion}</p>}
-        <p>© {new Date().getFullYear()} {n?.nombre ?? nombre}{n?.ruc ? ` · RUC ${n.ruc}` : ''}</p>
-      </div>
+      )}
     </aside>
   );
 }

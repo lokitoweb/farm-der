@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '@/core/app-state';
-import { Avatar, BrandMark } from '@/ui/primitives';
+import { Avatar, BrandMark, Credito } from '@/ui/primitives';
 import { Icon, type NombreIcono } from '@/ui/icons';
 import { useCerrarAfuera } from '@/ui/useCerrarAfuera';
 import { Campana } from './Campana';
@@ -86,7 +86,7 @@ export function AppShell() {
               </div>
             </NavLink>
           </div>
-
+          <Credito donde="enMenu" />
         </div>
       </aside>
 

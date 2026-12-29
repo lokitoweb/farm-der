@@ -5,8 +5,8 @@ import { Icon, type NombreIcono } from './icons';
 
 /* ---------- Marca ---------- */
 
-/** Logo subido por el superadmin si existe; si no, el wordmark de texto. */
-export function BrandMark({ variant = 'light', size = 'md' }: { variant?: 'light' | 'dark'; size?: 'sm' | 'md' | 'lg' | 'xl' }) {
+/** Configuración pública (marca, ingreso, desarrollador); se actualiza sola cuando el administrador la guarda. */
+export function useConfigPublica(): ConfigPublica | null {
   const [cfg, setCfg] = useState<ConfigPublica | null>(null);
   useEffect(() => {
     const leer = () => { leerConfigPublica().then(setCfg).catch(() => {}); };
@@ -14,6 +14,20 @@ export function BrandMark({ variant = 'light', size = 'md' }: { variant?: 'light
     window.addEventListener('dermofarm:config', leer);
     return () => window.removeEventListener('dermofarm:config', leer);
   }, []);
+  return cfg;
+}
+
+/** «Powered by …»: quién desarrolló el sistema. Se administra en Configuración → Desarrollador. */
+export function Credito({ donde }: { donde: 'enIngreso' | 'enMenu' }) {
+  const d = useConfigPublica()?.desarrollador;
+  if (!d?.[donde]) return null;
+  const dentro = <>{d.etiqueta && <span>{d.etiqueta}</span>}{d.logoId ? <img src={urlApi(`/archivos/${d.logoId}`)} alt={d.nombre} /> : <b>{d.nombre}</b>}</>;
+  return d.url ? <a className="powered" href={d.url} target="_blank" rel="noopener noreferrer" title={`Visitar ${d.nombre}`}>{dentro}</a> : <span className="powered">{dentro}</span>;
+}
+
+/** Logo subido por el superadmin si existe; si no, el wordmark de texto. */
+export function BrandMark({ variant = 'light', size = 'md' }: { variant?: 'light' | 'dark'; size?: 'sm' | 'md' | 'lg' | 'xl' }) {
+  const cfg = useConfigPublica();
   if (cfg?.marca.logoId) {
     return <img className={`brandmark-img brandmark-img--${size} brandmark-img--${variant}`} src={urlApi(`/archivos/${cfg.marca.logoId}`)} alt={cfg.marca.nombreApp} />;
   }
