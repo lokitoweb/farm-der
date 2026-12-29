@@ -121,6 +121,26 @@ test('rol por agencia: el mismo usuario es Vendedor en una agencia y Almacén en
   assert.equal((await pedir('PATCH', `/agencias/${agenciaTemp}`, { estado: 'ACTIVA' }, adm)).s, 200);
 });
 
+test('el Superadministrador trabaja en todas las sedes activas sin asignarlas; los demás, solo en las suyas', async () => {
+  const s = (await entrar('superadmin')).b;
+  const asignadas = () => sql("SELECT count(*) FROM core.usuario_agencia ua JOIN core.usuario u ON u.id = ua.usuario_id WHERE u.usuario = 'superadmin'");
+  const antes = asignadas();
+  const yo = (await pedir('GET', '/auth/yo', null, s.accessToken)).b;
+  assert.equal(yo.agencias.length, Number(sql("SELECT count(*) FROM core.agencia WHERE estado = 'ACTIVA'")));
+  assert.equal(yo.agencia.id, sql('SELECT id FROM core.agencia WHERE principal'), 'entra a su sede principal');
+  const cambio = await pedir('POST', '/auth/agencia', { agencia: agenciaTemp, refreshToken: s.refreshToken }, s.accessToken);
+  assert.equal(cambio.s, 200, JSON.stringify(cambio.b));
+  assert.equal(cambio.b.rol, 'SUPERADMIN');
+  assert.equal((await pedir('GET', '/auth/yo', null, cambio.b.accessToken)).b.agencia.id, agenciaTemp);
+  assert.equal(asignadas(), antes, 'no deja asignaciones sueltas');
+  // Una sede inactiva no se ofrece ni se acepta.
+  const inactiva = sql("SELECT id FROM core.agencia WHERE estado = 'INACTIVA' LIMIT 1");
+  if (inactiva) assert.equal((await pedir('POST', '/auth/agencia', { agencia: inactiva, refreshToken: s.refreshToken }, cambio.b.accessToken)).s, 403);
+  // El Administrador no hereda la regla.
+  const adm = (await entrar('lbermudez')).b;
+  assert.equal((await pedir('POST', '/auth/agencia', { agencia: agenciaTemp, refreshToken: adm.refreshToken }, adm.accessToken)).s, 403);
+});
+
 test('no se cambia a una agencia no asignada ni se desactiva la principal', async () => {
   const adm = (await entrar('lbermudez')).b.accessToken;
   const principal = sql('SELECT id FROM core.agencia WHERE principal');

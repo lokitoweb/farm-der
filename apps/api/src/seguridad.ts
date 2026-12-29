@@ -349,8 +349,10 @@ export async function autenticar(req: FastifyRequest, reply: FastifyReply) {
     // El rol vale para la agencia del token; si la agencia se desactivó o el usuario ya no está asignado, no hay rol.
     const fila = await uno<{ estado: string; rol_id: string | null; nombre: string }>(
       `SELECT u.estado, u.nombre,
-              (SELECT ua.rol_id FROM core.usuario_agencia ua JOIN core.agencia a ON a.id = ua.agencia_id AND a.estado = 'ACTIVA'
-                WHERE ua.usuario_id = u.id AND ua.agencia_id::text = $2) AS rol_id
+              (SELECT coalesce(ua.rol_id, s.rol_id) FROM core.agencia a
+                 LEFT JOIN core.usuario_agencia ua ON ua.agencia_id = a.id AND ua.usuario_id = u.id
+                 LEFT JOIN core.usuario_rol s ON s.usuario_id = u.id AND s.rol_id = 'SUPERADMIN'
+                WHERE a.id::text = $2 AND a.estado = 'ACTIVA') AS rol_id
        FROM core.usuario u WHERE u.id = $1`,
       [carga.sub, carga.ag],
     );

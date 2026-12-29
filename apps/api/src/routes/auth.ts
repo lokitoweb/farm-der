@@ -38,15 +38,19 @@ function partirRefresco(valor: string): { empresa: string; token: string } | nul
 
 export interface AgenciaUsuario { id: string; codigo: string; nombre: string; rol_id: string; rol_nombre: string; principal: boolean }
 
-/** Agencias activas en las que el usuario puede operar, con su rol en cada una (principal primero). */
+/**
+ * Agencias activas en las que el usuario puede operar, con su rol en cada una (principal primero).
+ * El Superadministrador opera en todas sin asignarlas una por una (misma regla en `autenticar`).
+ */
 export async function agenciasDe(usuarioId: string): Promise<AgenciaUsuario[]> {
   return q<AgenciaUsuario>(
-    `SELECT a.id, a.codigo, a.nombre, ua.rol_id, r.nombre AS rol_nombre, ua.principal
-       FROM core.usuario_agencia ua
-       JOIN core.agencia a ON a.id = ua.agencia_id AND a.estado = 'ACTIVA'
-       JOIN core.rol r ON r.id = ua.rol_id
-      WHERE ua.usuario_id = $1
-      ORDER BY ua.principal DESC, a.principal DESC, a.nombre`,
+    `SELECT a.id, a.codigo, a.nombre, r.id AS rol_id, r.nombre AS rol_nombre, coalesce(ua.principal, false) AS principal
+       FROM core.agencia a
+       LEFT JOIN core.usuario_agencia ua ON ua.agencia_id = a.id AND ua.usuario_id = $1
+       LEFT JOIN core.usuario_rol s ON s.usuario_id = $1 AND s.rol_id = 'SUPERADMIN'
+       JOIN core.rol r ON r.id = coalesce(ua.rol_id, s.rol_id)
+      WHERE a.estado = 'ACTIVA'
+      ORDER BY 6 DESC, a.principal DESC, a.nombre`,
     [usuarioId],
   );
 }
