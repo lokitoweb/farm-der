@@ -16,12 +16,17 @@ const api = (t, m, ruta, body) => fetch(B + ruta, {
 const rucValido = () => { const b = '20' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'); const p = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]; const r = 11 - ([...b].reduce((s, d, i) => s + Number(d) * p[i], 0) % 11); return b + (r === 10 ? 0 : r === 11 ? 1 : r); };
 const ficha = async (t, id) => (await api(t, 'GET', `/reportes/M-01?producto=${id}`)).b.filas.find((f) => f.concepto === 'Costo total unitario').costo;
 
-test('CIF: subir un costo indirecto sube el costo de los productos, al instante', async () => {
+test('CIF: subir un costo indirecto sube el costo de los productos, al instante', async (t) => {
   const adm = await login('lbermudez');
   const ger = await login('osquilcate');
   // Un producto con receta: el costo indirecto se prorratea en la producción (uno sin receta, p. ej. del catálogo importado, no cambia).
   const conReceta = new Set((await api(adm, 'GET', '/datos')).b.recetas.map((r) => r.productoId));
   const prod = (await api(ger, 'GET', '/reportes-filtros')).b.productos.find((p) => conReceta.has(p.id));
+  // El costo indirecto se reparte entre lo producido o vendido en 30 días: la prueba pone su propia producción, sin depender de que otra haya vendido antes.
+  const orden = 'OP-CIF-' + Date.now();
+  t.after(() => sqlScript(`DELETE FROM core.orden_produccion WHERE codigo = '${orden}'; SELECT core.recalcular_costos();`));
+  sqlScript(`INSERT INTO core.orden_produccion (codigo, producto_id, producto, receta_id, cantidad, estado, entrega, responsable, terminada_en)
+    SELECT '${orden}', producto_id, producto, id, 100, 'TERMINADA', current_date, 'Prueba', now() FROM core.receta WHERE producto_id = '${prod.id}' AND estado = 'VIGENTE'; SELECT core.recalcular_costos();`);
   const antes = await ficha(ger, prod.id);
   const nuevo = await api(adm, 'POST', '/costos-indirectos', { concepto: 'Prueba ' + Date.now(), tipo: 'FIJO', montoMensual: 5000, activo: true });
   assert.equal(nuevo.s, 201);
