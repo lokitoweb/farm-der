@@ -4,7 +4,7 @@
  * La franja, el logo y los sellos van con los colores de la marca.
  */
 export interface DatosEtiqueta {
-  rp: string; precioLetras: string; qr: string | null; qrMm: number; titulo: string; composicion: string; via: string; paciente: string; telefono: string;
+  rp: string; precioLetras: string; medicoNombres: string; medicoApellidos: string; qr: string | null; qrMm: number; titulo: string; composicion: string; via: string; paciente: string; telefono: string;
   indicaciones: string; ff: string; fv: string; conservacion: string; advertencias: string; qf: string; pao: string | null;
   negocio: string; claim: string; tamano: { anchoMm: number; altoMm: number }; sinWhatsapp: boolean;
   /** Preparada pero sin aprobar: se muestra, no se imprime. */
@@ -33,6 +33,24 @@ function franja(izq: string[], centro: string[], qf: string): string {
   return `<svg class="et__franja" viewBox="0 0 74 5" preserveAspectRatio="xMidYMid meet"><g fill="#fff" font-weight="700">${col(izq, 0, 25, 'start')}${col(centro, 41.5, 30, 'middle')}${col(qfLineas, 74, 16, 'end')}</g></svg>`;
 }
 
+/** Ancho real del texto en Arial negrita, en mm por cada punto de letra. */
+let lienzo: CanvasRenderingContext2D | null = null;
+const anchoMmPt = (s: string) => { lienzo ??= document.createElement('canvas').getContext('2d')!; lienzo.font = '700 100px Arial,Helvetica,sans-serif'; return lienzo.measureText(s).width / 100 * 0.3528; };
+
+/** «DR. nombre» para el costado del RP: la forma más completa que entra con 6 pt o más, sin tapar el QR. */
+function medico(d: DatosEtiqueta, tCab: number, junto: number): { texto: string; pt: number } | null {
+  const titulo = /^dra\b/i.test(d.medicoNombres.trim()) ? 'DRA.' : 'DR.', n = d.medicoNombres.trim().replace(/^dra?\b\.?\s*/i, '').toUpperCase(), a = d.medicoApellidos.trim().toUpperCase();
+  if (!n && !a) return null;
+  // 3 mm antes de cada dato; el precio lleva las letras algo separadas (0,04 em).
+  const sitio = junto - 3.2 - anchoMmPt('RP: ' + d.rp) * tCab - (d.precioLetras ? 3 + (anchoMmPt(d.precioLetras) + d.precioLetras.length * 0.0142) * tCab : 0);
+  const n1 = n.split(/\s+/)[0], a1 = /^(?:(?:DEL?|LAS?|LOS|SAN|SANTA)\s+)*\S*/.exec(a)![0];
+  const formas = [[n, a], [n1, a], [n1, a1], [n1 && n1[0] + '.', a1]].map((x) => [titulo, ...x].filter(Boolean).join(' '));
+  const cabe = (s: string) => sitio / anchoMmPt(s);
+  let texto = formas.find((s) => cabe(s) >= 6) ?? formas[3];
+  while (cabe(texto) < 6 && texto.length > 6) texto = corto(texto, texto.length - 1);
+  return { texto, pt: Math.max(6, Math.min(tCab, cabe(texto))) };
+}
+
 const ALTO_FRANJA = 5.4, ALTO_PIE = 7.7;
 
 /** HTML autocontenido de una etiqueta (sirve para la vista previa y para imprimir). Mismo orden y rótulos que la muestra del cliente. */
@@ -54,22 +72,22 @@ export function htmlEtiqueta(d: DatosEtiqueta): string {
     const { alto, ...arr } = bloque(kb);
     const dato = Math.max(6, Math.min(8.4 * k, 9)), tFec = Math.min(dato, (ancho - 8) / ((16 + d.via.length * 0.75) * 0.3528)), tObs = Math.max(6, Math.min(7.8 * k, 8.4));
     const tPac = Math.min(dato, ancho / ((pac.length + 9) * 0.24));
-    const arriba = Math.max(qrMm && qrMm + 0.8, alto);
+    const arriba = Math.max(qrMm && qrMm + 1.6, alto);
     const resto = libre - arriba - linea(tPac) - linea(tFec) - (d.telefono ? linea(dato) : 0);
     return { ...arr, dato, tFec, tObs, tPac, renglones: Math.floor(resto / linea(tObs)), entra: resto >= lineas('Obs: ' + obs, tObs, ancho) * linea(tObs) * (obs ? 1 : 0) + 0.6 };
   };
   let k = 1.25, m = medir(k);
   while (!m.entra && k > 0.7) m = medir(k -= 0.03);
-  const pt = (n: number) => n.toFixed(1) + 'pt';
+  const pt = (n: number) => n.toFixed(1) + 'pt', dr = medico(d, m.tCab, junto);
   // Franja: conservación y primera advertencia · las demás · químico responsable.
   const [adv1 = '', ...advs] = d.advertencias.split('/').map((x) => x.trim()).filter(Boolean);
   return `<div class="et" style="width:${anchoMm}mm;height:${altoMm}mm;font-size:${pt(m.dato)}">
   <div class="et__cuerpo">
     ${d.qr ? `<img class="et__qr" src="${d.qr}" alt="QR WhatsApp" style="width:${qrMm}mm;height:${qrMm}mm">` : ''}
-    <div class="et__arriba" style="padding-right:${qrMm && qrMm + 2.5}mm;min-height:${qrMm && qrMm + 0.8}mm">
-      <div class="et__cab" style="font-size:${pt(m.tCab)}">RP: ${esc(d.rp)}${d.precioLetras ? `<span>${esc(d.precioLetras)}</span>` : ''}</div>
-      <div class="et__titulo" style="font-size:${pt(m.tit)}">${esc(d.titulo)}</div>
+    <div class="et__arriba" style="padding-right:${qrMm && qrMm + 2.5}mm;min-height:${qrMm && qrMm + 1.6}mm">
+      <div class="et__cab" style="font-size:${pt(m.tCab)}">RP: ${esc(d.rp)}${d.precioLetras ? `<span>${esc(d.precioLetras)}</span>` : ''}${dr ? `<span class="et__dr" style="font-size:${pt(dr.pt)}">${esc(dr.texto)}</span>` : ''}</div>
       <div class="et__comp" style="font-size:${pt(m.tComp)}">${esc(comp)}</div>
+      <div class="et__titulo" style="font-size:${pt(m.tit)}">${esc(d.titulo)}</div>
     </div>
     <div class="et__pac" style="font-size:${pt(m.tPac)}">Paciente: ${esc(pac)}</div>
     ${d.telefono ? `<div>Teléfono: ${esc(d.telefono)}</div>` : ''}
@@ -88,7 +106,7 @@ export const CSS_ETIQUETA = `
 .et *{box-sizing:border-box;margin:0}
 .et__cuerpo{position:relative;flex:1;min-height:0;padding:2mm 3.5mm 1.4mm;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}.et__cuerpo>*{flex:none}
 .et__arriba{display:flex;flex-direction:column;justify-content:space-between}
-.et__cab span{margin-left:3.5mm;letter-spacing:.04em}
+.et__cab{white-space:nowrap}.et__cab span{margin-left:3mm;letter-spacing:.04em}.et__cab .et__dr{letter-spacing:0}
 .et__qr{position:absolute;top:2mm;right:3.5mm;image-rendering:pixelated}
 .et__titulo{margin-top:.4mm;white-space:nowrap}
 .et__pac{letter-spacing:.02em;white-space:nowrap}

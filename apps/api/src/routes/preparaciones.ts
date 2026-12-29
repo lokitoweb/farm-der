@@ -588,10 +588,13 @@ export async function rutasPreparaciones(app: FastifyInstance) {
       `SELECT o.numero, o.estado, o.precio, o.cantidad_total, o.unidad, o.indicaciones, o.fecha_elaboracion::text AS ff, o.fecha_vencimiento::text AS fv,
               f.forma_farmaceutica, f.via_aplicacion, f.conservacion, f.advertencias, f.pao_meses, f.unidad_total, f.cantidad_base, f.id AS formula_id,
               trim(p.nombres || ' ' || p.apellidos) AS paciente, p.telefono, a.whatsapp AS whatsapp_agencia, n.whatsapp AS whatsapp_negocio,
-              n.nombre AS negocio, n.claim, up.nombre AS preparador, uq.nombre AS qf, uq.cqfp
+              n.nombre AS negocio, n.claim, up.nombre AS preparador, uq.nombre AS qf, uq.cqfp,
+              m.nombres AS medico_nombres, m.apellidos AS medico_apellidos
          FROM core.orden_preparacion o JOIN core.formula_maestra f ON f.id = o.formula_id JOIN core.agencia a ON a.id = o.agencia_id
          CROSS JOIN core.negocio n LEFT JOIN core.paciente p ON p.id = o.paciente_id
-         LEFT JOIN core.usuario up ON up.id = o.preparador_id LEFT JOIN core.usuario uq ON uq.id = o.qf_id WHERE o.id = $1`, [id]);
+         LEFT JOIN core.usuario up ON up.id = o.preparador_id LEFT JOIN core.usuario uq ON uq.id = o.qf_id
+         LEFT JOIN core.receta_medica_item ri ON ri.id = o.receta_item_id LEFT JOIN core.receta_medica rm ON rm.id = ri.receta_id LEFT JOIN core.medico m ON m.id = rm.medico_id
+        WHERE o.id = $1`, [id]);
     if (!o) return reply.code(404).send(error(404, 'NO_ENCONTRADO', 'La preparación no existe.'));
     const porAprobar = o.estado === 'PREPARADA';
     if (!porAprobar && o.estado !== 'VERIFICADA' && o.estado !== 'ENTREGADA') return reply.code(409).send(error(409, 'SIN_VERIFICACION', 'La etiqueta existe desde que la preparación está hecha y no fue rechazada.'));
@@ -600,15 +603,15 @@ export async function rutasPreparaciones(app: FastifyInstance) {
       "SELECT clave, valor FROM core.parametro WHERE clave IN ('etiqueta_mostrar_telefono','etiqueta_ancho_mm','etiqueta_alto_mm','etiqueta_clave_precio','etiqueta_qf_responsable')")).map((x) => [x.clave, x.valor]));
     const whatsapp = String(o.whatsapp_agencia || '').replace(/\D/g, '') || String(o.whatsapp_negocio || '').replace(/\D/g, '');
     const rp = String(o.numero).padStart(6, '0');
-    // Cada cuadrito del QR mide 0,5 mm (4 puntos exactos a 203 dpi): con medidas partidas la térmica los pega entre sí.
+    // Cada cuadrito del QR mide 0,375 mm (3 puntos exactos a 203 dpi; antes 4): con medidas partidas la térmica los pega entre sí.
     const enlace = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Consulta sobre RP ${rp}`)}` : null;
     // El ingeniero aclaró qué es «ABJ» en la muestra: el precio, escrito en letras para que solo lo lea la farmacia.
     const precioLetras = precioEnLetras(o.precio === null ? null : num(o.precio as string), params.etiqueta_clave_precio ?? '');
     const unidad = String(o.unidad).toLowerCase() === 'unidad' ? 'unid.' : String(o.unidad).toLowerCase();
     return {
-      rp, precioLetras,
+      rp, precioLetras, medicoNombres: o.medico_nombres ?? '', medicoApellidos: o.medico_apellidos ?? '',
       qr: enlace ? await QRCode.toDataURL(enlace, { errorCorrectionLevel: 'M', margin: 0, scale: 8 }) : null,
-      qrMm: enlace ? QRCode.create(enlace, { errorCorrectionLevel: 'M' }).modules.size * 0.5 : 0,
+      qrMm: enlace ? QRCode.create(enlace, { errorCorrectionLevel: 'M' }).modules.size * 0.375 : 0,
       enlaceWhatsapp: enlace,
       titulo: `${String(o.forma_farmaceutica)} csp ${Number(num(o.cantidad_total))}${unidad}`,
       composicion: composicionEtiqueta(comps.map((c) => ({ nombre: c.nombre, modo: c.modo, valor: num(c.valor), unidad: c.unidad, esActivo: c.es_activo })),
