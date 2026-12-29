@@ -599,14 +599,16 @@ export async function rutasPreparaciones(app: FastifyInstance) {
     const params = Object.fromEntries((await q<{ clave: string; valor: string }>(
       "SELECT clave, valor FROM core.parametro WHERE clave IN ('etiqueta_mostrar_telefono','etiqueta_ancho_mm','etiqueta_alto_mm','etiqueta_clave_precio','etiqueta_qf_responsable')")).map((x) => [x.clave, x.valor]));
     const whatsapp = String(o.whatsapp_agencia || '').replace(/\D/g, '') || String(o.whatsapp_negocio || '').replace(/\D/g, '');
-    const rp = String(o.numero);
+    const rp = String(o.numero).padStart(6, '0');
+    // Cada cuadrito del QR mide 0,5 mm (4 puntos exactos a 203 dpi): con medidas partidas la térmica los pega entre sí.
     const enlace = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Consulta sobre RP ${rp}`)}` : null;
     // El ingeniero aclaró qué es «ABJ» en la muestra: el precio, escrito en letras para que solo lo lea la farmacia.
     const precioLetras = precioEnLetras(o.precio === null ? null : num(o.precio as string), params.etiqueta_clave_precio ?? '');
     const unidad = String(o.unidad).toLowerCase() === 'unidad' ? 'unid.' : String(o.unidad).toLowerCase();
     return {
       rp, precioLetras,
-      qr: enlace ? await QRCode.toDataURL(enlace, { errorCorrectionLevel: 'M', margin: 0, width: 300 }) : null,
+      qr: enlace ? await QRCode.toDataURL(enlace, { errorCorrectionLevel: 'M', margin: 0, scale: 8 }) : null,
+      qrMm: enlace ? QRCode.create(enlace, { errorCorrectionLevel: 'M' }).modules.size * 0.5 : 0,
       enlaceWhatsapp: enlace,
       titulo: `${String(o.forma_farmaceutica)} csp ${Number(num(o.cantidad_total))}${unidad}`,
       composicion: composicionEtiqueta(comps.map((c) => ({ nombre: c.nombre, modo: c.modo, valor: num(c.valor), unidad: c.unidad, esActivo: c.es_activo })),

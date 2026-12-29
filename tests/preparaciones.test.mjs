@@ -140,7 +140,9 @@ test('etiqueta 80 × 45: campos del informe, QR de WhatsApp y reimpresión audit
   sql("UPDATE core.parametro SET valor = 'false' WHERE clave = 'etiqueta_mostrar_telefono'");
   assert.equal((await pedir(prod, 'GET', `/preparaciones/${prepId}/etiqueta`)).b.telefono, '');
   sql("UPDATE core.parametro SET valor = 'true' WHERE clave = 'etiqueta_mostrar_telefono'");
-  assert.match(e.b.enlaceWhatsapp, /^https:\/\/wa\.me\/51987654321\?text=Consulta%20sobre%20RP%20\d+$/);
+  assert.match(e.b.enlaceWhatsapp, /^https:\/\/wa\.me\/51987654321\?text=Consulta%20sobre%20RP%20\d{6}$/);
+  assert.match(e.b.rp, /^\d{6}$/, "RP con 6 dígitos");
+  assert.ok(e.b.qrMm >= 14 && e.b.qrMm <= 20, "tamaño del QR");
   assert.ok(e.b.qr.startsWith('data:image/png;base64,'));
   assert.equal(e.b.pao, '6M');
   assert.match(e.b.qf, /^Q\.F\. /);
