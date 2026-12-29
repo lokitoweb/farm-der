@@ -134,7 +134,7 @@ test('etiqueta 80 × 45: campos del informe, QR de WhatsApp y reimpresión audit
   assert.equal(e.s, 200, JSON.stringify(e.b));
   assert.equal(e.b.composicion, `AZUFRE ${suf} 2% + SALICILICO ${suf} 3%`);
   assert.equal(e.b.titulo, 'LOCIÓN csp 30g');
-  assert.equal(e.b.via, 'APLICACIÓN: USO EXTERNO');
+  assert.equal(e.b.via, 'USO EXTERNO');
   assert.match(e.b.paciente, /Carlos Mendoza/);
   // La muestra del cliente lleva el teléfono; se puede ocultar en Parámetros.
   sql("UPDATE core.parametro SET valor = 'false' WHERE clave = 'etiqueta_mostrar_telefono'");

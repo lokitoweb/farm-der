@@ -83,7 +83,7 @@ test('al paso: receta → composición → consumo sin stock → firma → etiqu
   const et = (await pedir(prod, 'GET', `/preparaciones/${id}/etiqueta`)).b;
   assert.equal(et.titulo, `LOCION ${suf} csp 30g`, 'la base, grande');
   assert.equal(et.composicion, `AZUFRE ${suf} 2% + ACIDO SALICILICO ${suf} 3%`, 'las sustancias, corridas; sin el envase');
-  assert.equal(et.via, 'APLICACIÓN: USO EXTERNO');
+  assert.equal(et.via, 'USO EXTERNO');
   assert.equal(et.pao, '6M');
 
   const pos = (await pedir(ven, 'GET', `/pos/preparaciones?pacienteId=${det.pacienteId}`)).b.find((x) => x.id === id);

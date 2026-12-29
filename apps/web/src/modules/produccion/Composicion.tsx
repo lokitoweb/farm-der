@@ -89,7 +89,7 @@ export function Composicion({ valor, onChange }: { valor: ComposicionForm; onCha
       <div className="composicion__vista" aria-label="Así sale en la etiqueta">
         <strong>{forma} csp {valor.cantidad || '—'}{u}</strong>
         <span>{activos.join(' + ') || 'Sustancias…'}</span>
-        <small>APLICACIÓN: {base?.viaAplicacion ?? 'USO EXTERNO'}</small>
+        <small>{base?.viaAplicacion ?? 'USO EXTERNO'}</small>
       </div>
     </div>
   );

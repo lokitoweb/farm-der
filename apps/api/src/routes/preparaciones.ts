@@ -613,7 +613,7 @@ export async function rutasPreparaciones(app: FastifyInstance) {
       titulo: `${String(o.forma_farmaceutica)} csp ${Number(num(o.cantidad_total))}${unidad}`,
       composicion: composicionEtiqueta(comps.map((c) => ({ nombre: c.nombre, modo: c.modo, valor: num(c.valor), unidad: c.unidad, esActivo: c.es_activo })),
         { unidadTotal: String(o.unidad_total), cantidadBase: num(o.cantidad_base) }),
-      via: `APLICACIÓN: ${String(o.via_aplicacion)}`,
+      via: String(o.via_aplicacion),
       paciente: o.paciente ?? '', telefono: params.etiqueta_mostrar_telefono === 'true' ? (o.telefono ?? '') : '',
       indicaciones: o.indicaciones ?? '', ff: o.ff, fv: o.fv, conservacion: o.conservacion, advertencias: o.advertencias,
       porAprobar,

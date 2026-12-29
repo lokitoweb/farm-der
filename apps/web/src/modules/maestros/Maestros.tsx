@@ -468,7 +468,7 @@ export function Insumos() {
           { key: 's-base', label: 'Si es una base de preparaciones', tipo: 'seccion' },
           { key: 'precioVenta', label: 'Precio de la preparación con esta base (S/)', tipo: 'numero', ayuda: 'Se propone al armar la preparación; el Q.F. lo puede cambiar. Vacío = se indica en cada preparación' },
           { key: 'viaAplicacion', label: 'Aplicación', tipo: 'select', opciones: [{ valor: '', texto: '—' }, { valor: 'USO EXTERNO', texto: 'Uso externo' }, { valor: 'USO INTERNO', texto: 'Uso interno' }],
-            ayuda: 'Sale en la etiqueta: «APLICACIÓN: USO EXTERNO»' },
+            ayuda: 'Sale en la etiqueta: «USO EXTERNO»' },
           { key: 'activo', label: 'Activo', tipo: 'bool' },
         ]} />
       {costos && <AjustarCostos insumoId={costos} onCerrar={(texto) => { setCostos(null); if (texto) { setMsg({ tono: 'ok', texto }); void refrescarDatos(); } }} />}

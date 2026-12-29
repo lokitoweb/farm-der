@@ -1,6 +1,7 @@
 /**
  * Etiqueta de la preparación (informe §5.2): franja, QR de WhatsApp y sello «Fórmula Magistral».
- * Todo en negro puro y negrita: la impresora térmica solo pone puntos negros, y un gris, un azul o un trazo fino sale cortado.
+ * Los datos de la receta van en negro puro y negrita: en una impresora de un solo color, un gris o un trazo fino sale cortado.
+ * La franja, el logo y los sellos van con los colores de la marca.
  */
 export interface DatosEtiqueta {
   rp: string; precioLetras: string; qr: string | null; qrMm: number; titulo: string; composicion: string; via: string; paciente: string; telefono: string;
@@ -15,9 +16,9 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const corto = (s: string, max: number) => (s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s);
 
 // Dibujos de la muestra: envase abierto (PAO), sello del mortero y el trazo del logo.
-const PAO = (t: string) => `<svg class="et__pao" viewBox="0 0 40 38"><g fill="none" stroke="#000" stroke-width="2.6" stroke-linejoin="round"><rect x="3" y="19" width="34" height="17" rx="3"/><path d="M4 15.5 31 4.5c2.6-1 4.6 2.6 2.2 4L10 18.5"/><path d="M4 15.5c-1.8.9-1 3.4 1 3"/></g><text x="20" y="32.2" text-anchor="middle" font-size="13" font-weight="700">${t}</text></svg>`;
-const SELLO = `<svg class="et__sello" viewBox="0 0 60 60"><defs><path id="et-a" d="M10.5 30a19.5 19.5 0 0 1 39 0"/><path id="et-b" d="M4.5 30a25.5 25.5 0 0 0 51 0"/></defs><circle cx="30" cy="30" r="28.4" fill="none" stroke="#000" stroke-width="2.4"/><g font-size="8.6" font-weight="700" text-anchor="middle"><text><textPath href="#et-a" startOffset="50%">FÓRMULA</textPath></text><text><textPath href="#et-b" startOffset="50%">MAGISTRAL</textPath></text></g><path d="M19 29h22c0 7-4 9-6 10H25c-2-1-6-3-6-10z"/><path d="M31 27 40 18" stroke="#000" stroke-width="3.4" stroke-linecap="round"/></svg>`;
-const TRAZO = `<svg class="et__trazo" viewBox="0 0 34 40"><path d="M31 2c-3 14-3 24-13 34 12-5 15-19 13-34z"/><path d="M1 25c8-6 15-6 20-3-6 0-11 2-15 6z"/></svg>`;
+const PAO = (t: string) => `<svg class="et__pao" viewBox="0 0 40 38"><g fill="none" stroke="#2B2A6B" stroke-width="2.6" stroke-linejoin="round"><rect x="3" y="19" width="34" height="17" rx="3"/><path d="M4 15.5 31 4.5c2.6-1 4.6 2.6 2.2 4L10 18.5"/><path d="M4 15.5c-1.8.9-1 3.4 1 3"/></g><text x="20" y="32.2" text-anchor="middle" font-size="13" font-weight="700" fill="#2B2A6B">${t}</text></svg>`;
+const SELLO = `<svg class="et__sello" viewBox="0 0 60 60"><defs><path id="et-a" d="M10.5 30a19.5 19.5 0 0 1 39 0"/><path id="et-b" d="M4.5 30a25.5 25.5 0 0 0 51 0"/></defs><circle cx="30" cy="30" r="28.4" fill="none" stroke="#185991" stroke-width="2.2"/><g font-size="8.6" font-weight="700" fill="#185991" text-anchor="middle"><text><textPath href="#et-a" startOffset="50%">FÓRMULA</textPath></text><text><textPath href="#et-b" startOffset="50%">MAGISTRAL</textPath></text></g><path d="M19 29h22c0 7-4 9-6 10H25c-2-1-6-3-6-10z" fill="#3C8D40"/><path d="M31 27 40 18" stroke="#185991" stroke-width="3.2" stroke-linecap="round"/><path d="M20.5 27c1-6 5-7.5 9-7.5-1 5-3.5 7.5-9 7.5z" fill="#7CB342"/></svg>`;
+const TRAZO = `<svg class="et__trazo" viewBox="0 0 34 40"><path d="M31 2c-3 14-3 24-13 34 12-5 15-19 13-34z" fill="#2E86C1"/><path d="M1 25c8-6 15-6 20-3-6 0-11 2-15 6z" fill="#045FA8"/></svg>`;
 
 /** Franja en milímetros (74 × 5): el texto largo se condensa a su columna, como en la muestra; nunca crece ni tapa las fechas. */
 function franja(izq: string[], centro: string[], qf: string): string {
@@ -40,18 +41,24 @@ export function htmlEtiqueta(d: DatosEtiqueta): string {
   const { anchoMm, altoMm } = d.tamano, qrMm = d.qr ? d.qrMm : 0, ancho = anchoMm - 7, junto = ancho - (qrMm && qrMm + 2.5);
   const linea = (pt: number) => pt * 0.3528 * 1.08;
   const lineas = (s: string, pt: number, mm: number) => Math.ceil((s.length * pt * 0.3528 * (s === s.toUpperCase() ? 0.72 : 0.53)) / mm);
-  // Con observación, el teléfono va en la línea de las fechas y deja su sitio.
-  const telAbajo = !!(obs && d.telefono);
   // La letra se adapta a la receta y al alto de la etiqueta: la más grande con la que entra todo (mínimo 6 pt, informe §5.4).
   const libre = altoMm - ALTO_FRANJA - ALTO_PIE - 3.4;
-  const medir = (k: number) => {
-    const dato = Math.max(6, Math.min(8.4 * k, telAbajo ? 7.6 : 99)), tComp = Math.max(6, 9 * k), tObs = Math.max(6, 7.8 * k);
-    const tit = Math.min(14 * k, junto / (d.titulo.length * 0.224)), tPac = Math.min(dato, ancho / ((pac.length + 9) * 0.24));
-    const arriba = Math.max(qrMm && qrMm + 0.8, linea(dato) * 2 + linea(tit) + 0.4 + lineas(comp, tComp, junto) * linea(tComp));
-    const resto = libre - arriba - linea(tPac) - linea(dato) * (d.telefono && !telAbajo ? 2 : 1);
-    return { dato, tComp, tObs, tit, tPac, renglones: Math.floor(resto / linea(tObs)), entra: resto >= lineas('Obs: ' + obs, tObs, ancho) * linea(tObs) * (obs ? 1 : 0) + 0.6 };
+  // Junto al QR el sitio ya está ganado: ese bloque crece hasta llenarlo aunque lo de abajo vaya más chico.
+  const bloque = (k: number) => {
+    const tCab = Math.max(6, Math.min(8.4 * k, 9)), tComp = Math.max(6, 9 * k), tit = Math.min(14 * k, junto / (d.titulo.length * 0.224));
+    return { tCab, tComp, tit, alto: linea(tCab) + linea(tit) + 0.4 + lineas(comp, tComp, junto) * linea(tComp) };
   };
-  let k = 1.05, m = medir(k);
+  const medir = (k: number) => {
+    let kb = k;
+    while (kb < 1.25 && bloque(kb + 0.03).alto <= qrMm) kb += 0.03;
+    const { alto, ...arr } = bloque(kb);
+    const dato = Math.max(6, Math.min(8.4 * k, 9)), tFec = Math.min(dato, (ancho - 8) / ((16 + d.via.length * 0.75) * 0.3528)), tObs = Math.max(6, Math.min(7.8 * k, 8.4));
+    const tPac = Math.min(dato, ancho / ((pac.length + 9) * 0.24));
+    const arriba = Math.max(qrMm && qrMm + 0.8, alto);
+    const resto = libre - arriba - linea(tPac) - linea(tFec) - (d.telefono ? linea(dato) : 0);
+    return { ...arr, dato, tFec, tObs, tPac, renglones: Math.floor(resto / linea(tObs)), entra: resto >= lineas('Obs: ' + obs, tObs, ancho) * linea(tObs) * (obs ? 1 : 0) + 0.6 };
+  };
+  let k = 1.25, m = medir(k);
   while (!m.entra && k > 0.7) m = medir(k -= 0.03);
   const pt = (n: number) => n.toFixed(1) + 'pt';
   // Franja: conservación y primera advertencia · las demás · químico responsable.
@@ -60,15 +67,14 @@ export function htmlEtiqueta(d: DatosEtiqueta): string {
   <div class="et__cuerpo">
     ${d.qr ? `<img class="et__qr" src="${d.qr}" alt="QR WhatsApp" style="width:${qrMm}mm;height:${qrMm}mm">` : ''}
     <div class="et__arriba" style="padding-right:${qrMm && qrMm + 2.5}mm;min-height:${qrMm && qrMm + 0.8}mm">
-      <div class="et__cab">RP: ${esc(d.rp)}${d.precioLetras ? `<span>${esc(d.precioLetras)}</span>` : ''}</div>
+      <div class="et__cab" style="font-size:${pt(m.tCab)}">RP: ${esc(d.rp)}${d.precioLetras ? `<span>${esc(d.precioLetras)}</span>` : ''}</div>
       <div class="et__titulo" style="font-size:${pt(m.tit)}">${esc(d.titulo)}</div>
       <div class="et__comp" style="font-size:${pt(m.tComp)}">${esc(comp)}</div>
-      <div class="et__via">${esc(d.via)}</div>
     </div>
     <div class="et__pac" style="font-size:${pt(m.tPac)}">Paciente: ${esc(pac)}</div>
-    ${d.telefono && !telAbajo ? `<div>Teléfono: ${esc(d.telefono)}</div>` : ''}
+    ${d.telefono ? `<div>Teléfono: ${esc(d.telefono)}</div>` : ''}
     ${obs ? `<div class="et__obs" style="font-size:${pt(m.tObs)};-webkit-line-clamp:${Math.max(1, m.renglones)}">Obs: ${esc(obs)}</div>` : ''}
-    <div class="et__fechas"><span>FF: ${dia(d.ff)}</span><span>FV: ${dia(d.fv)}</span>${telAbajo ? `<span>Tel: ${esc(d.telefono)}</span>` : ''}</div>
+    <div class="et__fechas" style="font-size:${pt(m.tFec)}"><span>FF: ${dia(d.ff)}</span><span>FV: ${dia(d.fv)}</span><span>${esc(d.via)}</span></div>
   </div>
   <div class="et__banda">${franja([d.conservacion, adv1].filter(Boolean).map((x) => x.toUpperCase()), advs.map((x) => x.toUpperCase()), d.qf)}</div>
   <div class="et__pie">${d.pao ? PAO(esc(d.pao)) : '<i></i>'}
@@ -81,19 +87,20 @@ export const CSS_ETIQUETA = `
 .et{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;font-weight:700;color:#000;background:#fff;display:flex;flex-direction:column;overflow:hidden;line-height:1.08}
 .et *{box-sizing:border-box;margin:0}
 .et__cuerpo{position:relative;flex:1;min-height:0;padding:2mm 3.5mm 1.4mm;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}.et__cuerpo>*{flex:none}
+.et__arriba{display:flex;flex-direction:column;justify-content:space-between}
 .et__cab span{margin-left:3.5mm;letter-spacing:.04em}
 .et__qr{position:absolute;top:2mm;right:3.5mm;image-rendering:pixelated}
 .et__titulo{margin-top:.4mm;white-space:nowrap}
 .et__pac{letter-spacing:.02em;white-space:nowrap}
 .et__obs{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
-.et__fechas{display:flex;gap:6mm;white-space:nowrap}
-.et__banda{background:#000;padding:.3mm 3mm;height:${ALTO_FRANJA}mm;flex:none}.et__franja{display:block;width:100%;height:100%}
+.et__fechas{display:flex;justify-content:space-between;white-space:nowrap}
+.et__banda{background:#185991;padding:.3mm 3mm;height:${ALTO_FRANJA}mm;flex:none}.et__franja{display:block;width:100%;height:100%}
 .et__pie{display:flex;align-items:center;justify-content:space-between;height:${ALTO_PIE}mm;flex:none;padding:.5mm 3mm .2mm}
 .et__pao{height:6.4mm}.et__sello{height:7mm}.et__trazo{height:6.4mm}
 .et__logo{display:flex;align-items:center;gap:.6mm}.et__logo div{display:grid;line-height:1}
-.et__logo b{font-size:11pt;letter-spacing:-.02em;line-height:.92}
-.et__logo span{justify-self:end;font-size:5pt;border-left:7mm solid #000;padding-left:.8mm;line-height:1}
-.et__logo i{font-size:5pt;font-style:normal;letter-spacing:.02em;line-height:1.15;margin-top:.15mm}
+.et__logo b{color:#045FA8;font-size:11pt;letter-spacing:-.02em;line-height:.92}
+.et__logo span{color:#2E86C1;justify-self:end;font-size:5pt;border-left:7mm solid #045FA8;padding-left:.8mm;line-height:1}
+.et__logo i{font-size:5pt;letter-spacing:.02em;line-height:1.15;margin-top:.15mm}
 @media print{.et,.et *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;
 
 /** Abre la ventana de impresión con N copias, cada una en su página del tamaño de la etiqueta. */
