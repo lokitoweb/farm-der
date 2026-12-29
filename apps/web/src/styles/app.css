@@ -1789,17 +1789,35 @@ html[data-menu="claro"] .navitem.is-active { background: color-mix(in srgb, var(
 .ingreso__escena { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; min-height: 0; }
 .ingreso__hero { display: flex; flex-direction: column; gap: 24px; animation: ingreso-subir .8s cubic-bezier(.2, .8, .2, 1) both; }
 .ingreso__hero h2 { margin: 0; font-size: clamp(1.7rem, 2.75vw, 2.75rem); font-weight: 700; line-height: 1.14; letter-spacing: -.035em; text-wrap: balance; color: #FFFFFF; }
+/* Título con degradado de la marca, un brillo que lo recorre y sombra que lo separa del fondo. */
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .ingreso__hero h2 { padding-bottom: .12em; margin-bottom: -.12em; color: transparent; -webkit-background-clip: text; background-clip: text;
+    background-image: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, .95) 50%, transparent 58%), linear-gradient(100deg, #FFFFFF 0%, #D6EEFF 38%, #7CD0FF 72%, #5EEAD4 100%);
+    background-size: 260% 100%, 100% 100%; background-position: 130% 0, 0 0; background-repeat: no-repeat;
+    filter: drop-shadow(0 2px 1px rgba(2, 10, 20, .55)) drop-shadow(0 10px 22px rgba(56, 170, 255, .38)); animation: ingreso-brillo 7s 1s ease-in-out infinite; }
+}
+@keyframes ingreso-brillo { 0%, 55% { background-position: 130% 0, 0 0; } 100% { background-position: -30% 0, 0 0; } }
 .ingreso__mascota { align-self: center; width: clamp(190px, 20vw, 300px); animation: ingreso-subir .9s .15s cubic-bezier(.2, .8, .2, 1) both; }
 .ingreso__mascota .arranque__masc { display: block; width: 100%; }
 .ingreso__mascota .m-ojos { translate: calc(var(--px) * 9px) calc(var(--py) * 7px); transition: translate .2s ease-out; }
 .ingreso__mascota .m-parpado { transition: opacity .15s; }
 .ingreso__mascota.is-dormida .m-parpado { opacity: 1; animation: none; }
 
-.ingreso__flujo { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
-.ingreso__flujo li { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 6px; border-radius: 999px; font-size: .78rem; font-weight: 600;
+/* Siempre en una sola línea: la letra se ajusta al ancho; si no alcanza, la fila ocupa todo el lado izquierdo (más abajo). */
+.ingreso__flujo { display: flex; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.ingreso__flujo li { display: inline-flex; align-items: center; gap: .5em; min-width: 0; padding: .45em .8em .45em .45em; border-radius: 8px; font-size: clamp(.62rem, 2.4cqi, .84rem); font-weight: 600; white-space: nowrap;
   color: #EAF3FB; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14);
   animation: ingreso-encender 6s ease-in-out infinite; animation-delay: calc(var(--i) * 1.2s - 6s); }
-.ingreso__flujo-icono { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(124, 196, 240, .22); color: #CFE6F8; }
+.ingreso__flujo-icono { display: grid; place-items: center; flex: none; width: 1.9em; height: 1.9em; border-radius: 6px; background: rgba(124, 196, 240, .22); color: #CFE6F8; }
+.ingreso__flujo-icono svg { width: 1.25em; height: 1.25em; }
+.ingreso__flujo li > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 1501px) { .ingreso__hero { container-type: inline-size; } }
+@media (min-width: 961px) and (max-width: 1500px) {
+  .ingreso__escena { gap: 18px 28px; } .ingreso__hero { display: contents; }
+  .ingreso__mascota { grid-area: 1 / 2; }
+  .ingreso__flujo { grid-area: 2 / 1 / auto / -1; } .ingreso__flujo li { flex: 1 1 auto; justify-content: center; font-size: .8rem; }
+}
+@media (min-width: 961px) and (max-width: 1180px) { .ingreso__flujo li { padding: .6em .5em; font-size: .72rem; } .ingreso__flujo-icono { display: none; } }
 
 /* Beneficios en mosaicos de vidrio */
 .ingreso__beneficios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0; margin: 6px 0 0; list-style: none; }
@@ -1855,7 +1873,7 @@ a.powered:hover b { text-decoration: underline; }
 .ingreso__empresas-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 7px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ingreso::before, .ingreso__flujo li, .ingreso__hero, .ingreso__mascota, .ingreso__caja, .ingreso__moleculas { animation: none !important; transition: none !important; }
+  .ingreso::before, .ingreso__flujo li, .ingreso__hero, .ingreso__hero h2, .ingreso__mascota, .ingreso__caja, .ingreso__moleculas { animation: none !important; transition: none !important; }
 }
 @media (max-width: 1180px) { .ingreso__beneficios { grid-template-columns: 1fr; } .ingreso__beneficios small { display: none; } .ingreso__beneficios li { flex-direction: row; align-items: center; gap: 10px; padding: 10px 12px; } .ingreso__beneficios span { margin: 0; width: 30px; height: 30px; } }
 /* Tablet y celular: una columna; la marca queda arriba, compacta, y la tarjeta ocupa el ancho. */
