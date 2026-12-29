@@ -9,7 +9,8 @@ import {
   generarSecretoMfa, verificarTotp, urlOtpauth, claveCorta, totpUnaVez, mfaBloqueado, registrarFalloMfa,
 } from '../seguridad.js';
 import { auditar } from '../auditoria.js';
-import { enviarCorreo, correoDisponible } from '../correo.js';
+import { avisarClaveCambiada, correoDisponible, enviarPlantilla, explicarSmtp, leerPlantillas } from '../correo.js';
+import { avisar } from './notificaciones.js';
 import { invalidar } from '../cache.js';
 import { entrarEmpresa, empresaPorId, COOKIE_EMPRESA, type Empresa } from '../empresas.js';
 
@@ -450,81 +451,54 @@ export async function rutasAuth(app: FastifyInstance) {
   /* ------------------------------------------------ recuperar contraseña */
   // Paso 1: pide el código. La respuesta es SIEMPRE la misma (exista o no la cuenta)
   // para no revelar qué usuarios o correos están registrados.
-  const MSG_RECUPERAR = 'Si los datos corresponden a una cuenta con correo, te enviamos un código. Revisa tu bandeja.';
+  const MSG_CODIGO = 'Si los datos corresponden a una cuenta, te enviamos un código a su correo. Revisa también la carpeta de spam.';
+  const MSG_ADMIN = 'Si los datos corresponden a una cuenta, ya avisamos al administrador para que te dé una contraseña nueva.';
+  /** Sin correo (o si no salió): lo resuelve quien gestiona usuarios. Un aviso por cuenta y hora. */
+  const pedirAyuda = async (u: { id: string; nombre: string; usuario: string }, ip: string, motivo: string) => {
+    if (await uno("SELECT 1 FROM audit.evento WHERE accion = 'RECUPERACION_AYUDA' AND entidad_id = $1 AND ocurrido_en > now() - interval '1 hour'", [u.id])) return;
+    await auditar({ actorId: u.id, actor: u.nombre, rol: '', accion: 'RECUPERACION_AYUDA', entidad: 'usuario', entidadId: u.id, detalle: { motivo }, ip });
+    avisar([{ permiso: 'usuarios.gestionar' }], { tipo: 'CLAVE', titulo: `${u.nombre} olvidó su contraseña`, cuerpo: `Usuario @${u.usuario}. ${motivo} Confirma que es la persona antes de darle una contraseña nueva.`, ruta: '/seguridad/usuarios' });
+  };
 
   app.get('/auth/recuperar/disponible', async () => ({ disponible: await correoDisponible() }));
 
-  // SEG-04: autorregistro del cliente desde la app. El documento no se repite (CP-04) y el RUC
-  // se valida con su dígito verificador. La cuenta nace con el rol Cliente, nunca con otro.
-  const Registro = z.object({
-    nombre: z.string().trim().min(3).max(150),
-    docTipo: z.enum(['DNI', 'RUC']),
-    docNumero: z.string().trim(),
-    telefono: z.string().trim().min(6).max(20).regex(/^[0-9+ ]+$/, 'Teléfono inválido'),
-    email: z.string().trim().toLowerCase().email().max(160),
-    direccion: z.string().trim().min(5).max(200),
-    usuario: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{4,30}$/, 'Usuario de 4 a 30 letras o números'),
-    clave: z.string().max(128),
-  }).refine((d) => docValido(d.docTipo, d.docNumero), { message: 'Número de documento inválido', path: ['docNumero'] });
+  // Sin registro abierto: es un sistema interno y las cuentas las crea quien tiene «usuarios.gestionar» (POST /usuarios).
 
-  app.post('/auth/registro', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (req, reply) => {
-    const p = Registro.safeParse(req.body);
-    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Revisa tus datos.'));
-    const d = p.data;
-    const corta = await claveCorta(d.clave);
-    if (corta) return reply.code(422).send(error(422, 'CLAVE_CORTA', corta));
-    try {
-      await tx(async (c) => {
-        if ((await c.query('SELECT 1 FROM core.cliente WHERE doc_tipo = $1 AND doc_numero = $2', [d.docTipo, d.docNumero])).rowCount) {
-          throw Object.assign(new Error('Ese documento ya está registrado. Si es tuyo, recupera tu contraseña.'), { status: 409 });
-        }
-        if ((await c.query('SELECT 1 FROM core.usuario WHERE lower(usuario) = $1 OR lower(email) = $2', [d.usuario, d.email])).rowCount) {
-          throw Object.assign(new Error('Ese usuario o correo ya existe.'), { status: 409 });
-        }
-        const cli = (await c.query<{ id: string }>(`INSERT INTO core.cliente (codigo, nombre, doc_tipo, doc_numero, telefono, email, direccion)
-          VALUES ('CLI-' || lpad((SELECT coalesce(max(substring(codigo from 5)::int), 0) + 1 FROM core.cliente WHERE codigo ~ '^CLI-[0-9]+$')::text, 4, '0'),
-                  $1,$2,$3,$4,$5,$6) RETURNING id`, [d.nombre, d.docTipo, d.docNumero, d.telefono, d.email, d.direccion])).rows[0];
-        await c.query('INSERT INTO core.direccion_cliente (cliente_id, direccion) VALUES ($1,$2)', [cli.id, d.direccion]);
-        const u = (await c.query<{ id: string }>('INSERT INTO core.usuario (nombre, usuario, email, telefono, clave_hash, cliente_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
-          [d.nombre, d.usuario, d.email, d.telefono, hashClave(d.clave), cli.id])).rows[0];
-        await c.query("INSERT INTO core.usuario_rol (usuario_id, rol_id) VALUES ($1, 'CLIENTE')", [u.id]);
-        await auditar({ actorId: u.id, actor: d.nombre, rol: 'CLIENTE', accion: 'CLIENTE_AUTORREGISTRO', entidad: 'cliente', entidadId: cli.id, detalle: { docTipo: d.docTipo }, ip: req.ip });
-      });
-      return reply.code(201).send({ ok: true, mensaje: 'Cuenta creada. Ya puedes iniciar sesión.' });
-    } catch (e) {
-      const err = e as Error & { status?: number; code?: string };
-      if (err.code === '23505') return reply.code(409).send(error(409, 'DUPLICADO', 'Ese documento, usuario o correo ya está registrado.'));
-      if (!err.status) throw e;
-      return reply.code(err.status).send(error(err.status, 'REGISTRO_INVALIDO', err.message));
-    }
-  });
-
-  async function enviarCodigo(id: string, ip: string): Promise<void> {
-    const u = await uno<{ id: string; nombre: string; email: string }>(
-      `SELECT id, nombre, email FROM core.usuario
-       WHERE (lower(usuario) = $1 OR lower(email) = $1) AND estado = 'ACTIVO' AND email <> '' AND eliminado_en IS NULL LIMIT 1`, [id]);
-    if (!u) return;
-    // Máximo 3 códigos por hora por cuenta: evita usar el sistema para inundar un correo.
-    const recientes = await uno<{ n: string }>("SELECT count(*) n FROM core.recuperacion WHERE usuario_id = $1 AND creado_en > now() - interval '1 hour'", [u.id]);
-    if (Number(recientes?.n ?? 0) >= 3) return;
-    const codigo = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await tx(async (c) => {
-      await c.query('UPDATE core.recuperacion SET usado_en = now() WHERE usuario_id = $1 AND usado_en IS NULL', [u.id]);
-      await c.query("INSERT INTO core.recuperacion (usuario_id, codigo_hash, expira_en) VALUES ($1, $2, now() + interval '15 minutes')", [u.id, sha256(codigo)]);
-    });
-    await enviarCorreo(u.email, 'Código para restablecer tu contraseña',
-      [`Hola ${u.nombre.split(' ')[0]}:`, 'Usa este código para crear una contraseña nueva. Vence en 15 minutos y sirve una sola vez.'], codigo);
-    await auditar({ actorId: u.id, actor: u.nombre, rol: '', accion: 'RECUPERACION_SOLICITADA', entidad: 'usuario', entidadId: u.id, ip });
-  }
-
-  app.post('/auth/recuperar', { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (req, reply) => {
+  app.post('/auth/recuperar', { config: { rateLimit: { max: Number(process.env.LOGIN_RATE_MAX ?? 5), timeWindow: '15 minutes' } } }, async (req, reply) => {
     const p = z.object({ identificador: z.string().trim().min(3).max(160) }).safeParse(req.body);
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Escribe tu usuario o correo.'));
-    // Igual para todos: es un problema del sistema, no dice si la cuenta existe.
-    if (!(await correoDisponible())) return reply.code(503).send(error(503, 'CORREO_NO_CONFIGURADO', 'La recuperación por correo no está disponible. Contacta al administrador.'));
-    // Buscar la cuenta y enviar el correo van en segundo plano: si la respuesta tardara más cuando existe, se podría averiguar qué cuentas hay.
-    void enviarCodigo(p.data.identificador.toLowerCase(), req.ip).catch((e) => req.log.error({ err: e }, 'no se pudo enviar el correo de recuperación'));
-    return { ok: true, mensaje: MSG_RECUPERAR };
+    const porCorreo = await correoDisponible();
+    const id = p.data.identificador.toLowerCase();
+    // Sin esperar: si la respuesta tardara más cuando la cuenta existe, se podría averiguar qué cuentas hay.
+    void (async () => {
+      const u = await uno<{ id: string; nombre: string; usuario: string; email: string | null }>(
+        `SELECT id, nombre, usuario, email FROM core.usuario
+         WHERE (lower(usuario) = $1 OR lower(email) = $1) AND estado = 'ACTIVO' AND eliminado_en IS NULL LIMIT 1`, [id]);
+      if (u && !(porCorreo && u.email)) {
+        await pedirAyuda(u, req.ip, u.email ? 'El correo del sistema no está configurado.' : 'Su cuenta no tiene correo.');
+      } else if (u) {
+        // Máximo 3 códigos por hora por cuenta: evita usar el sistema para inundar un correo.
+        const recientes = await uno<{ n: string }>("SELECT count(*) n FROM core.recuperacion WHERE usuario_id = $1 AND creado_en > now() - interval '1 hour'", [u.id]);
+        if (Number(recientes?.n ?? 0) < 3) {
+          const { vigenciaMin } = await leerPlantillas();
+          const codigo = String(randomInt(0, 1_000_000)).padStart(6, '0');
+          await tx(async (c) => {
+            await c.query('UPDATE core.recuperacion SET usado_en = now() WHERE usuario_id = $1 AND usado_en IS NULL', [u.id]);
+            await c.query("INSERT INTO core.recuperacion (usuario_id, codigo_hash, expira_en) VALUES ($1, $2, now() + make_interval(mins => $3))", [u.id, sha256(codigo), vigenciaMin]);
+          });
+          await enviarPlantilla(u.email!, 'RECUPERACION', { nombre: u.nombre.split(' ')[0], usuario: u.usuario, minutos: String(vigenciaMin) }, codigo)
+            .then(() => auditar({ actorId: u.id, actor: u.nombre, rol: '', accion: 'RECUPERACION_SOLICITADA', entidad: 'usuario', entidadId: u.id, ip: req.ip }))
+            .catch(async (e) => {
+              req.log.error({ err: e }, 'no se pudo enviar el correo de recuperación');
+              // Que no quede en silencio: consta en Configuración → Correo y lo resuelve un administrador.
+              await auditar({ actorId: u.id, actor: u.nombre, rol: '', accion: 'RECUPERACION_NO_ENVIADA', entidad: 'usuario', entidadId: u.id, detalle: { error: explicarSmtp(e) }, ip: req.ip });
+              await pedirAyuda(u, req.ip, 'El correo con el código no pudo salir.');
+            });
+        }
+      }
+    })().catch((e) => req.log.error({ err: e }, 'recuperación de contraseña'));
+    // Igual exista o no la cuenta: solo depende de si el sistema tiene correo.
+    return { ok: true, porCorreo, mensaje: porCorreo ? MSG_CODIGO : MSG_ADMIN };
   });
 
   // Paso 2: código + contraseña nueva. 5 intentos por código; luego hay que pedir otro.
@@ -556,6 +530,7 @@ export async function rutasAuth(app: FastifyInstance) {
     });
     invalidar(`sesion:${u.id}`);
     await auditar({ actorId: u.id, actor: u.nombre, rol: u.rol ?? '', accion: 'CLAVE_RESTABLECIDA_POR_CORREO', entidad: 'usuario', entidadId: u.id, ip: req.ip });
+    avisarClaveCambiada(u.id);
     return { ok: true, mensaje: 'Contraseña actualizada. Ya puedes ingresar.' };
   });
 

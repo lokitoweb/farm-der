@@ -18,13 +18,13 @@ export function Usuarios() {
   const [usuarios, setUsuarios] = useState<Usuario[]>(dataset.usuarios ?? []);
   const [nuevo, setNuevo] = useState(false);
   const claveMin = useClaveMinima();
-  const [form, setForm] = useState({ nombre: '', usuario: '', clave: '', rol: 'VENDEDOR', clienteId: '' });
+  const [form, setForm] = useState({ nombre: '', usuario: '', email: '', clave: '', rol: 'VENDEDOR', clienteId: '' });
   // Roles y clientes vienen de la base: un rol creado en «Roles y permisos» aparece aquí al instante.
   const [roles, setRoles] = useState<Array<{ id: string; nombre: string }>>([]);
   const [clientes, setClientes] = useState<Array<{ id: string; nombre: string }>>([]);
-  type Edicion = { u: Usuario; nombre: string; usuario: string; rol: string; clienteId: string; clave: string; cqfp: string };
+  type Edicion = { u: Usuario; nombre: string; usuario: string; email: string; rol: string; clienteId: string; clave: string; cqfp: string };
   const [edicion, setEdicion] = useState<Edicion | null>(null);
-  const editar = (u: Usuario) => { setError(null); setEdicion({ u, nombre: u.nombre, usuario: u.usuario, rol: u.rolId ?? 'VENDEDOR', clienteId: u.clienteId ?? '', clave: '', cqfp: (u as Usuario & { cqfp?: string }).cqfp ?? '' }); };
+  const editar = (u: Usuario) => { setError(null); setEdicion({ u, nombre: u.nombre, usuario: u.usuario, email: u.email ?? '', rol: u.rolId ?? 'VENDEDOR', clienteId: u.clienteId ?? '', clave: '', cqfp: (u as Usuario & { cqfp?: string }).cqfp ?? '' }); };
   const [opcionesError, setOpcionesError] = useState<string | null>(null);
   const cargarOpciones = () => {
     if (!gestiona) return;
@@ -37,11 +37,11 @@ export function Usuarios() {
   // Guarda solo lo que cambió: datos, rol (no el propio) y clave (si se escribió una nueva).
   const guardarEdicion = async () => {
     if (!edicion) return;
-    const { u, nombre, usuario, rol, clienteId, clave, cqfp } = edicion;
+    const { u, nombre, usuario, email, rol, clienteId, clave, cqfp } = edicion;
     setGuardando(true);
     setError(null);
     try {
-      if (nombre !== u.nombre || usuario !== u.usuario || cqfp !== ((u as Usuario & { cqfp?: string }).cqfp ?? '')) await api(`/usuarios/${u.id}`, { method: 'PATCH', body: { nombre, usuario, cqfp } });
+      if (nombre !== u.nombre || usuario !== u.usuario || email !== (u.email ?? '') || cqfp !== ((u as Usuario & { cqfp?: string }).cqfp ?? '')) await api(`/usuarios/${u.id}`, { method: 'PATCH', body: { nombre, usuario, email, cqfp } });
       if (u.id !== sesion.usuario.id && (rol !== u.rolId || (rol === 'CLIENTE' && clienteId !== (u.clienteId ?? '')))) {
         await api(`/usuarios/${u.id}/rol`, { method: 'PATCH', body: { rol, ...(rol === 'CLIENTE' ? { clienteId } : {}) } });
       }
@@ -63,7 +63,7 @@ export function Usuarios() {
     try {
       await api('/usuarios', { method: 'POST', body: { ...form, clienteId: form.rol === 'CLIENTE' ? form.clienteId : undefined } });
       setNuevo(false);
-      setForm({ nombre: '', usuario: '', clave: '', rol: 'VENDEDOR', clienteId: '' });
+      setForm({ nombre: '', usuario: '', email: '', clave: '', rol: 'VENDEDOR', clienteId: '' });
       await refrescarDatos();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo crear el usuario.');
@@ -90,7 +90,7 @@ export function Usuarios() {
       render: (u) => (
         <div className="celda-doble">
           <strong>{u.nombre}{u.id === sesion.usuario.id ? ' · tú' : ''}</strong>
-          <span>@{u.usuario}</span>
+          <span>@{u.usuario} · {u.email || 'sin correo'}</span>
         </div>
       ),
     },
@@ -191,6 +191,10 @@ export function Usuarios() {
             <input className="field__input" value={form.usuario} onChange={(e) => setForm({ ...form, usuario: e.target.value.toLowerCase() })} placeholder="nombre.apellido" />
           </label>
           <label className="field">
+            <span className="field__label">Correo</span>
+            <input className="field__input" type="email" maxLength={160} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value.trim() })} placeholder="Para recuperar su contraseña" />
+          </label>
+          <label className="field">
             <span className="field__label">Contraseña inicial</span>
             <input className="field__input" type="text" value={form.clave} onChange={(e) => setForm({ ...form, clave: e.target.value })} placeholder={`mínimo ${claveMin} caracteres`} />
           </label>
@@ -224,6 +228,9 @@ export function Usuarios() {
               <input className="field__input" value={edicion.nombre} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} /></label>
             <label className="field"><span className="field__label">Usuario</span>
               <input className="field__input" value={edicion.usuario} onChange={(e) => setEdicion({ ...edicion, usuario: e.target.value.toLowerCase() })} /></label>
+            <label className="field"><span className="field__label">Correo</span>
+              <input className="field__input" type="email" maxLength={160} value={edicion.email} disabled={edicion.u.id === sesion.usuario.id} placeholder="Para recuperar su contraseña"
+                title={edicion.u.id === sesion.usuario.id ? 'Tu correo se cambia en Mi perfil' : undefined} onChange={(e) => setEdicion({ ...edicion, email: e.target.value.trim() })} /></label>
             <label className="field"><span className="field__label">Rol</span>
               <select className="field__input" value={edicion.rol} disabled={edicion.u.id === sesion.usuario.id} title={edicion.u.id === sesion.usuario.id ? 'No puedes cambiar tu propio rol' : undefined}
                 onChange={(e) => setEdicion({ ...edicion, rol: e.target.value })}>

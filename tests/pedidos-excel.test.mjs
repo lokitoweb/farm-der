@@ -28,18 +28,16 @@ before(async () => {
   clienteId = sql(`WITH c AS (INSERT INTO core.cliente (codigo, nombre, limite_credito) VALUES ('CP-${sufijo}', 'Cliente pedidos ${sufijo}', 0) RETURNING id) SELECT id FROM c`);
 });
 
-test('CP-04 / SEG-04: autorregistro de cliente con documento único y RUC validado', async () => {
-  const doc = dni(), usuario = `cli${sufijo.toLowerCase()}`;
-  const datos = { nombre: 'Cliente App Prueba', docTipo: 'DNI', docNumero: doc, telefono: '999 888 777', email: `${usuario}@prueba.pe`, direccion: 'Av. Prueba 456, Lima', usuario, clave: 'clave-segura-123' };
-  assert.equal((await api(null, 'POST', '/auth/registro', { ...datos, docTipo: 'RUC', docNumero: '20123456780' })).s, 422, 'RUC con dígito verificador incorrecto');
-  const r = await api(null, 'POST', '/auth/registro', datos);
-  assert.equal(r.s, 201, JSON.stringify(r.b));
-  const dup = await api(null, 'POST', '/auth/registro', { ...datos, usuario: usuario + 'x', email: 'x' + datos.email });
-  assert.equal(dup.s, 409, 'el mismo DNI no se registra dos veces');
+test('SEG-04: nadie se registra solo; las cuentas las crea quien gestiona usuarios', async () => {
+  const usuario = `cli${sufijo.toLowerCase()}`;
+  const datos = { nombre: 'Cliente App Prueba', docTipo: 'DNI', docNumero: dni(), telefono: '999 888 777', email: `${usuario}@prueba.pe`, direccion: 'Av. Prueba 456, Lima', usuario, clave: 'clave-segura-123' };
+  assert.equal((await api(null, 'POST', '/auth/registro', datos)).s, 404, 'no hay registro abierto');
+  const cuenta = { nombre: datos.nombre, usuario, clave: datos.clave, rol: 'CLIENTE', clienteId, email: datos.email };
+  assert.equal((await api(null, 'POST', '/usuarios', cuenta)).s, 401);
+  assert.equal((await api(ven, 'POST', '/usuarios', cuenta)).s, 403, 'un vendedor no crea cuentas');
+  assert.equal((await api(await login('superadmin'), 'POST', '/usuarios', cuenta)).s, 201);
   const t = await login(usuario, datos.clave);
-  assert.ok(t, 'la cuenta nueva inicia sesión');
-  const yo = await api(t, 'GET', '/pedidos');
-  assert.equal(yo.s, 200, 'tiene acceso de cliente');
+  assert.equal((await api(t, 'GET', '/pedidos')).s, 200, 'tiene acceso de cliente');
   assert.equal((await api(t, 'GET', '/sistema/config')).s, 403, 'y nada más');
 });
 

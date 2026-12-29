@@ -46,7 +46,6 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
   const [recuperando, setRecuperando] = useState(false);
   const [avisoOk, setAvisoOk] = useState<string | null>(null);
   // El enlace solo aparece si el administrador configuró el correo (si no, no serviría).
-  const [puedeRecuperar, setPuedeRecuperar] = useState(false);
   const cfg = useConfigPublica();
   const [enClave, setEnClave] = useState(false);
 
@@ -57,11 +56,6 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
       setEmpresa((actual) => (actual && lista.some((e) => e.id === actual) ? actual : lista.find((e) => e.matriz)?.id ?? lista[0]?.id ?? null));
     }).catch(() => {});
   }, []);
-  useEffect(() => {
-    const q = empresa ? `?empresa=${encodeURIComponent(empresa)}` : '';
-    api<{ disponible: boolean }>(`/auth/recuperar/disponible${q}`, { sinAuth: true }).then((r) => setPuedeRecuperar(r.disponible)).catch(() => {});
-  }, [empresa]);
-
   const detectarMayus = (e: React.KeyboardEvent) => setMayus(e.getModifierState?.('CapsLock') ?? false);
   const empresaActual = empresas.find((e) => e.id === empresa);
 
@@ -141,7 +135,7 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
         : paso.tipo === 'enrolar' ? 'Protege tu cuenta'
           : paso.tipo === 'codigos' ? 'Códigos de respaldo'
             : `Hola, ${paso.sesion.usuario.nombre.split(' ')[0]}`;
-  const subtitulo = recuperando ? 'Te enviaremos un código a tu correo registrado.'
+  const subtitulo = recuperando ? `${empresaActual && empresas.length > 1 ? `Cuenta de ${empresaActual.nombre}. ` : ''}Escribe tu usuario o tu correo y te ayudamos a entrar.`
     : paso.tipo === 'credenciales' ? cfg?.ingreso?.subtitulo ?? 'Ingresa a tu sistema de gestión farmacéutica.'
       : paso.tipo === 'codigo' ? `Escribe el código de tu app autenticadora, ${paso.nombre}.`
         : paso.tipo === 'enrolar' ? 'Tu perfil maneja dinero, stock o usuarios: activa un segundo factor.'
@@ -160,7 +154,7 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
             <p>{subtitulo}</p>
           </header>
 
-          {recuperando && <Recuperar onVolver={(aviso) => { setRecuperando(false); setAvisoOk(aviso ?? null); setClave(''); }} />}
+          {recuperando && <Recuperar empresa={empresa} identificadorInicial={usuario.trim()} onFoco={setEnClave} onVolver={(aviso) => { setRecuperando(false); setAvisoOk(aviso ?? null); setClave(''); }} />}
 
           {!recuperando && paso.tipo === 'credenciales' && (
             <form className="form" onSubmit={(e) => { e.preventDefault(); void entrar(); }}>
@@ -194,9 +188,6 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
               <div className="field">
                 <span className="field__label field__label--fila">
                   <label htmlFor="clave">Contraseña</label>
-                  {puedeRecuperar && (
-                    <button type="button" className="acceso__olvido" onClick={() => { setError(undefined); setAvisoOk(null); setRecuperando(true); }}>¿Olvidaste tu contraseña?</button>
-                  )}
                 </span>
                 <div className="field__grupo field__grupo--icono">
                   <Icon name="shield" size={17} />
@@ -211,11 +202,14 @@ export function Acceso({ onSesion }: { onSesion: () => void }) {
                 {mayus && <span className="field__aviso"><Icon name="alert" size={13} /> Bloq Mayús está activado</span>}
               </div>
 
+              <div className="acceso__opciones">
               <label className="check acceso__recordar">
                 <input type="checkbox" checked={recordar}
                   onChange={(e) => { setRecordar(e.target.checked); try { localStorage.setItem('dermofarm.recordar', e.target.checked ? '1' : '0'); } catch { /* sin almacenamiento */ } }} />
                 Mantener sesión iniciada
               </label>
+                <button type="button" className="acceso__olvido" onClick={() => { setError(undefined); setAvisoOk(null); setRecuperando(true); }}>¿Olvidaste tu contraseña?</button>
+              </div>
               {avisoOk && <p className="form__ok" role="status"><Icon name="check" size={15} /> {avisoOk}</p>}
               {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
 

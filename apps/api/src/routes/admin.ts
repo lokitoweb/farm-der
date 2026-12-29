@@ -4,6 +4,7 @@ import { q, tx, uno, num } from '../db.js';
 import { autenticar, exigir, error, hashClave, claveCorta } from '../seguridad.js';
 import { auditar, verificarCadena, ultimoEvento } from '../auditoria.js';
 import { invalidar } from '../cache.js';
+import { avisarClaveCambiada } from '../correo.js';
 
 /**
  * Administración del sistema.
@@ -130,7 +131,11 @@ export async function rutasAdmin(app: FastifyInstance) {
     rol: z.string().min(1),
     // Un usuario con rol Cliente se vincula a su ficha: así solo ve y pide lo suyo.
     clienteId: z.string().uuid().optional(),
+    // Con correo, la persona puede recuperar su contraseña sola.
+    email: z.union([z.literal(''), z.string().trim().toLowerCase().email('El correo no es válido.').max(160)]).default(''),
   });
+  const correoUsado = (email: string, id = '') => email ? uno('SELECT 1 FROM core.usuario WHERE lower(email) = lower($1) AND id::text <> $2', [email, id]) : null;
+  const CORREO_REPETIDO = error(409, 'CORREO_DUPLICADO', 'Ese correo ya lo usa otra cuenta.');
 
   app.post('/usuarios', { preHandler: autenticar }, async (req, reply) => {
     if (!exigir(req, reply, 'usuarios.gestionar')) return;
@@ -149,11 +154,12 @@ export async function rutasAdmin(app: FastifyInstance) {
 
     const existe = await uno('SELECT 1 FROM core.usuario WHERE lower(usuario) = lower($1)', [d.usuario]);
     if (existe) return reply.code(409).send(error(409, 'USUARIO_DUPLICADO', 'Ese nombre de usuario ya está en uso.'));
+    if (await correoUsado(d.email)) return reply.code(409).send(CORREO_REPETIDO);
 
     const creado = await tx(async (c) => {
       const r = await c.query<{ id: string }>(
-        'INSERT INTO core.usuario (nombre, usuario, clave_hash, cliente_id) VALUES ($1,$2,$3,$4) RETURNING id',
-        [d.nombre, d.usuario.toLowerCase(), hashClave(d.clave), d.rol === 'CLIENTE' ? d.clienteId ?? null : null],
+        'INSERT INTO core.usuario (nombre, usuario, clave_hash, cliente_id, email) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+        [d.nombre, d.usuario.toLowerCase(), hashClave(d.clave), d.rol === 'CLIENTE' ? d.clienteId ?? null : null, d.email],
       );
       await c.query('INSERT INTO core.usuario_rol (usuario_id, rol_id) VALUES ($1,$2)', [r.rows[0].id, d.rol]);
       return r.rows[0].id;
@@ -199,6 +205,7 @@ export async function rutasAdmin(app: FastifyInstance) {
   const EdicionUsuario = z.object({
     nombre: NuevoUsuario.shape.nombre,
     usuario: NuevoUsuario.shape.usuario,
+    email: NuevoUsuario.shape.email.removeDefault().optional(),
     // Colegiatura del Químico Farmacéutico: sale en la etiqueta de las preparaciones que firma.
     cqfp: z.string().trim().regex(/^([0-9]{3,8})?$/, 'CQFP: 3 a 8 dígitos').optional(),
   });
@@ -209,18 +216,21 @@ export async function rutasAdmin(app: FastifyInstance) {
     if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Datos inválidos.'));
     // La propia cuenta siempre se puede renombrar; la de otros, solo si es de menor nivel.
     if (id !== req.usuario!.id && !(await protegeJerarquia(req, reply, { usuarioId: id }))) return;
-    const antes = await uno<{ nombre: string; usuario: string }>('SELECT nombre, usuario FROM core.usuario WHERE id::text = $1 AND eliminado_en IS NULL', [id]);
+    const antes = await uno<{ nombre: string; usuario: string; email: string | null }>('SELECT nombre, usuario, email FROM core.usuario WHERE id::text = $1 AND eliminado_en IS NULL', [id]);
     if (!antes) return reply.code(404).send(error(404, 'USUARIO_NO_EXISTE', 'El usuario no existe.'));
     const usuario = p.data.usuario.toLowerCase();
     if (await uno('SELECT 1 FROM core.usuario WHERE lower(usuario) = $1 AND id::text <> $2', [usuario, id])) {
       return reply.code(409).send(error(409, 'USUARIO_DUPLICADO', 'Ese nombre de usuario ya está en uso.'));
     }
-    await q('UPDATE core.usuario SET nombre = $2, usuario = $3, cqfp = coalesce($4, cqfp) WHERE id::text = $1', [id, p.data.nombre, usuario, p.data.cqfp ?? null]);
+    // El correo recupera la cuenta: el propio solo se cambia en Mi perfil, que pide la contraseña.
+    if (id === req.usuario!.id && p.data.email !== undefined && p.data.email !== (antes.email ?? '').toLowerCase()) return reply.code(409).send(error(409, 'CORREO_PROPIO', 'Tu propio correo se cambia en «Mi perfil», con tu contraseña.'));
+    if (await correoUsado(p.data.email ?? '', id)) return reply.code(409).send(CORREO_REPETIDO);
+    await q('UPDATE core.usuario SET nombre = $2, usuario = $3, cqfp = coalesce($4, cqfp), email = coalesce($5, email) WHERE id::text = $1', [id, p.data.nombre, usuario, p.data.cqfp ?? null, p.data.email ?? null]);
     invalidar(`sesion:${id}`);
     await auditar({
       actorId: req.usuario!.id, actor: req.usuario!.nombre, rol: req.usuario!.rol,
       accion: 'USUARIO_EDITADO', entidad: 'usuario', entidadId: id,
-      detalle: { antes, despues: { nombre: p.data.nombre, usuario, cqfp: p.data.cqfp } }, ip: req.ip,
+      detalle: { antes, despues: { nombre: p.data.nombre, usuario, cqfp: p.data.cqfp, email: p.data.email } }, ip: req.ip,
     });
     return { id, nombre: p.data.nombre, usuario };
   });
@@ -276,6 +286,7 @@ export async function rutasAdmin(app: FastifyInstance) {
       actorId: req.usuario!.id, actor: req.usuario!.nombre, rol: req.usuario!.rol,
       accion: 'CLAVE_RESTABLECIDA', entidad: 'usuario', entidadId: id, ip: req.ip,
     });
+    if (id !== req.usuario!.id) avisarClaveCambiada(id);
     return reply.send({ id, ok: true });
   });
 

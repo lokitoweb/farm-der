@@ -5,6 +5,7 @@ import { imagenABase64 } from '@/core/imagen';
 import { relativa } from '@/core/format';
 import { InputNumero } from '@/ui/InputNumero';
 import { Boton, Encabezado, Insignia, PilaEsqueleto, Segmentado, Tarjeta, TablaEsqueleto, TarjetaTitulo, Vacio } from '@/ui/primitives';
+import { TabCorreo } from './ConfigCorreo';
 import { ActivacionApp, leerArchivoFirebase, type ArchivoFirebase } from './Vinculos';
 
 type Seccion = 'marca' | 'ingreso' | 'desarrollador' | 'movil' | 'legal' | 'correo' | 'facturacion' | 'integraciones';
@@ -86,8 +87,10 @@ export function Configuracion() {
       await cargar();
       await leerConfigPublica(true);
       setAviso({ tono: 'ok', texto: 'Guardado. La web y las apps toman el cambio sin reinstalar ni desplegar.' });
+      return true;
     } catch (e) {
       setAviso({ tono: 'danger', texto: e instanceof Error ? e.message : 'No se pudo guardar.' });
+      return false;
     } finally {
       setGuardando(false);
     }
@@ -140,7 +143,7 @@ export function Configuracion() {
     } catch (e) { setAvisoFirebase({ tono: 'danger', texto: e instanceof Error ? e.message : 'Archivo no válido.' }); }
   };
   const ingreso = ((cfg as Record<string, unknown>).ingreso ?? {}) as { titulo?: string; bienvenida?: string; subtitulo?: string; mascota?: boolean; pasos?: string[]; beneficios?: Array<{ titulo: string; texto: string }> };
-  const dev = ((cfg as Record<string, unknown>).desarrollador ?? {}) as { mostrar?: boolean; etiqueta?: string; nombre?: string; url?: string; logoId?: string | null; enIngreso?: boolean; enMenu?: boolean };
+  const dev = ((cfg as Record<string, unknown>).desarrollador ?? {}) as { mostrar?: boolean; etiqueta?: string; nombre?: string; url?: string; logoId?: string | null; enIngreso?: boolean; enMenu?: boolean; enCorreos?: boolean };
   const beneficios = Array.from({ length: 3 }, (_, i) => ingreso.beneficios?.[i] ?? { titulo: '', texto: '' });
   const desactualizados = dispositivos.filter((d) => d.desactualizada).length;
 
@@ -151,7 +154,7 @@ export function Configuracion() {
 
       <Segmentado<Seccion> valor={tab} onChange={(v) => { setTab(v); setAviso(null); }} opciones={[
         { id: 'marca', etiqueta: 'Marca' }, { id: 'ingreso', etiqueta: 'Ingreso' }, { id: 'desarrollador', etiqueta: 'Desarrollador' }, { id: 'movil', etiqueta: 'App móvil' },
-        { id: 'legal', etiqueta: 'Legal y soporte' }, { id: 'correo', etiqueta: 'Correo (SMTP)' }, { id: 'facturacion', etiqueta: 'SUNAT, RENIEC y WhatsApp' }, { id: 'integraciones', etiqueta: 'Integraciones' },
+        { id: 'legal', etiqueta: 'Legal y soporte' }, { id: 'correo', etiqueta: 'Correo y plantillas' }, { id: 'facturacion', etiqueta: 'SUNAT, RENIEC y WhatsApp' }, { id: 'integraciones', etiqueta: 'Integraciones' },
       ]} />
 
       {aviso && <div className={`aviso aviso--${aviso.tono}`} role="status"><span className="aviso__icono">{aviso.tono === 'danger' ? '!' : '✓'}</span><div><p>{aviso.texto}</p></div></div>}
@@ -254,6 +257,7 @@ export function Configuracion() {
             <div className="field"><span className="field__label">Dónde aparece</span>
               <label className="check"><input type="checkbox" checked={!!dev.enIngreso} onChange={(e) => campo('desarrollador', 'enIngreso', e.target.checked)} /> Pantalla de ingreso</label>
               <label className="check"><input type="checkbox" checked={!!dev.enMenu} onChange={(e) => campo('desarrollador', 'enMenu', e.target.checked)} /> Menú lateral, dentro del sistema</label>
+              <label className="check"><input type="checkbox" checked={dev.enCorreos !== false} onChange={(e) => campo('desarrollador', 'enCorreos', e.target.checked)} /> Pie de los correos</label>
             </div>
           </div>
           <div className="form__acciones"><Boton variant="primary" onClick={() => void guardar('desarrollador')} disabled={guardando}>Guardar crédito</Boton></div>
@@ -359,27 +363,7 @@ export function Configuracion() {
         </Tarjeta>
       )}
 
-      {tab === 'correo' && (
-        <Tarjeta>
-          <TarjetaTitulo titulo="Servidor de correo (SMTP)" subtitulo="Lo usa la recuperación de contraseña y los avisos. Gmail, Outlook, Zoho, Amazon SES, tu hosting…"
-            accion={<Insignia tono={correo.habilitado ? 'ok' : 'neutral'} punto>{correo.habilitado ? 'Activo' : 'Inactivo'}</Insignia>} />
-          <div className="form form--2col">
-            <label className="check field--ancho"><input type="checkbox" checked={!!correo.habilitado} onChange={(e) => campo('correo', 'habilitado', e.target.checked)} /> Enviar correos</label>
-            <Campo etiqueta="Servidor (host)"><input className="field__input mono" placeholder="smtp.gmail.com" value={correo.host ?? ''} onChange={(e) => campo('correo', 'host', e.target.value.trim())} /></Campo>
-            <Campo etiqueta="Puerto"><input className="field__input mono" type="number" min={1} max={65535} value={correo.puerto ?? 587} onChange={(e) => campo('correo', 'puerto', Number(e.target.value))} /></Campo>
-            <label className="check field--ancho"><input type="checkbox" checked={!!correo.seguro} onChange={(e) => campo('correo', 'seguro', e.target.checked)} /> Conexión SSL directa (puerto 465). Con 587 se usa STARTTLS automáticamente.</label>
-            <Campo etiqueta="Usuario"><input className="field__input" autoComplete="off" value={correo.usuario ?? ''} onChange={(e) => campo('correo', 'usuario', e.target.value.trim())} /></Campo>
-            <Campo etiqueta="Contraseña · secreta"><input className="field__input" type="password" autoComplete="new-password" value={correo.clave ?? ''} onChange={(e) => campo('correo', 'clave', e.target.value)} /></Campo>
-            <Campo etiqueta="Correo remitente"><input className="field__input" type="email" placeholder="no-responder@dermofarm.pe" value={correo.remitente ?? ''} onChange={(e) => campo('correo', 'remitente', e.target.value.trim())} /></Campo>
-            <Campo etiqueta="Nombre del remitente"><input className="field__input" value={correo.nombreRemitente ?? ''} onChange={(e) => campo('correo', 'nombreRemitente', e.target.value)} /></Campo>
-          </div>
-          <p className="dialogo__nota">Con Gmail usa una «contraseña de aplicación» (no la de tu cuenta). La prueba se envía al correo de tu perfil.</p>
-          <div className="form__acciones">
-            <Boton onClick={() => void probar('/sistema/correo/probar', (r) => `Correo de prueba enviado a ${r.para}.`)}>Enviarme una prueba</Boton>
-            <Boton variant="primary" onClick={() => void guardar('correo')} disabled={guardando}>Guardar correo</Boton>
-          </div>
-        </Tarjeta>
-      )}
+      {tab === 'correo' && <TabCorreo correo={correo} plantillas={(cfg as Datos).plantillas} campo={campo} guardar={guardar} guardando={guardando} probar={probar} />}
 
       {tab === 'facturacion' && (
         <div className="pila">

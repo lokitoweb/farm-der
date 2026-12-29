@@ -1041,6 +1041,19 @@ textarea.field__input { resize: vertical; min-height: 90px; font-size: 0.75rem; 
 .field__grupo--icono:focus-within > svg { color: var(--dm-primario); }
 .field__label--fila .acceso__olvido { margin: 0; font-size: .75rem; }
 .acceso__recordar { font-size: .8125rem; color: var(--dm-text-secondary); gap: 8px; margin-top: -2px; }
+.acceso__opciones { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; }
+.ingreso__caja .acceso__opciones > * { margin: 0; }
+.acceso__opciones .acceso__olvido { align-self: center; padding: 6px 0; color: var(--dm-primario); }
+.acceso__opciones .mfa__volver:disabled { opacity: .6; cursor: default; }
+
+/* Plantillas de correo: texto a la izquierda y vista previa de la misma altura a la derecha */
+.plantilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 16px; }
+.plantilla > .form { margin: 0; align-content: start; }
+.plantilla__vista { display: flex; flex-direction: column; min-height: 520px; border: 1px solid var(--dm-border-default); border-radius: 10px; overflow: hidden; }
+.plantilla__vista p { padding: 11px 16px; border-bottom: 1px solid var(--dm-border-default); font-size: .8125rem; overflow-wrap: anywhere; }
+.plantilla__vista p span { color: var(--dm-text-muted); margin-right: 6px; }
+.plantilla__vista iframe { flex: 1; width: 100%; border: 0; background: #EEF4F7; }
+@media (max-width: 1100px) { .plantilla { grid-template-columns: minmax(0, 1fr); } }
 .acceso__recordar input { width: 16px; height: 16px; accent-color: var(--dm-primario); }
 
 /* Menú: el icono queda en el centro exacto del recuadro de 48 px al colapsar (15 + 18 + 15),
@@ -1853,6 +1866,9 @@ a.powered:hover b { text-decoration: underline; }
 /* El logo de la farmacia (Configuración → Marca) encabeza la tarjeta. */
 .ingreso__logo { display: grid; place-items: center; }
 .ingreso__logo .brandmark-img { width: auto; height: auto; max-width: min(260px, 100%); max-height: 84px; }
+.ingreso__logo .brandmark { align-items: center; }
+.ingreso__logo .brandmark__word { font-size: clamp(26px, 8vw, 36px); padding-left: 0; }
+.form__ok svg, .form__error svg { flex: none; }
 .ingreso__cabeza { text-align: center; margin: 18px 0 22px; }
 .ingreso__cabeza h1 { font-size: 1.625rem; font-weight: 750; letter-spacing: -.03em; color: var(--dm-text-primary); }
 .ingreso__cabeza p { margin-top: 5px; font-size: .84rem; color: var(--dm-text-muted); }

@@ -8,7 +8,7 @@ import { q, tx, uno } from '../db.js';
 import { autenticar, exigir, error, hashClave, verificarClave, claveCorta } from '../seguridad.js';
 import { auditar } from '../auditoria.js';
 import { recordar, invalidar } from '../cache.js';
-import { enviarCorreo } from '../correo.js';
+import { PLANTILLAS, avisarClaveCambiada, explicarSmtp, probarPlantilla, servidorCorreo, vistaPlantilla } from '../correo.js';
 import { actualizarPadron, estadoPadron, guardarAjustePadron } from '../padron.js';
 import { probarEfactura } from '../efactura.js';
 
@@ -19,7 +19,7 @@ import { probarEfactura } from '../efactura.js';
  */
 
 type Config = Record<string, unknown>;
-const SECCIONES = ['marca', 'movil', 'legal', 'firebase', 'webhook', 'correo', 'facturacion', 'consultas', 'whatsapp', 'ingreso', 'desarrollador'] as const;
+const SECCIONES = ['marca', 'movil', 'legal', 'firebase', 'webhook', 'correo', 'facturacion', 'consultas', 'whatsapp', 'ingreso', 'desarrollador', 'plantillas'] as const;
 type Seccion = (typeof SECCIONES)[number];
 // Campos que nunca salen del servidor: se devuelven como "••••" si tienen valor.
 export const SECRETOS: Partial<Record<Seccion, string[]>> = { firebase: ['cuentaServicio'], webhook: ['secreto'], correo: ['clave'], movil: ['tokenGithub'], facturacion: ['token', 'claveSol'], consultas: ['token', 'token2', 'token3'] };
@@ -51,6 +51,7 @@ export function descifrar(valor: string): string {
 export async function leerConfig(seccion: Seccion): Promise<Config> {
   return recordar(`cfg:${seccion}`, 30_000, async () => {
     const v = (await uno<{ valor: Config }>('SELECT valor FROM core.configuracion WHERE clave = $1', [seccion]))?.valor ?? {};
+    if (seccion === 'plantillas') return { ...PLANTILLAS, ...v };
     for (const k of SECRETOS[seccion] ?? []) {
       try { v[k] = descifrar(String(v[k] ?? '')); } catch { v[k] = ''; /* llave cambiada: hay que volver a cargarlo */ }
     }
@@ -66,6 +67,8 @@ const enmascarar = (s: Seccion, v: Config) =>
 const semver = z.string().regex(/^\d+\.\d+\.\d+(\+\d+)?$/, 'Formato 1.2.3 o 1.2.3+45');
 const urlHttps = z.union([z.literal(''), z.string().url().startsWith('https://', 'Debe usar https://')]);
 const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
+const plantilla = z.object({ asunto: z.string().trim().min(3, 'Escribe el asunto').max(150).regex(/^[^\r\n]*$/), titulo: z.string().trim().min(3, 'Escribe el título').max(120), mensaje: z.string().trim().min(5, 'Escribe el mensaje').max(3000), pie: z.string().trim().max(400) });
+const tipoPlantilla = z.enum(['RECUPERACION', 'CLAVE_CAMBIADA']);
 const ESQUEMAS: Record<Seccion, z.ZodTypeAny> = {
   marca: z.object({ nombreApp: z.string().trim().min(2).max(40), colorPrimario: color, colorAcento: color,
     // Relleno de las tarjetas de la web (vacío = el de la paleta).
@@ -82,7 +85,9 @@ const ESQUEMAS: Record<Seccion, z.ZodTypeAny> = {
   ingreso: z.object({ titulo: z.string().trim().max(140), bienvenida: z.string().trim().min(2).max(40), subtitulo: z.string().trim().max(120), mascota: z.boolean(),
     pasos: z.array(z.string().trim().min(1).max(24)).max(5), beneficios: z.array(z.object({ titulo: z.string().trim().min(2).max(40), texto: z.string().trim().max(70) })).max(3) }),
   // Crédito de quien desarrolla el sistema («Powered by …») y dónde aparece.
-  desarrollador: z.object({ mostrar: z.boolean(), etiqueta: z.string().trim().max(40), nombre: z.string().trim().min(2).max(60), url: urlHttps, logoId: z.string().uuid().nullable(), enIngreso: z.boolean(), enMenu: z.boolean() }),
+  desarrollador: z.object({ mostrar: z.boolean(), etiqueta: z.string().trim().max(40), nombre: z.string().trim().min(2).max(60), url: urlHttps, logoId: z.string().uuid().nullable(), enIngreso: z.boolean(), enMenu: z.boolean(), enCorreos: z.boolean().default(true) }),
+  // Plantillas de correo. El código de recuperación va siempre en su propio recuadro: una plantilla mal escrita no puede dejarlo fuera.
+  plantillas: z.object({ vigenciaMin: z.number().int().min(5, 'mínimo 5 minutos').max(60, 'máximo 60 minutos'), RECUPERACION: plantilla, CLAVE_CAMBIADA: plantilla }),
   movil: z.object({ versionActual: semver, versionMinima: semver, urlAndroid: urlHttps, urlIos: urlHttps,
     mensajeActualizacion: z.string().trim().min(5).max(200),
     // Servidor que deben usar las apps instaladas: si cambia, se mudan solas al abrir.
@@ -495,6 +500,7 @@ export async function rutasSistema(app: FastifyInstance) {
       } catch { return reply.code(422).send(error(422, 'CUENTA_SERVICIO_INVALIDA', 'Pega el JSON completo de la cuenta de servicio de Firebase.')); }
       tokensGoogle.clear(); // la cuenta cambió: el próximo push pide un token nuevo
     }
+    if (seccion === 'correo' && p.data.habilitado && !(p.data.host && p.data.remitente)) return reply.code(422).send(error(422, 'CORREO_INCOMPLETO', 'Para enviar correos faltan el servidor y el correo remitente.'));
     const guardar: Config = { ...p.data };
     for (const k of SECRETOS[seccion] ?? []) guardar[k] = cifrar(String(guardar[k] ?? ''));
     await q('UPDATE core.configuracion SET valor = $1, actualizado_en = now(), actualizado_por = $2 WHERE clave = $3', [guardar, req.usuario!.id, seccion]);
@@ -534,18 +540,38 @@ export async function rutasSistema(app: FastifyInstance) {
     } catch (e) { return { ok: false, status: 0, detalle: (e as Error).message }; }
   });
 
-  // Envía un correo de prueba al Superadmin que lo pide (a su correo del perfil).
+  // Correo de prueba: a la dirección indicada o, sin ella, al correo del perfil.
   app.post('/sistema/correo/probar', { preHandler: autenticar, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req, reply) => {
     if (!exigir(req, reply, 'config.gestionar')) return;
-    const yo = await uno<{ email: string }>('SELECT email FROM core.usuario WHERE id = $1', [req.usuario!.id]);
-    if (!yo?.email) return reply.code(422).send(error(422, 'SIN_CORREO', 'Agrega tu correo en Mi perfil para recibir la prueba.'));
+    const p = z.object({ para: z.union([z.literal(''), z.string().trim().email('El correo de destino no es válido.').max(160)]).default(''), tipo: tipoPlantilla.default('RECUPERACION') }).safeParse(req.body ?? {});
+    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', p.error.issues[0]?.message ?? 'Datos inválidos.'));
+    const para = p.data.para || (await uno<{ email: string }>('SELECT email FROM core.usuario WHERE id = $1', [req.usuario!.id]))?.email;
+    if (!para) return reply.code(422).send(error(422, 'SIN_CORREO', 'Escribe a qué correo enviar la prueba.'));
     try {
-      await enviarCorreo(yo.email, 'Prueba de correo', ['El servidor de correo está bien configurado.', 'Desde ahora el sistema puede enviar códigos de recuperación de contraseña.']);
-      return { ok: true, para: yo.email };
+      await probarPlantilla(para, p.data.tipo);
+      await auditar({ actorId: req.usuario!.id, actor: req.usuario!.nombre, rol: req.usuario!.rol, accion: 'CORREO_PRUEBA', entidad: 'configuracion', entidadId: 'correo', detalle: { para, tipo: p.data.tipo }, ip: req.ip });
+      return { ok: true, para };
     } catch (e) {
       const err = e as Error & { status?: number };
-      return reply.code(err.status ?? 502).send(error(err.status ?? 502, 'SMTP_ERROR', `No se pudo enviar: ${err.message}`));
+      return reply.code(err.status ?? 502).send(error(err.status ?? 502, 'SMTP_ERROR', `No se pudo enviar: ${explicarSmtp(err)}`));
     }
+  });
+  // Vista previa de una plantilla todavía sin guardar.
+  app.post('/sistema/correo/vista', { preHandler: autenticar }, async (req, reply) => {
+    if (!exigir(req, reply, 'config.gestionar')) return;
+    // Mientras se escribe puede estar incompleta: solo se limita el tamaño.
+    const libre = z.object({ asunto: z.string().max(150), titulo: z.string().max(120), mensaje: z.string().max(3000), pie: z.string().max(400) });
+    const p = z.object({ tipo: tipoPlantilla, plantilla: libre, minutos: z.number().int().min(1).max(999).default(15) }).safeParse(req.body);
+    if (!p.success) return reply.code(422).send(error(422, 'DATOS_INVALIDOS', 'Plantilla inválida.'));
+    return vistaPlantilla(p.data.tipo, p.data.plantilla, p.data.minutos);
+  });
+  // ¿Funciona la recuperación hoy? Servidor, quién no podría recuperar su cuenta y último fallo de envío.
+  app.get('/sistema/correo/estado', { preHandler: autenticar }, async (req, reply) => {
+    if (!exigir(req, reply, 'config.gestionar')) return;
+    const [s, sin, fallo] = await Promise.all([servidorCorreo(),
+      q<{ nombre: string }>("SELECT nombre FROM core.usuario WHERE estado = 'ACTIVO' AND eliminado_en IS NULL AND coalesce(email, '') = '' ORDER BY nombre"),
+      uno<{ en: string; error: string }>("SELECT ocurrido_en::text en, detalle->>'error' error FROM audit.evento WHERE accion = 'RECUPERACION_NO_ENVIADA' AND ocurrido_en > now() - interval '7 days' ORDER BY id DESC LIMIT 1")]);
+    return { listo: s.listo, heredado: s.heredado, sinCorreo: sin.map((x) => x.nombre), fallo, originales: PLANTILLAS };
   });
 
   app.post('/sistema/push/probar', { preHandler: autenticar }, async (req, reply) => {
@@ -712,6 +738,7 @@ export async function rutasSistema(app: FastifyInstance) {
     // Cierra las sesiones en otros dispositivos: si alguien robó la clave, queda fuera.
     await q('UPDATE core.refresh_token SET revocado_en = now() WHERE usuario_id = $1 AND revocado_en IS NULL', [req.usuario!.id]);
     await auditar({ actorId: req.usuario!.id, actor: req.usuario!.nombre, rol: req.usuario!.rol, accion: 'CLAVE_CAMBIADA', entidad: 'usuario', entidadId: req.usuario!.id, ip: req.ip });
+    avisarClaveCambiada(req.usuario!.id);
     return { ok: true, sesionesCerradas: true };
   });
 

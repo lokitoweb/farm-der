@@ -466,10 +466,6 @@ class Api {
   /// Caracteres mínimos de una contraseña nueva (Parámetros → clave_longitud_minima).
   int get claveMinima => ((config['seguridad'] as Map?)?['claveMinima'] as num?)?.toInt() ?? 5;
 
-  /// SEG-04: autorregistro del cliente (sin sesión). Devuelve el mensaje del servidor.
-  Future<String> registrarse(Map<String, dynamic> datos) async =>
-      '${(await _post('/auth/registro', datos, sinAuth: true) as Map)['mensaje']}';
-
   /// PATCH/PUT/DELETE con renovación de token y tiempo límite, igual que _get/_post.
   Future<dynamic> _enviar(String metodo, String ruta, Map<String, dynamic> cuerpo, {bool reintentar = true, String? claveIdempotencia}) async {
     Future<http.Response> mandar() async {
