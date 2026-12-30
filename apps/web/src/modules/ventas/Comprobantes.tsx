@@ -152,14 +152,14 @@ function EnvioWhatsapp({ c }: { c: DatosComprobante }) {
   return (
     <form className="ficha__bloque envio-wa" onSubmit={(e) => { e.preventDefault(); if (tel.length >= 9 && !ocupado) void enviar(); }}>
       <p className="ficha__titulo"><Icon name="whatsapp" size={16} /> Enviar por WhatsApp</p>
+      <p className={`ficha__texto envio-wa__nota ${aviso ? (aviso.ok ? 'is-ok' : 'is-error') : ''}`} role="status">
+        {aviso?.txt ?? `Se abre el chat con el mensaje escrito y el comprobante queda copiado como imagen: ${pegar} y envía.`}</p>
       <div className="acciones-fila acciones-fila--campo">
         <label className="field"><span className="field__label">Celular del cliente</span>
           <input className="field__input" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={tel} onChange={(e) => setTel(e.target.value.replace(/\D/g, '').slice(0, 15))} placeholder="Ej. 987654321" /></label>
         <button type="submit" className="btn btn--md envio-wa__boton" disabled={tel.length < 9 || ocupado}><Icon name="whatsapp" size={16} /><span>{ocupado ? 'Preparando…' : 'Abrir chat'}</span></button>
         {comparte && <Boton icono="up" disabled={ocupado} onClick={() => void compartir()}>Compartir imagen</Boton>}
       </div>
-      <p className={`envio-wa__nota ${aviso ? (aviso.ok ? 'is-ok' : 'is-error') : ''}`} role="status">
-        {aviso?.txt ?? `Se abre el chat con el mensaje escrito y el comprobante queda copiado como imagen: ${pegar} y envía.`}</p>
     </form>
   );
 }
@@ -207,7 +207,6 @@ function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComproba
         {error && <p className="form__error" role="alert"><Icon name="alert" size={15} /> {error}</p>}
         <style>{CSS_TICKET}</style>
         <div className="ticket-previa" dangerouslySetInnerHTML={{ __html: htmlTicket(c) }} />
-        {puede('whatsapp.enviar') && c.codigoSunat && <EnvioWhatsapp key={c.id} c={c} />}
         {c.codigoSunat && ['PENDIENTE', 'RECHAZADO', 'AL_CIERRE'].includes(sunatDe(c).estado) && puede('comprobantes.reenviar') && (
           <Boton icono="sync" disabled={trabajando} onClick={() => void hacer(() => api(`/facturacion/comprobantes/${c.id}/reenviar`, { method: 'POST', body: {} }))}>{c.retenido && c.estado === 'EMITIDO' ? 'Enviar a SUNAT ahora' : 'Reenviar a SUNAT'}</Boton>)}
         {c.canje && puede('comprobantes.canjear') && <Canje key={`canje-${c.id}`} c={c} trabajando={trabajando} onCanjear={(d) => void hacer(() => api(`/facturacion/comprobantes/${c.id}/canjear`, { method: 'POST', body: d }))} />}
@@ -229,19 +228,22 @@ function DetalleComprobante({ c, puede, onCambio, onCerrar }: { c: DatosComproba
               Emitir {conv.tipo === 'BOLETA' ? 'boleta' : 'factura'}</Boton>
           </div>
         ) : <Boton icono="report" onClick={() => setConv({ tipo: 'BOLETA', tipoDoc: '-', numero: '', nombre: '', direccion: '' })}>Convertir en boleta o factura</Boton>)}
-        {anulable && (
-          <div className="ficha__bloque">
-            <p className="ficha__titulo"><Icon name="ban" size={15} /> Anular la venta {c.venta}</p>
-            <p className="ficha__texto">{c.anulaDirecto
-              ? `La caja de esta venta sigue abierta: se anula sin nota de crédito${c.codigoSunat ? ' y a SUNAT se le informa la baja. Pide al cliente que devuelva el comprobante impreso' : ''}. El stock vuelve a su lote y el dinero sale de esa misma caja.`
-              : `${c.codigoSunat ? 'La caja de esta venta ya se cerró: se emitirá una nota de crédito por el total. ' : ''}El stock vuelve a su lote y la devolución sale de tu turno de caja.`}</p>
-            <div className="acciones-fila acciones-fila--campo">
-              <label className="field"><span className="field__label">Motivo de la anulación</span>
-                <input className="field__input" maxLength={250} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Mínimo 5 caracteres" /></label>
-              <Boton variant="danger" disabled={trabajando || motivo.trim().length < 5} onClick={() => void hacer(() => api(`/pos/ventas/${c.ventaId}/anular`, { method: 'POST', body: { motivo } }))}>Anular</Boton>
+        <div className="ficha__acciones">
+          {puede('whatsapp.enviar') && c.codigoSunat && <EnvioWhatsapp key={c.id} c={c} />}
+          {anulable && (
+            <div className="ficha__bloque">
+              <p className="ficha__titulo"><Icon name="ban" size={15} /> Anular la venta {c.venta}</p>
+              <p className="ficha__texto">{c.anulaDirecto
+                ? `La caja de esta venta sigue abierta: se anula sin nota de crédito${c.codigoSunat ? ' y a SUNAT se le informa la baja. Pide al cliente que devuelva el comprobante impreso' : ''}. El stock vuelve a su lote y el dinero sale de esa misma caja.`
+                : `${c.codigoSunat ? 'La caja de esta venta ya se cerró: se emitirá una nota de crédito por el total. ' : ''}El stock vuelve a su lote y la devolución sale de tu turno de caja.`}</p>
+              <div className="acciones-fila acciones-fila--campo">
+                <label className="field"><span className="field__label">Motivo de la anulación</span>
+                  <input className="field__input" maxLength={250} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Mínimo 5 caracteres" /></label>
+                <Boton variant="danger" disabled={trabajando || motivo.trim().length < 5} onClick={() => void hacer(() => api(`/pos/ventas/${c.ventaId}/anular`, { method: 'POST', body: { motivo } }))}>Anular</Boton>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </Dialogo>
   );

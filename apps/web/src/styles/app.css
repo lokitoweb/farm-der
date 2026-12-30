@@ -238,7 +238,7 @@ input, select, textarea { font-family: inherit; }
   border-radius: var(--dm-radius-sm); color: var(--dm-text-muted);
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
-.search:focus-within { border-color: var(--dm-primario); box-shadow: var(--dm-shadow-ring); }
+.search:focus-within { border-color: var(--dm-primario); }
 .search input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 0.8125rem; color: var(--dm-text-primary); }
 .search input::placeholder { color: var(--dm-text-muted); }
 .search__clear { color: var(--dm-text-muted); display: grid; place-items: center; }
@@ -465,7 +465,7 @@ input, select, textarea { font-family: inherit; }
 
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field__label { font-size: 0.75rem; font-weight: 600; color: var(--dm-text-secondary); }
-/* Campo de escritorio: hundido (sombra interior), borde que se aclara al pasar y anillo de color al enfocar. */
+/* Campo de escritorio: hundido (sombra interior), borde que se aclara al pasar y toma el color de la marca al enfocar (sin halo). */
 .field__input {
   height: 34px; padding: 0 10px; border-radius: var(--dm-radius-sm);
   border: 1px solid var(--dm-border-default); background: var(--dm-surface-card);
@@ -474,7 +474,8 @@ input, select, textarea { font-family: inherit; }
   transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
 }
 .field__input:hover:not(:focus):not(:disabled) { border-color: var(--dm-border-strong); }
-.field__input:focus { border-color: var(--dm-primario); box-shadow: inset 0 1px 2px rgba(15, 58, 99, .05), 0 0 0 3px color-mix(in srgb, var(--dm-primario) 18%, transparent); }
+.field__input:focus, :is(.search, .pos__buscar) input:focus { outline: 0; }
+.field__input:focus { border-color: var(--dm-primario); }
 .field__input:disabled, .field__input[readonly] { background: var(--dm-neutral-100); color: var(--dm-text-secondary); }
 textarea.field__input { height: auto; min-height: 64px; padding: 7px 10px; line-height: 1.45; }
 
@@ -983,7 +984,7 @@ textarea.field__input { resize: vertical; min-height: 90px; font-size: 0.75rem; 
 /* Filtros en una sola fila: todos los campos con etiqueta arriba y la misma altura. */
 .filtros { display: grid; grid-auto-flow: column; grid-template-columns: max-content; grid-auto-columns: minmax(120px, 1fr); align-items: end; gap: 12px; }
 .filtros__campo input, .filtros__campo select { width: 100%; min-width: 0; cursor: pointer; }
-.filtros__campo input:focus, .filtros__campo select:focus { outline: none; border-color: var(--dm-primario); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dm-primario) 16%, transparent); }
+.filtros__campo input:focus, .filtros__campo select:focus { outline: none; border-color: var(--dm-primario); }
 @media (max-width: 1100px) { .filtros { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .filtros > .filtros__campo:first-child { grid-column: 1 / -1; } }
 
 /* Ritmo vertical uniforme: toda tarjeta o aviso suelto en la página deja el mismo espacio. */
@@ -2111,7 +2112,7 @@ p.form__seccion { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text
 .pos__barra > .segmented > .segmented__item { padding: 0 14px; }
 .pos__buscar { flex: 1; min-width: 260px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: var(--dm-radius-sm); background: var(--dm-surface-card);
   border: 1.5px solid var(--dm-border-default); color: var(--dm-text-muted); }
-.pos__buscar:focus-within { border-color: var(--dm-primario); box-shadow: var(--dm-shadow-ring); }
+.pos__buscar:focus-within { border-color: var(--dm-primario); }
 .pos__buscar input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 0.9375rem; color: var(--dm-text-primary); }
 /* La venta: cabecera y cobro siempre a la vista; solo el centro se desplaza. */
 .pos__carrito { position: sticky; top: 76px; display: flex; flex-direction: column; overflow: hidden; border-radius: 6px; background: var(--dm-surface-card);
@@ -2640,11 +2641,16 @@ td > .btn { vertical-align: middle; }
 .envio-wa .ficha__titulo svg { color: #128C4B; }
 .envio-wa__boton { color: #fff; background: #128C4B; border-color: #0E7A40; }
 .envio-wa__boton:hover:not(:disabled) { background: #0E7A40; }
-.envio-wa__nota { margin-top: 8px; font-size: .78rem; line-height: 1.45; color: var(--dm-text-secondary); }
 .envio-wa__nota.is-ok { color: var(--dm-state-ok); font-weight: 600; }
 .envio-wa__nota.is-error { color: var(--dm-state-danger); font-weight: 600; }
 .acciones-fila--campo { display: flex; }
-.envio-wa .field { flex: 0 1 280px; }
+/* WhatsApp y anulación: dos tarjetas parejas, con el campo y el botón al pie; si solo hay una, ocupa todo el ancho. */
+.ficha__acciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.ficha__acciones:empty { display: none; }
+.ficha__acciones > .ficha__bloque { display: flex; flex-direction: column; margin: 0; padding: 16px; }
+.ficha__acciones .acciones-fila { margin-top: auto; padding-top: 14px; }
+.ficha__acciones .acciones-fila > .btn { min-width: 124px; justify-content: center; }
+@media (max-width: 640px) { .ficha__acciones .acciones-fila > .btn { flex: 1 1 100%; } }
 
 /* Cajas y series de una agencia */
 .cajas-series { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
